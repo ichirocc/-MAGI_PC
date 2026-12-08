@@ -3,4 +3,4 @@ sample_state_v6 seed=1 hash=-477059565952196892
 blocked_covu_state seed=1 hash=-5914291998036569463
 sept2026_state seed=1 hash=-789840883934390916
 oct2026_grid_state seed=1 hash=1338015732433682579
-full_coverage_state seed=1 hash=8563408483398627525
+full_coverage_state seed=1 hash=-1266174186869571826

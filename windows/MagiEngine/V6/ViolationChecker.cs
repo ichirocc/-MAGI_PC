@@ -95,7 +95,7 @@ public static class UnifiedViolationChecker
         ["covU"] = "vio-covU", ["covO"] = "vio-covO", ["pref"] = "vio-pref",
         ["low"] = "vio-low", ["high"] = "vio-high", ["groupViol"] = "vio-groupViol",
         ["aptLow"] = "vio-aptLow", ["aptHigh"] = "vio-aptHigh",
-        ["extWish"] = "vio-extWish", ["gap"] = "vio-gap",
+        ["extWish"] = "vio-extWish", ["gap"] = "vio-gap", ["freeDay"] = "vio-freeDay",
     };
 
     private static readonly IReadOnlyDictionary<string, double> ClassWeight =
@@ -379,6 +379,18 @@ public static class UnifiedViolationChecker
                 Inc("gap", d);
                 int ii = i;
                 GapRule.ViolatingStarts(s[i], c.ShiftIdx, c.Days, j => Mark(ii, j, "gap"));
+            }
+        }
+        // ---- freeDay: 指定シフト以外の日（SOFT, 3.727.146）。足りない期間の、指定シフトの日を違反箇所にする。
+        foreach (var c in p.ConsFreeDay)
+        {
+            foreach (var i in p.GroupMembers[c.GroupIdx])
+            {
+                int d = FreeDayRule.Deficit(s[i], c);
+                if (d <= 0) continue;
+                Inc("freeDay", d);
+                int ii = i;
+                FreeDayRule.ViolatingCells(s[i], c, j => Mark(ii, j, "freeDay"));
             }
         }
 

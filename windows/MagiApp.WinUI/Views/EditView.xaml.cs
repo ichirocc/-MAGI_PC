@@ -1740,6 +1740,7 @@ public sealed partial class EditView : UserControl
         new("cons3w", new[] { "希望のシフト", "前日に禁止するシフト" }, new[] { 0, 1 }),
         new("cons41", new[] { "グループ記号", "シフト記号", "下限", "上限" }, new[] { 1 }),
         new("cons42", new[] { "グループ1記号", "シフト1記号", "グループ2記号", "シフト2記号" }, new[] { 1, 3 }),
+        new("consFreeDay", new[] { "グループ記号", "このシフト以外（・区切り）", "期間（毎週・第3週・14-20）", "日数(以上)" }),
         new("cons41s", new[] { "スキルグループ記号", "シフト記号", "下限", "上限" }, new[] { 1 }),
         new("cons42s", new[] { "スキルグループ1記号", "シフト1記号", "スキルグループ2記号", "シフト2記号" }, new[] { 1, 3 }),
     };
@@ -1908,6 +1909,9 @@ public sealed partial class EditView : UserControl
                 return true;
             case "consGap":
                 _vm.AddConsGap(G(0), G(1));
+                return true;
+            case "consFreeDay":
+                _vm.AddConsFreeDay(G(0), G(1).Split('・'), G(2), G(3));
                 return true;
             case "cons3w":
                 _vm.AddCons3w(G(0), G(1));

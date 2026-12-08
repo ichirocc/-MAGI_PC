@@ -57,7 +57,7 @@ public sealed partial class MagiViewModel
         var st = _state;
         if (st is null) return new SetupCounts(0, 0, 0, 0, 0, 0, 0, 0, false);
         var cons = st.Cons1.Count + st.Cons2.Count + st.Cons3.Count + st.Cons3n.Count +
-            st.Cons3m.Count + st.Cons3mn.Count + st.Cons41.Count + st.Cons42.Count + (st.Cons3w?.Count ?? 0) + (st.ConsGap?.Count ?? 0) +
+            st.Cons3m.Count + st.Cons3mn.Count + st.Cons41.Count + st.Cons42.Count + (st.Cons3w?.Count ?? 0) + (st.ConsGap?.Count ?? 0) + (st.ConsFreeDay?.Count ?? 0) +
             st.Cons41s.Count + st.Cons42s.Count;
         return new SetupCounts(
             st.DayCount, st.StaffCount, st.ShiftCount, st.GroupCount,
@@ -1369,6 +1369,8 @@ public sealed partial class MagiViewModel
             //   「できるだけ守る」を見出しへ明示。
             new("cons42", "グループペア禁止（同じ日に不可・できるだけ守る）",
                 st.Cons42.Select(c => $"{c.G1Kigou}の{c.S1Kigou} ✕ {c.G2Kigou}の{c.S2Kigou}").ToList()),
+            new("consFreeDay", "指定シフト以外の日（期間ごとに各職員○日以上）",
+                (st.ConsFreeDay ?? System.Array.Empty<FreeDayRow>()).Select(c => $"{c.GroupKigou}：{c.Period}に {string.Join("・", c.Shifts)} 以外を{c.Min}日以上").ToList()),
         };
     }
 
@@ -1435,6 +1437,7 @@ public sealed partial class MagiViewModel
         "cons3mn" => st.Cons3mn.Select(c => c.Pattern).ToList(),
         "cons3w" => (st.Cons3w ?? System.Array.Empty<C3wRow>()).Select(c => (IReadOnlyList<string>)new[] { c.WishKigou, c.PrevKigou }).ToList(),
         "consGap" => (st.ConsGap ?? System.Array.Empty<GapRow>()).Select(c => (IReadOnlyList<string>)new[] { c.ShiftKigou, c.Days }).ToList(),
+        "consFreeDay" => (st.ConsFreeDay ?? System.Array.Empty<FreeDayRow>()).Select(c => (IReadOnlyList<string>)new[] { c.GroupKigou, string.Join("・", c.Shifts), c.Period, c.Min }).ToList(),
         "cons41" => st.Cons41.Select(c => (IReadOnlyList<string>)new[] { c.GroupKigou, c.ShiftKigou, c.L, c.U }).ToList(),
         "cons41s" => st.Cons41s.Select(c => (IReadOnlyList<string>)new[] { c.GroupKigou, c.ShiftKigou, c.L, c.U }).ToList(),
         "cons42" => st.Cons42.Select(c => (IReadOnlyList<string>)new[] { c.G1Kigou, c.S1Kigou, c.G2Kigou, c.S2Kigou }).ToList(),
@@ -1562,6 +1565,17 @@ public sealed partial class MagiViewModel
         MutateConstraints(st with { ConsGap = (st.ConsGap ?? System.Array.Empty<GapRow>()).Append(new GapRow(shiftKigou, days.Trim())).ToList() });
     }
 
+    /// <summary>指定シフト以外の日（Kotlin <c>addConsFreeDay</c>、Android 3.727.146）。同じ行があれば知らせて足さない。</summary>
+    public void AddConsFreeDay(string groupKigou, IReadOnlyList<string> shifts, string period, string min)
+    {
+        var st = _state;
+        if (st is null) return;
+        var xs = shifts.Select(x => x.Trim()).Where(x => x.Length > 0).Distinct().ToList();
+        if (xs.Count == 0 || RowAlreadyExists(st, "consFreeDay", new[] { groupKigou, string.Join("・", xs), period.Trim(), min.Trim() })) return;
+        LogOp("I", $"制約追加(指定シフト以外の日): {groupKigou} は {period.Trim()} に {string.Join("・", xs)} 以外を{min.Trim()}日以上");
+        MutateConstraints(st with { ConsFreeDay = (st.ConsFreeDay ?? System.Array.Empty<FreeDayRow>()).Append(new FreeDayRow(groupKigou, xs, period.Trim(), min.Trim())).ToList() });
+    }
+
     public void AddCons1(string day1, string shiftKigou, string day2)
     {
         var st = _state;
@@ -1636,6 +1650,7 @@ public sealed partial class MagiViewModel
             "cons3mn" => st.Cons3mn.Count,
             "cons3w" => st.Cons3w?.Count ?? 0,
             "consGap" => st.ConsGap?.Count ?? 0,
+            "consFreeDay" => st.ConsFreeDay?.Count ?? 0,
             "cons41" => st.Cons41.Count,
             "cons42" => st.Cons42.Count,
             "cons41s" => st.Cons41s.Count,
@@ -1663,6 +1678,7 @@ public sealed partial class MagiViewModel
             "cons3mn" => st with { Cons3mn = Without(st.Cons3mn, index) },
             "cons3w" => st with { Cons3w = Without(st.Cons3w ?? System.Array.Empty<C3wRow>(), index) },
             "consGap" => st with { ConsGap = Without(st.ConsGap ?? System.Array.Empty<GapRow>(), index) },
+            "consFreeDay" => st with { ConsFreeDay = Without(st.ConsFreeDay ?? System.Array.Empty<FreeDayRow>(), index) },
             "cons41" => st with { Cons41 = Without(st.Cons41, index) },
             "cons42" => st with { Cons42 = Without(st.Cons42, index) },
             "cons41s" => st with { Cons41s = Without(st.Cons41s, index) },
@@ -1690,6 +1706,7 @@ public sealed partial class MagiViewModel
             "cons3mn" => index < st.Cons3mn.Count ? st.Cons3mn[index].Pattern.ToList() : null,
             "cons3w" => st.Cons3w is { } w && index < w.Count ? new List<string> { w[index].WishKigou, w[index].PrevKigou } : null,
             "consGap" => st.ConsGap is { } g && index < g.Count ? new List<string> { g[index].ShiftKigou, g[index].Days } : null,
+            "consFreeDay" => st.ConsFreeDay is { } f && index < f.Count ? new List<string> { f[index].GroupKigou, string.Join("・", f[index].Shifts), f[index].Period, f[index].Min } : null,
             "cons41" => index < st.Cons41.Count ? new List<string> { st.Cons41[index].GroupKigou, st.Cons41[index].ShiftKigou, st.Cons41[index].L, st.Cons41[index].U } : null,
             "cons41s" => index < st.Cons41s.Count ? new List<string> { st.Cons41s[index].GroupKigou, st.Cons41s[index].ShiftKigou, st.Cons41s[index].L, st.Cons41s[index].U } : null,
             "cons42" => index < st.Cons42.Count ? new List<string> { st.Cons42[index].G1Kigou, st.Cons42[index].S1Kigou, st.Cons42[index].G2Kigou, st.Cons42[index].S2Kigou } : null,
@@ -1762,6 +1779,14 @@ public sealed partial class MagiViewModel
                 if (!int.TryParse(G(1), out _)) return "日数は整数で入れてください。";
                 if (MagiConstraintsView.ConsGapInputError(G(1), st.DayCount) is { } gapErr) return gapErr + "。";
                 return Shift(G(0));
+            case "consFreeDay":
+            {
+                var xs = G(1).Split('・').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+                if (G(0).Length == 0 || xs.Count == 0 || G(2).Length == 0 || G(3).Length == 0) return "グループ・シフト・期間・日数を入れてください。";
+                if (!int.TryParse(G(3), out _)) return "日数は整数で入れてください。";
+                if (MagiConstraintsView.ConsFreeDayInputError(G(2), G(3), st.StartDate, st.DayCount) is { } fdErr) return fdErr + "。";
+                return Group(G(0), false) ?? xs.Select(Shift).FirstOrDefault(e => e is not null);
+            }
             case "cons3w":
                 if (G(0).Length == 0 || G(1).Length == 0) return "希望のシフトと前日に禁止するシフトを入れてください。";
                 return Shift(G(0)) ?? Shift(G(1));
@@ -1786,7 +1811,7 @@ public sealed partial class MagiViewModel
         string G(int i) => i < v.Count ? v[i] : "";
         static List<T> Replaced<T>(IReadOnlyList<T> l, int i, T x) => l.Select((e, idx) => idx == i ? x : e).ToList();
         // 変更でも値の重複を止める（並び4族は下の SeqAlreadyExists）。
-        if ((family is "cons1" or "cons2" or "cons41" or "cons41s" or "cons42" or "cons42s" or "cons3w" or "consGap") && RowAlreadyExists(st, family, v, index)) return;
+        if ((family is "cons1" or "cons2" or "cons41" or "cons41s" or "cons42" or "cons42s" or "cons3w" or "consGap" or "consFreeDay") && RowAlreadyExists(st, family, v, index)) return;
 
         MagiState? next;
         switch (family)
@@ -1818,6 +1843,10 @@ public sealed partial class MagiViewModel
             case "consGap":
                 if (st.ConsGap is not { } g || index < 0 || index >= g.Count) return;
                 next = st with { ConsGap = Replaced(g, index, new GapRow(G(0), G(1))) };
+                break;
+            case "consFreeDay":
+                if (st.ConsFreeDay is not { } f || index < 0 || index >= f.Count) return;
+                next = st with { ConsFreeDay = Replaced(f, index, new FreeDayRow(G(0), G(1).Split('・').Select(x => x.Trim()).Where(x => x.Length > 0).ToList(), G(2), G(3))) };
                 break;
             case "cons3w":
                 if (st.Cons3w is not { } w || index < 0 || index >= w.Count) return;

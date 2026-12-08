@@ -118,6 +118,13 @@ public static class StateFingerprint
             Mix(12);
             foreach (var c in gaps) { Txt(c.ShiftKigou); Txt(c.Days); }
         }
+        // 指定シフト以外の日。無いときは混ぜない。
+        var free = st.ConsFreeDay ?? Array.Empty<FreeDayRow>();
+        if (free.Count > 0)
+        {
+            Mix(18);
+            foreach (var c in free) { Txt(c.GroupKigou); foreach (var k in c.Shifts) Txt(k); Mix(Row); Txt(c.Period); Txt(c.Min); }
+        }
         // 拡張希望（最適化器の候補を変える）。無いときは混ぜない。
         var ext = st.ExtWishes ?? Array.Empty<ExtWish>();
         if (ext.Count > 0)

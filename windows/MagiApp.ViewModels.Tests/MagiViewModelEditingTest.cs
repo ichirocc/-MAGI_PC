@@ -1455,6 +1455,29 @@ public class MagiViewModelEditingTest
         Assert.Empty(vm._state!.Cons3w!);
     }
 
+    /// <summary>指定シフト以外の日（Kotlin addConsFreeDay／updateConstraint／removeConstraint／ConstraintsView の consFreeDay と同値、Android 3.727.146）。</summary>
+    [Fact]
+    public void ConsFreeDayListsAddsUpdatesAndRemovesRows()
+    {
+        var vm = new MagiViewModel { _state = MinimalState.Build() };
+        var g = vm._state!.Groups[0].Kigou;
+        vm.AddConsFreeDay(g, new[] { "休", " A ", "休" }, " 毎週 ", " 1 ");
+        Assert.Equal(new[] { new FreeDayRow(g, new List<string> { "休", "A" }, "毎週", "1") }, vm._state!.ConsFreeDay);
+        Assert.Equal(new[] { $"{g}：毎週に 休・A 以外を1日以上" }, vm.ConstraintFamilies().Single(f => f.Key == "consFreeDay").Rows);
+        Assert.Equal(new[] { g, "休・A", "毎週", "1" }, vm.ConstraintRowValues("consFreeDay", 0));
+        vm.AddConsFreeDay(g, new[] { "休", "A" }, "毎週", "01");
+        Assert.Single(vm._state!.ConsFreeDay!);
+        Assert.NotNull(vm.ConstraintInputError("consFreeDay", new[] { g, "休・A", "毎週", "1" }));
+        Assert.Null(vm.ConstraintInputError("consFreeDay", new[] { g, "休・A", "毎週", "1" }, editIndex: 0));
+        Assert.Contains("期間は", vm.ConstraintInputError("consFreeDay", new[] { g, "休", "来週", "1" })!);
+        Assert.Contains("ありません", vm.ConstraintInputError("consFreeDay", new[] { g, "休・X", "毎週", "1" })!);
+        Assert.Contains("1 以上", vm.ConstraintInputError("consFreeDay", new[] { g, "休", "毎週", "0" })!);
+        vm.UpdateConstraint("consFreeDay", 0, new[] { g, "A", "1-3", "2" });
+        Assert.Equal(new[] { new FreeDayRow(g, new List<string> { "A" }, "1-3", "2") }, vm._state!.ConsFreeDay);
+        vm.RemoveConstraint("consFreeDay", 0);
+        Assert.Empty(vm._state!.ConsFreeDay!);
+    }
+
     /// <summary>シフトの間隔（Kotlin addConsGap／updateConstraint／removeConstraint／ConstraintsView の consGap と同値、Android 3.727.109）。</summary>
     [Fact]
     public void ConsGapListsAddsUpdatesAndRemovesRows()

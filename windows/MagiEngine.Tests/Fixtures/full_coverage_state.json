@@ -319,6 +319,7 @@
   ]}],
   "cons3w": [{"wishKigou": "A", "prevKigou": "B"}],
   "consGap": [{"shiftKigou": "A", "days": "5"}],
+  "consFreeDay": [{"groupKigou": "G0", "shifts": ["休", "A"], "period": "毎週", "min": "3"}],
   "extWishes": [{"staff": 0, "days": ["2026-10-01"], "shifts": ["B"]}],
   "cons41s": [{
     "groupKigou": "K0",

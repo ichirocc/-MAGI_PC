@@ -45,6 +45,10 @@ public sealed class DeltaEvaluator
     private long _sGap, _dGap;
     private int[] _gapCur = Array.Empty<int>(), _gapPendR = Array.Empty<int>(), _gapPendV = Array.Empty<int>();
     private int _gapPendN;
+    // 指定シフト以外の日(freeDay)。_fdCur[r*S+i]＝規則 r の職員 i の不足日数（_gapCur と同じ形）。指定かどうかが変わる手だけ数え直す。
+    private long _sFree, _dFree;
+    private int[] _fdCur = Array.Empty<int>(), _fdPendR = Array.Empty<int>(), _fdPendV = Array.Empty<int>();
+    private int _fdPendN;
     private long _scovO;   // [統一a] 過剰被覆(covO)の running total（SOFT）
     private long _covUTot; // [監査#4b] per-cell covU の総和（セル局所Δで維持）
 
@@ -184,7 +188,7 @@ public sealed class DeltaEvaluator
         ["c1"] = _sc1, ["c2"] = _sc2, ["c41"] = _sc41, ["c42"] = _sc42, ["c41s"] = _sc41s, ["c42s"] = _sc42s,
         ["c3"] = _sc3, ["c3n"] = _hc3n, ["c3m"] = _sc3m, ["c3mn"] = _sc3mn,
         ["pref"] = _hpref, ["groupViol"] = _hGrpV, ["c3w"] = _hc3w, ["apt"] = _sApt, ["fair"] = _sFair, ["weekly"] = _sWeekly,
-        ["covO"] = _scovO, ["covU"] = _covUTot, ["extWish"] = _hExt, ["gap"] = _sGap,
+        ["covO"] = _scovO, ["covU"] = _covUTot, ["extWish"] = _hExt, ["gap"] = _sGap, ["freeDay"] = _sFree,
     };
 
     /// <summary>
@@ -260,7 +264,7 @@ public sealed class DeltaEvaluator
         // [統一c1] c1 にも checker 重み(50)を適用（_sc1 は #fire 生カウント、canDoガード済）。
         // [統一apt/fair/weekly] _sApt(適切回数) _sFair(群内公平化) _sWeekly(曜日平準化) を SOFT に含める。
         // [3.522.0/HF77明示数値指示・全面見直し] 重み表全面改定（経緯は Android docs/history/3.4xx.md）。
-        long soft = WeightedSoft(_sc1, _sc2, _sc41, _sc42, _sc41s, _sc42s, _sc3, _sc3m, _sc3mn, _hct, _sApt, _sFair, _sWeekly, _scovO, _sGap);
+        long soft = WeightedSoft(_sc1, _sc2, _sc41, _sc42, _sc41s, _sc42s, _sc3, _sc3m, _sc3mn, _hct, _sApt, _sFair, _sWeekly, _scovO, _sGap, _sFree);
         // `Evaluator.FullEval` と同じ契約: soft が桁を超えると HARD へ繰り上がり、必須の数を取り違える（黙って誤った値を返さない）。
         if (soft < 0 || soft >= Evaluator.SCORE_HARD_UNIT)
             throw new InvalidOperationException($"soft={soft} が辞書式パックの桁({Evaluator.SCORE_HARD_UNIT})を超えました。回数の設定か重みを見直してください");
@@ -270,9 +274,9 @@ public sealed class DeltaEvaluator
     /// <summary>SOFT の重み付き和。線形なので合計にも差分にも同じ式を使う（ScoreFrom と PreviewMove の単一ソース）。</summary>
     private long WeightedSoft(
         long c1, long c2, long c41, long c42, long c41s, long c42s, long c3, long c3m, long c3mn,
-        long ct, long apt, long fair, long weekly, long covO, long gap)
+        long ct, long apt, long fair, long weekly, long covO, long gap, long freeDay)
         => c1 * _w.C1 + c2 * _w.C2 + c41 * _w.C41 + c42 * _w.C42 + c41s * _w.C41s + c42s * _w.C42s + c3 * _w.C3 + c3m * _w.C3m + c3mn * _w.C3mn
-           + ct + apt * _w.Apt + fair * _w.Fair + weekly * _w.Weekly + covO * _w.CovO + gap * _w.Gap;
+           + ct + apt * _w.Apt + fair * _w.Fair + weekly * _w.Weekly + covO * _w.CovO + gap * _w.Gap + freeDay * _w.FreeDay;
 
     /// <summary>Preview the score after moving (i,j) -&gt; nw, stashing deltas for <see cref="Commit"/>. No mutation of totals.</summary>
     internal long PreviewMove(int i, int j, int nw)
@@ -287,7 +291,7 @@ public sealed class DeltaEvaluator
         {
             _dC1 = 0; _dC2 = 0; _dC41 = 0; _dC42 = 0; _dC41s = 0; _dC42s = 0; _dC3 = 0; _dC3n = 0; _dC3m = 0; _dC3mn = 0;
             _dPref = 0; _dGrpV = 0; _dC3w = 0; _dExt = 0; _dCt = 0; _dApt = 0; _dFair = 0; _dWeekly = 0; _dCovO = 0; _nCovU = _covUTot;
-            _dGap = 0; _gapPendN = 0;
+            _dGap = 0; _gapPendN = 0; _dFree = 0; _fdPendN = 0;
             return Score();
         }
 
@@ -304,7 +308,7 @@ public sealed class DeltaEvaluator
         // try/finally で復元を保証する。
         _a[i][j] = nw;
         long aC1 = 0, aC3 = 0, aC3n = 0, aC3m = 0, aC3mn = 0;
-        _dGap = 0; _gapPendN = 0;
+        _dGap = 0; _gapPendN = 0; _dFree = 0; _fdPendN = 0;
         try
         {
             aC1 = C1Local(i, j, old, nw);
@@ -319,6 +323,14 @@ public sealed class DeltaEvaluator
                 int v = GapRule.Deficit(_a[i], c.ShiftIdx, c.Days);
                 _dGap += v - _gapCur[r * S + i];
                 _gapPendR[_gapPendN] = r; _gapPendV[_gapPendN] = v; _gapPendN++;
+            }
+            for (int r = 0; r < _p.ConsFreeDay.Count; r++)
+            {
+                var c = _p.ConsFreeDay[r];
+                if (_p.Sgrp[i] != c.GroupIdx || FreeBanned(c, old) == FreeBanned(c, nw)) continue;
+                int v = FreeDayRule.Deficit(_a[i], c);
+                _dFree += v - _fdCur[r * S + i];
+                _fdPendR[_fdPendN] = r; _fdPendV[_fdPendN] = v; _fdPendN++;
             }
         }
         finally
@@ -493,7 +505,7 @@ public sealed class DeltaEvaluator
 
         // [統一b] dCt(range) は SOFT へ移動（hard から除外）。
         long dHard = _dC3n + (_nCovU - _covUTot) + _dPref + _dGrpV + _dC3w + _dExt;
-        long dSoft = WeightedSoft(_dC1, _dC2, _dC41, _dC42, _dC41s, _dC42s, _dC3, _dC3m, _dC3mn, _dCt, _dApt, _dFair, _dWeekly, _dCovO, _dGap);
+        long dSoft = WeightedSoft(_dC1, _dC2, _dC41, _dC42, _dC41s, _dC42s, _dC3, _dC3m, _dC3mn, _dCt, _dApt, _dFair, _dWeekly, _dCovO, _dGap, _dFree);
         return Score() + dHard * Evaluator.SCORE_HARD_UNIT + dSoft;
     }
 
@@ -535,6 +547,8 @@ public sealed class DeltaEvaluator
             _hpref += _dPref; _hGrpV += _dGrpV; _hc3w += _dC3w; _hExt += _dExt; _hct += _dCt; _sApt += _dApt; _sFair += _dFair; _sWeekly += _dWeekly; _scovO += _dCovO;
             for (int t = 0; t < _gapPendN; t++) _gapCur[_gapPendR[t] * S + i] = _gapPendV[t];
             _sGap += _dGap;
+            for (int t = 0; t < _fdPendN; t++) _fdCur[_fdPendR[t] * S + i] = _fdPendV[t];
+            _sFree += _dFree;
             _covUTot = _nCovU;
         }
         finally
@@ -578,7 +592,21 @@ public sealed class DeltaEvaluator
                 _gapCur[r * S + i] = v; _sGap += v;
             }
         }
+        int nFd = _p.ConsFreeDay.Count;
+        if (_fdCur.Length != nFd * S) { _fdCur = new int[nFd * S]; _fdPendR = new int[nFd]; _fdPendV = new int[nFd]; }
+        _sFree = 0;
+        for (int r = 0; r < nFd; r++)
+        {
+            var c = _p.ConsFreeDay[r];
+            for (int i = 0; i < S; i++)
+            {
+                int v = _p.Sgrp[i] == c.GroupIdx ? FreeDayRule.Deficit(_a[i], c) : 0;
+                _fdCur[r * S + i] = v; _sFree += v;
+            }
+        }
     }
+
+    private static bool FreeBanned(FreeDay c, int x) => x >= 0 && x < c.Banned.Length && c.Banned[x];
 
     // ---- helpers ---------------------------------------------------------------
 

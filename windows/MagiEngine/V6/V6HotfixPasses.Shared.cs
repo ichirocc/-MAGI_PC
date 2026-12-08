@@ -169,8 +169,10 @@ public static partial class V6HotfixPasses
             }
         long gapC = 0;                                             // シフトの間隔（行だけで決まる SOFT）
         foreach (var c in p.ConsGap) if (p.C1Applies(i, c.ShiftIdx)) gapC += GapRule.Deficit(sched[i], c.ShiftIdx, c.Days);
-        total += c3nC + c3C + c3mC + c3mnC + c3wC + extC + gapC;
-        weighted += gapC * ObjectiveWeights.Of("gap") + c3wC * ObjectiveWeights.Of("c3w") + extC * ObjectiveWeights.Of("extWish") +
+        long freeC = 0;                                            // 指定シフト以外の日（行だけで決まる SOFT）
+        foreach (var c in p.ConsFreeDay) if (p.Sgrp[i] == c.GroupIdx) freeC += FreeDayRule.Deficit(sched[i], c);
+        total += c3nC + c3C + c3mC + c3mnC + c3wC + extC + gapC + freeC;
+        weighted += freeC * ObjectiveWeights.Of("freeDay") + gapC * ObjectiveWeights.Of("gap") + c3wC * ObjectiveWeights.Of("c3w") + extC * ObjectiveWeights.Of("extWish") +
             c3nC * ObjectiveWeights.Of("c3n") +
             c3C * ObjectiveWeights.Of("c3") +
             c3mC * ObjectiveWeights.Of("c3m") +

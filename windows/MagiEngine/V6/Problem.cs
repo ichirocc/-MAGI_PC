@@ -59,6 +59,16 @@ public sealed class Gap
     public Gap(int shiftIdx, int days) { ShiftIdx = shiftIdx; Days = days; }
 }
 
+/// <summary>[3.727.146] 指定シフト以外の日: グループ GroupIdx の各職員を、窓ごとに Banned 以外のシフトへ必要日数以上（ConsFreeDay, SOFT、<see cref="FreeDayRule"/>）。
+/// Wins は (開始日, 終了日, 必要日数) の並び（必要日数は窓の日数で頭打ち）。</summary>
+public sealed class FreeDay
+{
+    public readonly int GroupIdx;
+    public readonly bool[] Banned;
+    public readonly int[] Wins;
+    public FreeDay(int groupIdx, bool[] banned, int[] wins) { GroupIdx = groupIdx; Banned = banned; Wins = wins; }
+}
+
 /// <summary>
 /// Immutable, index-resolved view of a <see cref="MagiState"/> ready for fast evaluation.
 /// Faithfully mirrors the Kotlin/Android app's <c>Problem.kt</c> (which itself mirrors the Web
@@ -182,6 +192,7 @@ public sealed class Problem
     public IReadOnlyList<C3> Cons3mn { get; }
     public IReadOnlyList<C3w> Cons3w { get; }
     public IReadOnlyList<Gap> ConsGap { get; }
+    public IReadOnlyList<FreeDay> ConsFreeDay { get; }
     /// <summary>[3.542.0] C3wBan[i][j][k] = 翌日 j+1 が希望固定（WishFixed）の X で、Cons3w に (X→k) がある＝
     /// セル (i,j) に k を置くと違反。希望は探索中に動かないので盤面非依存の静的表。Cons3w が空なら null（評価・Δの分岐を無料にする）。</summary>
     public bool[][][]? C3wBan { get; }
@@ -487,6 +498,22 @@ public sealed class Problem
             else _unresolvedRows.Add(("シフトの間隔", $"{Mark(it.ShiftKigou, si >= 0)} は次まで{it.Days}日以上空ける"));
         }
         ConsGap = consGapList;
+        var consFreeDayList = new List<FreeDay>();
+        foreach (var r in state.ConsFreeDay ?? Array.Empty<FreeDayRow>())
+        {
+            int g = GroupIdxOf(r.GroupKigou);
+            var xs = r.Shifts.Select(ShiftIdxOf).ToList();
+            int n = KotlinInterop.ToIntOrNull(r.Min.Trim()) ?? 0;
+            var wins = FreeDayRule.Windows(r.Period, state.StartDate, T);
+            if (g >= 0 && xs.Count > 0 && xs.All(x => x >= 0) && n > 0 && wins is { Count: > 0 })
+            {
+                var banned = new bool[K];
+                foreach (var x in xs) banned[x] = true;
+                consFreeDayList.Add(new FreeDay(g, banned, wins.SelectMany(w => new[] { w[0], w[1], Math.Min(n, w[1] - w[0] + 1) }).ToArray()));
+            }
+            else _unresolvedRows.Add(("指定シフト以外の日", $"{Mark(r.GroupKigou, g >= 0)} を {r.Period} に {string.Join("・", r.Shifts.Select(x => Mark(x, ShiftIdxOf(x) >= 0)))} 以外 {r.Min}日以上"));
+        }
+        ConsFreeDay = consFreeDayList;
         if (cons3wList.Count == 0)
         {
             C3wBan = null;

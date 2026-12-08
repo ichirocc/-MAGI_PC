@@ -22,3 +22,4 @@ weekly=180
 c3w=0
 extWish=0
 gap=0
+freeDay=0

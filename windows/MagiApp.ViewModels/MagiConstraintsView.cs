@@ -29,6 +29,19 @@ public static class MagiConstraintsView
         return null;
     }
 
+    /// <summary>指定シフト以外の日の入力（Kotlin <c>consFreeDayInputError</c>）。期間は <see cref="MagiEngine.V6.FreeDayRule.Windows"/> で読めること、日数は 1 以上で最も長い期間の日数以下。</summary>
+    public static string? ConsFreeDayInputError(string period, string min, string startDate, int dayCount)
+    {
+        if (string.IsNullOrWhiteSpace(period)) return null;
+        var wins = MagiEngine.V6.FreeDayRule.Windows(period, startDate, dayCount);
+        if (wins is null) return "期間は「毎週」「第3週」「14-20」「12/14-12/20」をカンマで区切って入れてください";
+        if (MagiEngine.KotlinInterop.ToIntOrNull(min.Trim()) is not { } n) return null;
+        var longest = wins.Max(w => w[1] - w[0] + 1);
+        if (n < 1) return "日数は 1 以上で入れてください";
+        if (n > longest) return $"日数は {longest} 以下にしてください（いちばん長い期間が {longest} 日です）";
+        return null;
+    }
+
     public static string? Cons2InputError(string count, int dayCount = 0)
     {
         if (IntOrNull(count) is not { } c) return null;

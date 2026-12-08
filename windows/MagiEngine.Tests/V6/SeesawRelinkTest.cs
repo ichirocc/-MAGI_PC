@@ -102,7 +102,8 @@ public class SeesawRelinkWalkTest
         ObjectiveWeights.Method = ObjectiveMethod.Priority;
         try
         {
-            var st = StateJsonSerializer.Parse(FixtureLoader.ReadRaw("full_coverage_state.json"));
+            // 種は指定シフト以外の日（3.727.146 でフィクスチャに足した行）の無い盤面で選んだ＝その行は外す。
+            var st = StateJsonSerializer.Parse(FixtureLoader.ReadRaw("full_coverage_state.json")) with { ConsFreeDay = new List<FreeDayRow>() };
             var b0 = st.Schedule.Select(r => r.ToArray()).ToArray();
             int[][] Pol(long seed) => MembraneCellLns.Apply(st, b0, new MembraneCellLns.Params(Deterministic: true, MaxCells: 30, ItersPerCell: 60_000, Seed: seed)).NewSchedule;
             var b = Pol(2L);

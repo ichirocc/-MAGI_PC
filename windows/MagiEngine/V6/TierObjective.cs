@@ -11,7 +11,7 @@ public static class TierObjective
     public static readonly IReadOnlyList<IReadOnlyList<string>> Tiers = new[]
     {
         new[] { "groupViol", "covU", "c3n", "c3w", "pref", "extWish" },
-        new[] { "low", "c1", "high", "c3mn" },
+        new[] { "low", "c1", "high", "c3mn", "freeDay" },
         new[] { "c3", "c3m", "c41", "c42", "c41s", "c42s", "gap" },
         new[] { "apt", "c2", "covO", "weekly", "fair" },
     };
@@ -64,7 +64,9 @@ public static class TierObjective
                     if (all) c3mn[i]++;
                 }
         }
-        return new Dictionary<string, int[]> { ["low"] = low, ["c1"] = c1, ["high"] = high, ["c3mn"] = c3mn };
+        var freeDay = new int[p.S];
+        foreach (var c in p.ConsFreeDay) foreach (var i in p.GroupMembers[c.GroupIdx]) freeDay[i] += FreeDayRule.Deficit(schedule[i], c);
+        return new Dictionary<string, int[]> { ["low"] = low, ["c1"] = c1, ["high"] = high, ["c3mn"] = c3mn, ["freeDay"] = freeDay };
     }
 
     /// <summary>fair の職員ごとの偏差（チェッカーと同じ範囲、偏差 &gt; 0 のものだけ）。合計は <c>Breakdown["fair"]</c>。</summary>
