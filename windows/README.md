@@ -330,6 +330,7 @@ SAC を切るしかない: Windows セキュリティ →「アプリとブラ�
 入っておらず、この症状で無言終了していた。同日以降に生成した setup.exe（run 33899674768 以降）を入れ直すこと。
 
 ## レビュー対応の記録
+- 2026-12-16（Android 3.727.149・3.727.152 と同期、画面と読むだけの診断・出力不変）: 人が見落としやすい点 `OversightCheck`（MagiEngine/V6、Kotlin と同じ 6 項目＝最長の連勤・担当できる人の中の回数の差・土日の休み・1 日だけの休み・人数の少ない日・スキルグループの不在。中央値と比べて外れた人・日だけ、採点に入れない）と文 `OversightText`（Kotlin `AiInput.oversightLines`）、`MagiViewModel.OversightLines()`。分析画面を 3 段（① 何が起きているか＝サマリー・要確認／② なぜ起きているか＝違反の場所・設定の見直し・期間の制約・回数の固定・禁止の並び・見落としやすい点／③ どう直すか＝直し方を探す）に並べ替え、段の見出しは `AnalysisTriage.StageWhat` など。作成中は①の見出しと作成中の一文だけ。Android ③の「次の一手」（端末内 AI の `AiGuideCard`）と 3.727.147〜148・150・151〜154 の AI 入力は C# に AI が無いので対象外。テストは Kotlin `OversightCheckTest` を 1 対 1 で写し、文は `OversightTextTest`。WinUI は CI でのみコンパイル。
 - 2026-12-08（Android 3.727.146 と同期）: 新しい族「指定シフト以外の日」`freeDay`（SOFT・重み 90・優先順位方式は T1＝200、23 族目）。`FreeDayRow`／`ConsFreeDay`（JSON `consFreeDay`・CSV「指定以外の日」）、`FreeDayRule`（期間の文字列を窓へ・不足日数・違反セル）、チェッカー・評価器・差分評価・段・研磨の職員目的・指紋・改名と参照数・編集画面（シフトは「・」区切りの文字入力）。.NET の正規表現の `\d`・`\s` は Unicode を含むので、Kotlin（java.util.regex＝ASCII だけ）と同じ読みになるよう `[0-9]` と ASCII の空白だけを使う。端末内 AI のルール入力は Android だけの機能なので移植しない。
 - 2026-11-29（Android 3.727.139、同期の対象外）: 最終盤面への 3 人の組の CP-SAT 解き直し（`cpsatCohortPolish`、Android で既定 ON）。C# は CP-SAT（OR-Tools）を持たないので移植しない。
 - 2026-11-28（Android 3.727.138 と同期）: 下書きの「間隔で配る／詰めて配る」（`SmartInitialScheduler.DealSpaced`、既定 ON＝`SpacedDeal`）。③の前に、間隔の規則があり必要人数のあるシフトを月全体で配る（前日から続けられる人→間隔の空いた人のうち翌日がもう休の人→翌日が空きの人）。3.727.134〜137 は C++/CP-SAT・出力不変の高速化・既定 OFF の測定のみで同期の対象外。

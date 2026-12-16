@@ -101,6 +101,8 @@ public sealed partial class AnalysisView : UserControl
             C1PlateauSection.Visibility = Visibility.Collapsed;
             PinSection.Visibility = Visibility.Collapsed;
             ForbiddenSection.Visibility = Visibility.Collapsed;
+            OversightSection.Visibility = Visibility.Collapsed;
+            Stage1Header.Visibility = Stage2Header.Visibility = Stage3Header.Visibility = Visibility.Collapsed;
             LogSection.Visibility = Visibility.Collapsed;
             return;
         }
@@ -111,11 +113,14 @@ public sealed partial class AnalysisView : UserControl
         BuildingNoteText.Visibility = building ? Visibility.Visible : Visibility.Collapsed;
         if (building)
         {
-            foreach (var sec in new UIElement[] { TriageSection, SummarySection, LocationsSection, FixSection, IssuesSection, C1PlateauSection, PinSection, ForbiddenSection })
+            RenderStages();
+            foreach (var sec in new UIElement[] { TriageSection, SummarySection, LocationsSection, FixSection, IssuesSection, C1PlateauSection, PinSection, ForbiddenSection,
+                         OversightSection, Stage2Header, Stage3Header })
                 sec.Visibility = Visibility.Collapsed;
             RenderLogs(ui);
             return;
         }
+        RenderStages();
         RenderTriage(ui);
         RenderSummary(ui);
         RenderLocations(ui);
@@ -124,7 +129,31 @@ public sealed partial class AnalysisView : UserControl
         RenderC1Plateau(ui);
         RenderPinTargets(ui);
         RenderForbiddenDiag(ui);
+        RenderOversight();
         RenderLogs(ui);
+    }
+
+    /// <summary>[Android 3.727.152] 段の見出し。作成中は①だけ（作成中の一文がその下に出る）。</summary>
+    private void RenderStages()
+    {
+        Stage1Title.Text = AnalysisTriage.StageWhat; Stage1Lead.Text = AnalysisTriage.StageWhatLead;
+        Stage2Title.Text = AnalysisTriage.StageWhy; Stage2Lead.Text = AnalysisTriage.StageWhyLead;
+        Stage3Title.Text = AnalysisTriage.StageHow; Stage3Lead.Text = AnalysisTriage.StageHowLead;
+        Stage1Header.Visibility = Stage2Header.Visibility = Stage3Header.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>[Android 3.727.149] 人が見落としやすい点（<see cref="OversightText"/>）。勤務表が無ければ節ごと隠す。</summary>
+    private void RenderOversight()
+    {
+        var lines = _vm.OversightLines();
+        OversightSection.Visibility = lines is null ? Visibility.Collapsed : Visibility.Visible;
+        if (lines is null) return;
+        OversightTitle.Text = OversightText.Heading;
+        OversightNoneText.Text = OversightText.None;
+        OversightNoneText.Visibility = lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        OversightList.Children.Clear();
+        foreach (var l in lines)
+            OversightList.Children.Add(new TextBlock { Text = $"・{l}", TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["MagiBodyMediumTextStyle"] });
     }
 
     private void OnFixSearchClick(object sender, RoutedEventArgs e) => _vm.FindFixSuggestions();

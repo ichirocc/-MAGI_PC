@@ -36,7 +36,13 @@
                 </StackPanel>
             </Border>
 
-            <!-- ① サマリー -->
+            <!-- [Android 3.727.152] 段の見出し（1）。文は AnalysisTriage.Stage* -->
+            <StackPanel x:Name="Stage1Header" Spacing="2">
+                <TextBlock x:Name="Stage1Title" Style="{StaticResource MagiTitleLargeTextStyle}" />
+                <TextBlock x:Name="Stage1Lead" Style="{StaticResource MagiBodySmallTextStyle}" TextWrapping="Wrap" Opacity="0.8" />
+            </StackPanel>
+
+            <!-- サマリー -->
             <StackPanel x:Name="SummarySection" Spacing="6">
                 <!-- 状態の段: 一文・点（AnalysisTriage.AnalysisSummaryOf）。主ボタンは持たない（Android 3.727.7）。 -->
                 <TextBlock x:Name="SummaryText" Style="{StaticResource MagiBodyLargeTextStyle}" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -63,21 +69,19 @@
                 <StackPanel x:Name="TriageSummaryList" Spacing="2" Visibility="Collapsed" />
             </StackPanel>
 
+            <!-- [Android 3.727.152] 段の見出し（2）。文は AnalysisTriage.Stage* -->
+            <StackPanel x:Name="Stage2Header" Spacing="2">
+                <TextBlock x:Name="Stage2Title" Style="{StaticResource MagiTitleLargeTextStyle}" />
+                <TextBlock x:Name="Stage2Lead" Style="{StaticResource MagiBodySmallTextStyle}" TextWrapping="Wrap" Opacity="0.8" />
+            </StackPanel>
+
             <!-- 違反の場所（タップで勤務表タブへジャンプ） -->
             <StackPanel x:Name="LocationsSection" Spacing="6">
                 <TextBlock Text="違反の場所" Style="{StaticResource MagiTitleMediumTextStyle}" />
                 <StackPanel x:Name="LocationsList" Spacing="4" />
             </StackPanel>
 
-            <!-- 直し方を探す -->
-            <StackPanel x:Name="FixSection" Spacing="6">
-                <TextBlock Text="直し方を探す" Style="{StaticResource MagiTitleMediumTextStyle}" />
-                <Button x:Name="FixSearchButton" Content="直し方を探す" Click="OnFixSearchClick" HorizontalAlignment="Left" />
-                <TextBlock x:Name="FixSearchingText" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" Text="探しています…" />
-                <StackPanel x:Name="FixList" Spacing="10" />
-            </StackPanel>
-
-            <!-- ③ 設定の見直し候補 -->
+            <!-- 設定の見直し候補 -->
             <!-- [phase9 #19] Kotlin原本 SettingIssuesCard（3.480.0）: 一括クリア→既定で畳んだ一覧（上位6件）→編集導線。 -->
             <StackPanel x:Name="IssuesSection" Spacing="8">
                 <TextBlock x:Name="IssuesTitle" Text="設定の見直し" Style="{StaticResource MagiTitleMediumTextStyle}" />
@@ -99,7 +103,7 @@
                 <Button x:Name="C1GoEditButton" Content="個人の回数を見直す" HorizontalAlignment="Left" Click="OnGoEditClick" />
             </StackPanel>
 
-            <!-- ④ 回数の固定が最適化に与えた影響（Kotlin原本 PinFixedImpactCard、3.325.0 で c1 診断から分離）。 -->
+            <!-- 回数の固定が最適化に与えた影響（Kotlin原本 PinFixedImpactCard、3.325.0 で c1 診断から分離）。 -->
             <StackPanel x:Name="PinSection" Spacing="8">
                 <TextBlock Text="回数の固定が最適化に与えた影響" Style="{StaticResource MagiTitleMediumTextStyle}" />
                 <TextBlock x:Name="PinSummaryText" Style="{StaticResource MagiBodyMediumTextStyle}" TextWrapping="Wrap" />
@@ -118,7 +122,7 @@
                 <Button x:Name="PinGoEditButton" Content="個人の回数を見直す" HorizontalAlignment="Left" Click="OnGoEditClick" />
             </StackPanel>
 
-            <!-- ④' 禁止の並び診断（なぜ崩せないか） -->
+            <!-- 禁止の並び診断（なぜ崩せないか） -->
             <StackPanel x:Name="ForbiddenSection" Spacing="6">
                 <TextBlock Text="禁止の並びで止まっている箇所" Style="{StaticResource MagiTitleMediumTextStyle}" />
                 <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8"
@@ -126,7 +130,28 @@
                 <StackPanel x:Name="ForbiddenList" Spacing="4" />
             </StackPanel>
 
-            <!-- ⑤ 診断ログ -->
+            <!-- [Android 3.727.149] 人が見落としやすい点（決まりの外の偏り、OversightCheck・計算だけ）。 -->
+            <StackPanel x:Name="OversightSection" Spacing="6">
+                <TextBlock x:Name="OversightTitle" Style="{StaticResource MagiTitleMediumTextStyle}" />
+                <TextBlock x:Name="OversightNoneText" Style="{StaticResource MagiBodyMediumTextStyle}" TextWrapping="Wrap" Opacity="0.8" />
+                <StackPanel x:Name="OversightList" Spacing="2" />
+            </StackPanel>
+
+            <!-- [Android 3.727.152] 段の見出し（3）。文は AnalysisTriage.Stage* -->
+            <StackPanel x:Name="Stage3Header" Spacing="2">
+                <TextBlock x:Name="Stage3Title" Style="{StaticResource MagiTitleLargeTextStyle}" />
+                <TextBlock x:Name="Stage3Lead" Style="{StaticResource MagiBodySmallTextStyle}" TextWrapping="Wrap" Opacity="0.8" />
+            </StackPanel>
+
+            <!-- 直し方を探す -->
+            <StackPanel x:Name="FixSection" Spacing="6">
+                <TextBlock Text="直し方を探す" Style="{StaticResource MagiTitleMediumTextStyle}" />
+                <Button x:Name="FixSearchButton" Content="直し方を探す" Click="OnFixSearchClick" HorizontalAlignment="Left" />
+                <TextBlock x:Name="FixSearchingText" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" Text="探しています…" />
+                <StackPanel x:Name="FixList" Spacing="10" />
+            </StackPanel>
+
+            <!-- 診断ログ -->
             <StackPanel x:Name="LogSection" Spacing="6">
                 <TextBlock Text="診断ログ" Style="{StaticResource MagiTitleMediumTextStyle}" />
                 <Border BorderBrush="LightGray" BorderThickness="1" Padding="8">

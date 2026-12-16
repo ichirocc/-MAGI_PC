@@ -145,6 +145,13 @@ public sealed record AnalysisTriage(
 
     /// <summary>[Android 3.727.2] 分析タブは作成中（下書き・作成・仕上げ）に作成前の診断の行・場所を並べず、この 1 行だけ（今の数と食い違っていた）。</summary>
     public const string AnalysisBuildingNote = "作成が終わると、問題の一覧を今の勤務表で調べ直します。";
+    /// <summary>[Android 3.727.152] 分析タブの 3 段（何が起きているか→なぜ→どう直すか）の見出しと一文。</summary>
+    public const string StageWhat = "① 何が起きているか";
+    public const string StageWhatLead = "いまの勤務表の状態と、残っている項目";
+    public const string StageWhy = "② なぜ起きているか";
+    public const string StageWhyLead = "必須違反の場所と原因、設定の問題、決まりの外の偏り";
+    public const string StageHow = "③ どう直すか";
+    public const string StageHowLead = "直し方の候補";
 
     /// <summary>[Android 3.727.3] <paramref name="b"/> 側が <paramref name="a"/> 側より良いか（必須→重み→合計の辞書式＝<c>ReportComparer</c> と同じ順。Kotlin <c>preDraftBetter</c>）。</summary>
     public static bool PreDraftBetter(long aHard, double aWeighted, int aTotal, long bHard, double bWeighted, int bTotal) =>
