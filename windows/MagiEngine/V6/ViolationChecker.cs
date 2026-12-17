@@ -95,7 +95,7 @@ public static class UnifiedViolationChecker
         ["covU"] = "vio-covU", ["covO"] = "vio-covO", ["pref"] = "vio-pref",
         ["low"] = "vio-low", ["high"] = "vio-high", ["groupViol"] = "vio-groupViol",
         ["aptLow"] = "vio-aptLow", ["aptHigh"] = "vio-aptHigh",
-        ["extWish"] = "vio-extWish", ["gap"] = "vio-gap", ["freeDay"] = "vio-freeDay",
+        ["extWish"] = "vio-extWish", ["gap"] = "vio-gap", ["freeDay"] = "vio-freeDay", ["allHands"] = "vio-allHands",
     };
 
     private static readonly IReadOnlyDictionary<string, double> ClassWeight =
@@ -392,6 +392,15 @@ public static class UnifiedViolationChecker
                 int ii = i;
                 FreeDayRule.ViolatingCells(s[i], c, j => Mark(ii, j, "freeDay"));
             }
+        }
+        // ---- allHands: 全員がそろう日（SOFT, 3.727.156）。足りない期間の、いちばんそろいに近い日の出勤していない人を違反箇所にする。
+        foreach (var c in p.ConsAllHands)
+        {
+            var m = p.GroupMembers[c.GroupIdx];
+            int d = AllHandsRule.Deficit(s, m, c);
+            if (d <= 0) continue;
+            Inc("allHands", d);
+            AllHandsRule.ViolatingCells(s, m, c, (i, j) => Mark(i, j, "allHands"));
         }
 
         // ---- pref: wished cell not honored ---------------------------------------------------

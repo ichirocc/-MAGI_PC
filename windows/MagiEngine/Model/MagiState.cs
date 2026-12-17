@@ -89,6 +89,13 @@ public sealed record FreeDayRow(string GroupKigou, IReadOnlyList<string> Shifts,
     public bool Equals(FreeDayRow? o) => o is not null && GroupKigou == o.GroupKigou && Shifts.SequenceEqual(o.Shifts) && Period == o.Period && Min == o.Min;
     public override int GetHashCode() => HashCode.Combine(GroupKigou, string.Join("\u0001", Shifts), Period, Min);
 }
+/// <summary>[3.727.156] 全員がそろう日: Period（書き方は <see cref="FreeDayRow"/> と同じ）の期間ごとに、グループ GroupKigou の全員が同じ日に Shifts 以外へ
+/// 就く日を Days 日以上（<c>AllHandsRule</c>）。</summary>
+public sealed record AllHandsRow(string GroupKigou, IReadOnlyList<string> Shifts, string Period, string Days)
+{
+    public bool Equals(AllHandsRow? o) => o is not null && GroupKigou == o.GroupKigou && Shifts.SequenceEqual(o.Shifts) && Period == o.Period && Days == o.Days;
+    public override int GetHashCode() => HashCode.Combine(GroupKigou, string.Join("\u0001", Shifts), Period, Days);
+}
 /// <summary>[#41] 手動固定 1 件＝職員 Staff の Day 日目を Shift に固定（最適化器は書き換えない。手の編集は可で、値はそれに追従する）。</summary>
 public sealed record ManualPin(int Staff, int Day, int Shift);
 
@@ -147,7 +154,9 @@ public sealed record MagiState(
     /// <summary>[3.727.109] シフトの間隔（SOFT、件数＝足りない日数）。null＝空。</summary>
     IReadOnlyList<GapRow>? ConsGap = null,
     /// <summary>[3.727.146] 指定シフト以外の日（SOFT、件数＝足りない日数）。null＝空。</summary>
-    IReadOnlyList<FreeDayRow>? ConsFreeDay = null
+    IReadOnlyList<FreeDayRow>? ConsFreeDay = null,
+    /// <summary>[3.727.156] 全員がそろう日（SOFT、件数＝期間ごとの足りない日数）。null＝空。</summary>
+    IReadOnlyList<AllHandsRow>? ConsAllHands = null
 )
 {
     public int StaffCount => StaffList.Count;

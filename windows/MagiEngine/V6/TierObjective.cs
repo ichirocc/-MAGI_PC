@@ -11,7 +11,7 @@ public static class TierObjective
     public static readonly IReadOnlyList<IReadOnlyList<string>> Tiers = new[]
     {
         new[] { "groupViol", "covU", "c3n", "c3w", "pref", "extWish" },
-        new[] { "low", "c1", "high", "c3mn", "freeDay" },
+        new[] { "low", "c1", "high", "c3mn", "freeDay", "allHands" },
         new[] { "c3", "c3m", "c41", "c42", "c41s", "c42s", "gap" },
         new[] { "apt", "c2", "covO", "weekly", "fair" },
     };
@@ -66,6 +66,7 @@ public static class TierObjective
         }
         var freeDay = new int[p.S];
         foreach (var c in p.ConsFreeDay) foreach (var i in p.GroupMembers[c.GroupIdx]) freeDay[i] += FreeDayRule.Deficit(schedule[i], c);
+        // 全員がそろう日（allHands）はグループで決まる＝職員に割り振らない。
         return new Dictionary<string, int[]> { ["low"] = low, ["c1"] = c1, ["high"] = high, ["c3mn"] = c3mn, ["freeDay"] = freeDay };
     }
 

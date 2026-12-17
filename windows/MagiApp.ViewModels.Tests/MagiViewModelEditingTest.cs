@@ -1478,6 +1478,29 @@ public class MagiViewModelEditingTest
         Assert.Empty(vm._state!.ConsFreeDay!);
     }
 
+    /// <summary>全員がそろう日（Kotlin addConsAllHands／updateConstraint／removeConstraint／ConstraintsView の consAllHands と同値、Android 3.727.156）。</summary>
+    [Fact]
+    public void ConsAllHandsListsAddsUpdatesAndRemovesRows()
+    {
+        var vm = new MagiViewModel { _state = MinimalState.Build() };
+        var g = vm._state!.Groups[0].Kigou;
+        vm.AddConsAllHands(g, new[] { "休", " A ", "休" }, " 毎週 ", " 1 ");
+        Assert.Equal(new[] { new AllHandsRow(g, new List<string> { "休", "A" }, "毎週", "1") }, vm._state!.ConsAllHands);
+        Assert.Equal(new[] { $"{g}：毎週に全員が 休・A 以外の日を1日以上" }, vm.ConstraintFamilies().Single(f => f.Key == "consAllHands").Rows);
+        Assert.Equal(new[] { g, "休・A", "毎週", "1" }, vm.ConstraintRowValues("consAllHands", 0));
+        vm.AddConsAllHands(g, new[] { "休", "A" }, "毎週", "01");
+        Assert.Single(vm._state!.ConsAllHands!);
+        Assert.NotNull(vm.ConstraintInputError("consAllHands", new[] { g, "休・A", "毎週", "1" }));
+        Assert.Null(vm.ConstraintInputError("consAllHands", new[] { g, "休・A", "毎週", "1" }, editIndex: 0));
+        Assert.Contains("期間は", vm.ConstraintInputError("consAllHands", new[] { g, "休", "来週", "1" })!);
+        Assert.Contains("ありません", vm.ConstraintInputError("consAllHands", new[] { g, "休・X", "毎週", "1" })!);
+        Assert.Contains("1 以上", vm.ConstraintInputError("consAllHands", new[] { g, "休", "毎週", "0" })!);
+        vm.UpdateConstraint("consAllHands", 0, new[] { g, "A", "1-3", "2" });
+        Assert.Equal(new[] { new AllHandsRow(g, new List<string> { "A" }, "1-3", "2") }, vm._state!.ConsAllHands);
+        vm.RemoveConstraint("consAllHands", 0);
+        Assert.Empty(vm._state!.ConsAllHands!);
+    }
+
     /// <summary>シフトの間隔（Kotlin addConsGap／updateConstraint／removeConstraint／ConstraintsView の consGap と同値、Android 3.727.109）。</summary>
     [Fact]
     public void ConsGapListsAddsUpdatesAndRemovesRows()

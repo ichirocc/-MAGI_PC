@@ -104,6 +104,7 @@ public static class Ws1Ops
             }).ToList(),
             ConsGap = (s.ConsGap ?? Array.Empty<GapRow>()).Select(c => c.ShiftKigou == old ? c with { ShiftKigou = newKigou } : c).ToList(),
             ConsFreeDay = (s.ConsFreeDay ?? Array.Empty<FreeDayRow>()).Select(r => r with { Shifts = r.Shifts.Select(x => x == old ? newKigou : x).Distinct().ToList() }).ToList(),
+            ConsAllHands = (s.ConsAllHands ?? Array.Empty<AllHandsRow>()).Select(r => r with { Shifts = r.Shifts.Select(x => x == old ? newKigou : x).Distinct().ToList() }).ToList(),
             // 拡張希望も記号で参照する（禁止シフトの集合）。
             ExtWishes = (s.ExtWishes ?? Array.Empty<ExtWish>()).Select(e => e with { Shifts = e.Shifts.Select(x => x == old ? newKigou : x).Distinct().ToList() }).ToList(),
         };
@@ -121,6 +122,7 @@ public static class Ws1Ops
                 G2Kigou = c.G2Kigou == old ? newKigou : c.G2Kigou,
             }).ToList(),
             ConsFreeDay = (s.ConsFreeDay ?? Array.Empty<FreeDayRow>()).Select(c => c.GroupKigou == old ? c with { GroupKigou = newKigou } : c).ToList(),
+            ConsAllHands = (s.ConsAllHands ?? Array.Empty<AllHandsRow>()).Select(c => c.GroupKigou == old ? c with { GroupKigou = newKigou } : c).ToList(),
         };
     }
 
@@ -351,16 +353,18 @@ public static class Ws1Ops
         n += (state.Cons3w ?? Array.Empty<C3wRow>()).Count(c => c.WishKigou == kigou || c.PrevKigou == kigou);
         n += (state.ConsGap ?? Array.Empty<GapRow>()).Count(c => c.ShiftKigou == kigou);
         n += (state.ConsFreeDay ?? Array.Empty<FreeDayRow>()).Count(c => c.Shifts.Contains(kigou));
+        n += (state.ConsAllHands ?? Array.Empty<AllHandsRow>()).Count(c => c.Shifts.Contains(kigou));
         return n;
     }
 
-    /// <summary>同上・グループ削除版（cons41/cons42 の groupKigou/g1Kigou/g2Kigou と consFreeDay のグループ＝スキル群は別分類のため対象外）。</summary>
+    /// <summary>同上・グループ削除版（cons41/cons42 の groupKigou/g1Kigou/g2Kigou と consFreeDay・consAllHands のグループ＝スキル群は別分類のため対象外）。</summary>
     public static int GroupRefCount(MagiState state, string kigou)
     {
         int n = 0;
         n += state.Cons41.Count(c => c.GroupKigou == kigou);
         n += state.Cons42.Count(c => c.G1Kigou == kigou || c.G2Kigou == kigou);
         n += (state.ConsFreeDay ?? Array.Empty<FreeDayRow>()).Count(c => c.GroupKigou == kigou);
+        n += (state.ConsAllHands ?? Array.Empty<AllHandsRow>()).Count(c => c.GroupKigou == kigou);
         return n;
     }
 

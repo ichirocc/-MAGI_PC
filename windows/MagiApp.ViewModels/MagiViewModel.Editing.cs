@@ -57,7 +57,7 @@ public sealed partial class MagiViewModel
         var st = _state;
         if (st is null) return new SetupCounts(0, 0, 0, 0, 0, 0, 0, 0, false);
         var cons = st.Cons1.Count + st.Cons2.Count + st.Cons3.Count + st.Cons3n.Count +
-            st.Cons3m.Count + st.Cons3mn.Count + st.Cons41.Count + st.Cons42.Count + (st.Cons3w?.Count ?? 0) + (st.ConsGap?.Count ?? 0) + (st.ConsFreeDay?.Count ?? 0) +
+            st.Cons3m.Count + st.Cons3mn.Count + st.Cons41.Count + st.Cons42.Count + (st.Cons3w?.Count ?? 0) + (st.ConsGap?.Count ?? 0) + (st.ConsFreeDay?.Count ?? 0) + (st.ConsAllHands?.Count ?? 0) +
             st.Cons41s.Count + st.Cons42s.Count;
         return new SetupCounts(
             st.DayCount, st.StaffCount, st.ShiftCount, st.GroupCount,
@@ -1371,6 +1371,8 @@ public sealed partial class MagiViewModel
                 st.Cons42.Select(c => $"{c.G1Kigou}の{c.S1Kigou} ✕ {c.G2Kigou}の{c.S2Kigou}").ToList()),
             new("consFreeDay", "指定シフト以外の日（期間ごとに各職員○日以上）",
                 (st.ConsFreeDay ?? System.Array.Empty<FreeDayRow>()).Select(c => $"{c.GroupKigou}：{c.Period}に {string.Join("・", c.Shifts)} 以外を{c.Min}日以上").ToList()),
+            new("consAllHands", "全員がそろう日（期間ごとにグループ全員が出勤する日を○日以上）",
+                (st.ConsAllHands ?? System.Array.Empty<AllHandsRow>()).Select(c => $"{c.GroupKigou}：{c.Period}に全員が {string.Join("・", c.Shifts)} 以外の日を{c.Days}日以上").ToList()),
         };
     }
 
@@ -1438,6 +1440,7 @@ public sealed partial class MagiViewModel
         "cons3w" => (st.Cons3w ?? System.Array.Empty<C3wRow>()).Select(c => (IReadOnlyList<string>)new[] { c.WishKigou, c.PrevKigou }).ToList(),
         "consGap" => (st.ConsGap ?? System.Array.Empty<GapRow>()).Select(c => (IReadOnlyList<string>)new[] { c.ShiftKigou, c.Days }).ToList(),
         "consFreeDay" => (st.ConsFreeDay ?? System.Array.Empty<FreeDayRow>()).Select(c => (IReadOnlyList<string>)new[] { c.GroupKigou, string.Join("・", c.Shifts), c.Period, c.Min }).ToList(),
+        "consAllHands" => (st.ConsAllHands ?? System.Array.Empty<AllHandsRow>()).Select(c => (IReadOnlyList<string>)new[] { c.GroupKigou, string.Join("・", c.Shifts), c.Period, c.Days }).ToList(),
         "cons41" => st.Cons41.Select(c => (IReadOnlyList<string>)new[] { c.GroupKigou, c.ShiftKigou, c.L, c.U }).ToList(),
         "cons41s" => st.Cons41s.Select(c => (IReadOnlyList<string>)new[] { c.GroupKigou, c.ShiftKigou, c.L, c.U }).ToList(),
         "cons42" => st.Cons42.Select(c => (IReadOnlyList<string>)new[] { c.G1Kigou, c.S1Kigou, c.G2Kigou, c.S2Kigou }).ToList(),
@@ -1576,6 +1579,17 @@ public sealed partial class MagiViewModel
         MutateConstraints(st with { ConsFreeDay = (st.ConsFreeDay ?? System.Array.Empty<FreeDayRow>()).Append(new FreeDayRow(groupKigou, xs, period.Trim(), min.Trim())).ToList() });
     }
 
+    /// <summary>全員がそろう日（Kotlin <c>addConsAllHands</c>、Android 3.727.156）。同じ行があれば知らせて足さない。</summary>
+    public void AddConsAllHands(string groupKigou, IReadOnlyList<string> shifts, string period, string days)
+    {
+        var st = _state;
+        if (st is null) return;
+        var xs = shifts.Select(x => x.Trim()).Where(x => x.Length > 0).Distinct().ToList();
+        if (xs.Count == 0 || RowAlreadyExists(st, "consAllHands", new[] { groupKigou, string.Join("・", xs), period.Trim(), days.Trim() })) return;
+        LogOp("I", $"制約追加(全員がそろう日): {groupKigou} の全員が {period.Trim()} に {string.Join("・", xs)} 以外の日を{days.Trim()}日以上");
+        MutateConstraints(st with { ConsAllHands = (st.ConsAllHands ?? System.Array.Empty<AllHandsRow>()).Append(new AllHandsRow(groupKigou, xs, period.Trim(), days.Trim())).ToList() });
+    }
+
     public void AddCons1(string day1, string shiftKigou, string day2)
     {
         var st = _state;
@@ -1651,6 +1665,7 @@ public sealed partial class MagiViewModel
             "cons3w" => st.Cons3w?.Count ?? 0,
             "consGap" => st.ConsGap?.Count ?? 0,
             "consFreeDay" => st.ConsFreeDay?.Count ?? 0,
+            "consAllHands" => st.ConsAllHands?.Count ?? 0,
             "cons41" => st.Cons41.Count,
             "cons42" => st.Cons42.Count,
             "cons41s" => st.Cons41s.Count,
@@ -1679,6 +1694,7 @@ public sealed partial class MagiViewModel
             "cons3w" => st with { Cons3w = Without(st.Cons3w ?? System.Array.Empty<C3wRow>(), index) },
             "consGap" => st with { ConsGap = Without(st.ConsGap ?? System.Array.Empty<GapRow>(), index) },
             "consFreeDay" => st with { ConsFreeDay = Without(st.ConsFreeDay ?? System.Array.Empty<FreeDayRow>(), index) },
+            "consAllHands" => st with { ConsAllHands = Without(st.ConsAllHands ?? System.Array.Empty<AllHandsRow>(), index) },
             "cons41" => st with { Cons41 = Without(st.Cons41, index) },
             "cons42" => st with { Cons42 = Without(st.Cons42, index) },
             "cons41s" => st with { Cons41s = Without(st.Cons41s, index) },
@@ -1707,6 +1723,7 @@ public sealed partial class MagiViewModel
             "cons3w" => st.Cons3w is { } w && index < w.Count ? new List<string> { w[index].WishKigou, w[index].PrevKigou } : null,
             "consGap" => st.ConsGap is { } g && index < g.Count ? new List<string> { g[index].ShiftKigou, g[index].Days } : null,
             "consFreeDay" => st.ConsFreeDay is { } f && index < f.Count ? new List<string> { f[index].GroupKigou, string.Join("・", f[index].Shifts), f[index].Period, f[index].Min } : null,
+            "consAllHands" => st.ConsAllHands is { } h && index < h.Count ? new List<string> { h[index].GroupKigou, string.Join("・", h[index].Shifts), h[index].Period, h[index].Days } : null,
             "cons41" => index < st.Cons41.Count ? new List<string> { st.Cons41[index].GroupKigou, st.Cons41[index].ShiftKigou, st.Cons41[index].L, st.Cons41[index].U } : null,
             "cons41s" => index < st.Cons41s.Count ? new List<string> { st.Cons41s[index].GroupKigou, st.Cons41s[index].ShiftKigou, st.Cons41s[index].L, st.Cons41s[index].U } : null,
             "cons42" => index < st.Cons42.Count ? new List<string> { st.Cons42[index].G1Kigou, st.Cons42[index].S1Kigou, st.Cons42[index].G2Kigou, st.Cons42[index].S2Kigou } : null,
@@ -1780,6 +1797,7 @@ public sealed partial class MagiViewModel
                 if (MagiConstraintsView.ConsGapInputError(G(1), st.DayCount) is { } gapErr) return gapErr + "。";
                 return Shift(G(0));
             case "consFreeDay":
+            case "consAllHands":
             {
                 var xs = G(1).Split('・').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
                 if (G(0).Length == 0 || xs.Count == 0 || G(2).Length == 0 || G(3).Length == 0) return "グループ・シフト・期間・日数を入れてください。";
@@ -1811,7 +1829,7 @@ public sealed partial class MagiViewModel
         string G(int i) => i < v.Count ? v[i] : "";
         static List<T> Replaced<T>(IReadOnlyList<T> l, int i, T x) => l.Select((e, idx) => idx == i ? x : e).ToList();
         // 変更でも値の重複を止める（並び4族は下の SeqAlreadyExists）。
-        if ((family is "cons1" or "cons2" or "cons41" or "cons41s" or "cons42" or "cons42s" or "cons3w" or "consGap" or "consFreeDay") && RowAlreadyExists(st, family, v, index)) return;
+        if ((family is "cons1" or "cons2" or "cons41" or "cons41s" or "cons42" or "cons42s" or "cons3w" or "consGap" or "consFreeDay" or "consAllHands") && RowAlreadyExists(st, family, v, index)) return;
 
         MagiState? next;
         switch (family)
@@ -1847,6 +1865,10 @@ public sealed partial class MagiViewModel
             case "consFreeDay":
                 if (st.ConsFreeDay is not { } f || index < 0 || index >= f.Count) return;
                 next = st with { ConsFreeDay = Replaced(f, index, new FreeDayRow(G(0), G(1).Split('・').Select(x => x.Trim()).Where(x => x.Length > 0).ToList(), G(2), G(3))) };
+                break;
+            case "consAllHands":
+                if (st.ConsAllHands is not { } h || index < 0 || index >= h.Count) return;
+                next = st with { ConsAllHands = Replaced(h, index, new AllHandsRow(G(0), G(1).Split('・').Select(x => x.Trim()).Where(x => x.Length > 0).ToList(), G(2), G(3))) };
                 break;
             case "cons3w":
                 if (st.Cons3w is not { } w || index < 0 || index >= w.Count) return;

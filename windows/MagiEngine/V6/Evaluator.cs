@@ -169,6 +169,9 @@ public sealed class Evaluator
         foreach (var c in _p.ConsFreeDay)
             foreach (var i in _p.GroupMembers[c.GroupIdx])
                 soft += FreeDayRule.Deficit(a[i], c) * _w.FreeDay;
+        // ---- allHands: 全員がそろう日（SOFT, 3.727.156）。グループの全員を日ごとに見る。
+        foreach (var c in _p.ConsAllHands)
+            soft += AllHandsRule.Deficit(a, _p.GroupMembers[c.GroupIdx], c) * _w.AllHands;
 
         // ---- pref / groupViol ----------------------------------------------------------------
         // pref: wished cell not honored -> display HARD（[監査#11②] 実現可能な希望のみ計上。

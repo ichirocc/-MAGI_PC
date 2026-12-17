@@ -125,6 +125,12 @@ public static class StateFingerprint
             Mix(18);
             foreach (var c in free) { Txt(c.GroupKigou); foreach (var k in c.Shifts) Txt(k); Mix(Row); Txt(c.Period); Txt(c.Min); }
         }
+        var hands = st.ConsAllHands ?? Array.Empty<AllHandsRow>();
+        if (hands.Count > 0)
+        {
+            Mix(19);
+            foreach (var c in hands) { Txt(c.GroupKigou); foreach (var k in c.Shifts) Txt(k); Mix(Row); Txt(c.Period); Txt(c.Days); }
+        }
         // 拡張希望（最適化器の候補を変える）。無いときは混ぜない。
         var ext = st.ExtWishes ?? Array.Empty<ExtWish>();
         if (ext.Count > 0)

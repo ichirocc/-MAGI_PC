@@ -59,7 +59,7 @@ public class ParityTest
         Assert.Equal(expectedPacked, de.Score());
 
         var familyRaw = de.FamilyRaw();
-        Assert.Equal(21, familyRaw.Count); // 23 families - {low, high} (covered by RangeRaw below)
+        Assert.Equal(22, familyRaw.Count); // 24 families - {low, high} (covered by RangeRaw below)
         foreach (var (key, value) in familyRaw)
         {
             int expected = report.Breakdown.TryGetValue(key, out var bv) ? bv : 0;
@@ -209,6 +209,7 @@ public class ParityTest
             Cons3w: new List<C3wRow> { new("A", "休") },
             ConsGap: new List<GapRow> { new("A", "4") },
             ConsFreeDay: new List<FreeDayRow> { new("G0", new List<string> { "A" }, "毎週", "6") },
+            ConsAllHands: new List<AllHandsRow> { new("G0", new List<string> { "A" }, "毎週", "6") },
             // [3.653.0] staff2 は 12/3（日 2）に休を禁止（拡張希望）→ 初期値 休 のままなので t=0 から extWish が1件立つ。
             ExtWishes: new List<ExtWish> { new(2, new List<string> { "2025-12-03" }, new List<string> { "休" }) }
         );
