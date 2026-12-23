@@ -172,7 +172,7 @@
 `alternativeApplied`（いま盤面に適用している他の案の添字・-1＝なし）,
 `coverageDiag`(covU/covO の原因診断), `forbiddenDiag`(禁止連続の壁・3.280.0),
 `c1Plateau`(窓の要件が直せなかった理由・3.322.0), `observedPinBlockedAttempts` と `pinTargets`
-（回数固定が却下した候補の**計測できた下限**と対象・3.326.0）
+（回数固定が却下した候補の**計測できた下限**と対象・3.326.0。3.727.170 から上限 0 の日の救済が断った手も数える）
 
 **希望の試算（S5）**（5）：`lockedWishKeys`（希望で固定したセルのキー＝試算できる希望）,
 `wishSelfConflicts`（希望どうしの衝突）, `wishTrialRev`（試算が終わるたびに進む）, `wishTrialBusy`（試算中の行 `"i,j"`・null＝なし）,

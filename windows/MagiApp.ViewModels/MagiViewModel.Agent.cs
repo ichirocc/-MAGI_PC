@@ -53,6 +53,7 @@ public sealed partial class MagiViewModel
         if (u.Running || u.AgentRunning || OptimizeInFlight()) return;
         var resume = _agentResume; _agentResume = false;
         if (!u.AgentAuto || !(u.EngineRan || resume) || !u.HasResult || u.BestHard <= 0L) return;
+        if (u.DraftStage && !resume) return;   // 下書きは作成の出発点＝「作成のあと」ではない（直後に作成が続くことが多い）
         if (_state is not { } st || _currentSchedule is not { } sched) return;
         var key0 = BoardKey(sched);
         var stKey = StateKey(st);
@@ -86,7 +87,7 @@ public sealed partial class MagiViewModel
             var rec = new AgentRecord(r.Steps.Select(s => FixOutcomeText.FixDisplayLabel(s.Label)).ToList(), r.Before.Hard, r.After.Hard,
                 SoftText(r.Before.Breakdown), SoftText(r.After.Breakdown), AgentText.StopWord(r.StopReason));
             foreach (var s in r.Steps)
-                LogOp("I", $"代行: {FixOutcomeText.FixDisplayLabel(s.Label)}（必須 {s.HardBefore}→{s.HardAfter}・合計 {s.TotalBefore}→{s.TotalAfter}）");
+                LogOp("I", $"代行: {FixOutcomeText.FixDisplayLabel(s.Label)}（必須 {s.HardBefore}→{s.HardAfter}・合計 {s.TotalBefore}→{s.TotalAfter}・重み {s.WeightedBefore}→{s.WeightedAfter}）");
             LogOp("I", $"代行: 終了 {r.Steps.Count}手（{rec.Stop}）必須 {r.Before.Hard}→{r.After.Hard} 所要 {(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - agentT0 + 500L) / 1000L}秒");
             if (r.Steps.Count == 0) { Ui.AgentRecord = rec; return; }
             PushUndo();

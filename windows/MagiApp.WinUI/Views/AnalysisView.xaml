@@ -110,7 +110,7 @@
                 <HyperlinkButton x:Name="PinDetailToggle" Padding="0" Click="OnPinDetailToggleClick" />
                 <StackPanel x:Name="PinDetailPanel" Spacing="4" Visibility="Collapsed">
                     <TextBlock Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap"
-                               Text="※ 全部の手数ではなく、仕上げの整えのうち計測できた範囲の試行回数です（同じ手を複数回数えている場合があります）。この数が 0 でも、緩めて変わらないとは限りません。" />
+                               Text="※ 全部の手数ではなく、仕上げの整えと、上限 0 の日に置いて必須違反を減らす段のうち、計測できた範囲の試行回数です（同じ手を複数回数えている場合があります）。この数が 0 でも、緩めて変わらないとは限りません。" />
                     <TextBlock Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap"
                                Text="試すときは、対象の職員とシフト、そして緩める幅を決めて、変更する前と後を見比べてください。" />
                 </StackPanel>

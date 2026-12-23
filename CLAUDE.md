@@ -35,7 +35,7 @@ Android 版（`ichirocc/magi7ichiro-fork`、Kotlin/Compose）の Windows 11 ネ�
   `MirrorKeys.weights` と同値、3.727.14（high 25→50・c3mn 50→25）まで反映済み: groupViol 11000 > covU 10000 > c3n 9000 = c3w 9000 > pref 8000 = extWish 8000 > low 120 >
   c1 90 = freeDay 90 > high 50 = allHands 50 > c3mn 25 > c3 15 > c41s 10 = c42s 10 = covO 10 > c41 9 = c42 9 > c3m 6 > fair 5 > c2 4 = apt 4 > weekly 2）。
   採点だけは方式で切り替わる（`ObjectiveWeights`）: アプリの既定は「直す順番：優先順位」＝SOFT が T1 200／T2 20／T3 1・fair 50・c2 20・apt 20・covO 50（Android 3.727.40、fair は 3.727.80、c2・apt は 3.727.87、covO は 3.727.97、WinUI の起動時に設定。エンジン単体の既定とテストの基準は重みのまま）。表示（色・重なり）は `MirrorKeys` のまま。
-- Android の決定記録（D3〜D8・E5、ws8/ws9 等の実装不要）はこちらでも再提案しない。
+- Android の決定記録（D3〜D11・E5、ws8/ws9 等の実装不要）はこちらでも再提案しない。D8（外観は UD 固定）は Android では 2026-12-22 に解除されて配色が替わった。Windows の配色は UD のままで、そろえるかどうかは未決定（利用者に聞く）。
 - 公開済みバージョンのインストーラーは差し替えない（`windows-installer.yml` が同一タグ別コミットを失敗させる）。タグ `win-v*` の push と
   Release の公開は本人の操作。
 - 不可逆な操作（履歴の書き換え・削除・外部公開）は確認を取る。

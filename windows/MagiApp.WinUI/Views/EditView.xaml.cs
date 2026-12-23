@@ -792,7 +792,7 @@ public sealed partial class EditView : UserControl
                         Content = new TextBlock
                         {
                             Text = (sel ? "✓ " : "") + ui.ShiftSymbols[k] + (warn ? " ⚠" : ""), FontWeight = sel ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
-                            Foreground = dim ? (Brush)Application.Current.Resources["MagiOnSurfaceVariantBrush"] : new SolidColorBrush(fg),
+                            Foreground = dim ? (Brush)Application.Current.Resources["MagiOnBackgroundBrush"] : new SolidColorBrush(fg),
                         },
                         Background = new SolidColorBrush(dim ? Windows.UI.Color.FromArgb(0x59, bg.R, bg.G, bg.B) : bg), MinWidth = 72, MinHeight = 52,
                         BorderThickness = new Thickness(sel ? 3 : 2),
@@ -1039,7 +1039,8 @@ public sealed partial class EditView : UserControl
             });
             content.Children.Add(new TextBlock
             {
-                Text = rangeLabel, FontSize = 14, Opacity = range is null ? 0.5 : 0.9, HorizontalAlignment = HorizontalAlignment.Center,
+                Text = rangeLabel, FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center,
+                Foreground = (Brush)Application.Current.Resources[range is null ? "MagiOnSurfaceVariantBrush" : "MagiOnBackgroundBrush"],   // 未設定の「—」も読める色（Android 3.727.162）
                 FontWeight = isIndividual ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
             });
             var cellButton = new Button
@@ -2435,7 +2436,7 @@ public sealed partial class EditView : UserControl
                 {
                     Content = content, MinWidth = 68, MinHeight = 52, Padding = new Thickness(4, 2, 4, 2), CornerRadius = new CornerRadius(4),
                     Background = bg is { } c ? new SolidColorBrush(c) : new SolidColorBrush(Colors.Transparent),
-                    BorderThickness = new Thickness(bordered ? 1 : 0), IsEnabled = editable && allowed,
+                    BorderThickness = new Thickness(bordered ? 1 : 0), BorderBrush = (Brush)Application.Current.Resources["MagiOutlineBrush"], IsEnabled = editable && allowed,
                 };
                 var (si, sk) = (i, k);
                 cell.Click += async (_, _) => await ShowStaffShiftCellDialogAsync(si, sk);

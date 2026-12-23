@@ -11,9 +11,13 @@ namespace MagiEngine.V6;
 /// </summary>
 public static class GroupCountEqualizer
 {
-    public sealed record Result(int[][] Schedule, int Swaps, long SpreadBefore, long SpreadAfter);
+    /// <summary>NoTarget＝選んだシフトにそろえる対象の (グループ,シフト) が 1 つも無かった（2 人以上で比べる組が無い＝何もしていない）。
+    /// 「対象はあるがこれ以上そろえられない」（Swaps=0）と呼び出し側が見分けるための印（Android 3.727.165）。</summary>
+    public sealed record Result(int[][] Schedule, int Swaps, long SpreadBefore, long SpreadAfter, bool NoTarget = false);
 
     private const int AnnealIters = 400_000;
+    /// <summary>［ブースト］の焼きなましの手数（Android 3.727.160）。時間は既定の 40 万手の約 4 倍。</summary>
+    public const int BoostAnnealIters = 2_000_000;
     private const int AnnealRuns = 3;
 
     /// <summary>
@@ -170,12 +174,164 @@ public static class GroupCountEqualizer
         return true;
     }
 
+    /// <summary><see cref="DropIdleSwaps"/> がまとめて戻す入れ替えの単位の数の上限（1 つ戻すと個人の範囲を外れるとき、打ち消す単位を足していく深さ＋1）。</summary>
+    private const int DropChainUnits = 4;
+    /// <summary><see cref="DropIdleSwaps"/> の「まとめて戻す」試行の回数の上限（暴走の歯止め）。</summary>
+    private const int DropChainTries = 20_000;
+
+    /// <summary>
+    /// そろえた盤面 <paramref name="bb"/> から、そろえる対象のずれに効いていない入れ替えを押す前の盤面 <paramref name="baseSched"/> へ戻す
+    /// （bb を書き換え、戻したマスの数を返す。Kotlin <c>dropIdleSwaps</c>、Android 3.727.167）。
+    /// 焼きなましは対象の回数を変えない手も必ず受理し、最良盤面は盤面全体の写し＝選んだシフトと無関係なマスも入れ替わって返る。
+    /// 戻す単位は「同じ日の中で閉じた入れ替え」（2 人の交換・3 人以上の回し）＝戻しても日ごとのシフト別人数は変わらない。
+    /// 戻すのは、そろえる対象のずれが増えず・各 (職員,シフト) の範囲からの外れ量が増えず・必須が増えない単位だけ。1 つでは個人の範囲を
+    /// 外れる単位は、その回数を打ち消す別の単位と合わせて（<see cref="DropChainUnits"/> 個まで）、ずれ・必須で戻せない単位は同じ人を含む別の単位と
+    /// 2 つで試す。順は日→職員の昇順で固定（乱数なし＝決定的）。
+    /// </summary>
+    internal static int DropIdleSwaps(Problem p, int[][] baseSched, int[][] bb, int[]?[][] elig, Func<bool>? shouldStop = null)
+    {
+        var units = new List<int[]>();   // 単位ごとのマス（職員×T＋日）
+        for (var d = 0; d < p.T; d++)
+        {
+            var changed = Enumerable.Range(0, p.S).Where(i => baseSched[i][d] != bb[i][d]).ToArray();
+            if (changed.Length == 0) continue;
+            var used = new bool[p.S];
+            int First(Func<int, bool> hit) { foreach (var x in changed) if (hit(x)) return x; return -1; }
+            foreach (var a in changed)   // 2 人の交換を先に（いちばん小さい単位）
+            {
+                if (used[a]) continue;
+                var b = First(x => x > a && !used[x] && baseSched[x][d] == bb[a][d] && bb[x][d] == baseSched[a][d]);
+                if (b < 0) continue;
+                used[a] = true; used[b] = true;
+                units.Add(new[] { a * p.T + d, b * p.T + d });
+            }
+            foreach (var s in changed)   // 残りは回し: 行き先のシフトを元に持っていた人をたどり、閉じたところで 1 単位に切る
+            {
+                if (used[s]) continue;
+                var path = new List<int> { s }; used[s] = true;
+                while (path.Count > 0)
+                {
+                    var to = bb[path[^1]][d];
+                    var q = path.FindIndex(x => baseSched[x][d] == to);
+                    if (q >= 0)
+                    {
+                        units.Add(path.Skip(q).Select(x => x * p.T + d).ToArray());
+                        path.RemoveRange(q, path.Count - q);
+                    }
+                    else
+                    {
+                        var nx = First(x => !used[x] && baseSched[x][d] == to);
+                        if (nx < 0) break;   // 閉じない残りは戻さない
+                        used[nx] = true; path.Add(nx);
+                    }
+                }
+            }
+        }
+        if (units.Count == 0) return 0;
+        var cnt = Counts(p, bb);
+        int Out(int i, int k, int n)
+        {
+            var lo = p.RangeLo[i][k] == int.MinValue ? 0 : p.RangeLo[i][k]; var hi = p.RangeHi[i][k];
+            return Math.Max(0, lo - n) + (hi == int.MaxValue ? 0 : Math.Max(0, n - hi));
+        }
+        var groupOf = new int[p.S]; Array.Fill(groupOf, -1);
+        for (var g = 0; g < p.GroupMembers.Length; g++) foreach (var i in p.GroupMembers[g]) groupOf[i] = g;
+        var prev = bb.Copy2D();   // 必須の差を数える相手（戻すたびに追従させる）
+        var done = new bool[units.Count];
+        var reverted = 0;
+        int failI = 0, failK = 0; var failUp = false;   // 範囲で戻せなかった (職員,シフト) と、回数が上限を超える側か
+        // cells をまとめて戻せるなら戻して 0。戻せないときは理由: 1＝個人の範囲、2＝ずれ、3＝必須。
+        int TryRevert(int[] cells)
+        {
+            var touched = new List<(int X, int Out)>();   // 回数の変わる (職員×K＋シフト) と、戻す前の範囲からの外れ量（見つけた順）
+            void Touch(int i, int k)
+            {
+                var x = i * p.K + k;
+                foreach (var t in touched) if (t.X == x) return;
+                touched.Add((x, Out(i, k, cnt[i][k])));
+            }
+            foreach (var c in cells) { int i = c / p.T, d = c % p.T; Touch(i, bb[i][d]); Touch(i, baseSched[i][d]); }
+            void ToBase() { foreach (var c in cells) { int i = c / p.T, d = c % p.T; cnt[i][bb[i][d]]--; cnt[i][baseSched[i][d]]++; } }
+            void ToCur() { foreach (var c in cells) { int i = c / p.T, d = c % p.T; cnt[i][bb[i][d]]++; cnt[i][baseSched[i][d]]--; } }
+            ToBase();
+            foreach (var (x, o) in touched)
+            {
+                int i = x / p.K, k = x % p.K;
+                if (Out(i, k, cnt[i][k]) > o)
+                {
+                    failI = i; failK = k; failUp = p.RangeHi[i][k] != int.MaxValue && cnt[i][k] > p.RangeHi[i][k];
+                    ToCur(); return 1;
+                }
+            }
+            var buckets = new List<int>();   // ずれの変わりうる (グループ×K＋シフト)
+            foreach (var (x, _) in touched)
+            {
+                int g = groupOf[x / p.K], k = x % p.K;
+                if (g >= 0 && elig[g][k] is not null && !buckets.Contains(g * p.K + k)) buckets.Add(g * p.K + k);
+            }
+            if (buckets.Count > 0)
+            {
+                var after = 0.0; foreach (var b in buckets) after += GroupDev(p, b / p.K, b % p.K, cnt);
+                ToCur();
+                var before = 0.0; foreach (var b in buckets) before += GroupDev(p, b / p.K, b % p.K, cnt);
+                if (after > before + 1e-9) return 2;
+                ToBase();
+            }
+            foreach (var c in cells) bb[c / p.T][c % p.T] = baseSched[c / p.T][c % p.T];
+            if (HardDelta.Delta(p, prev, bb) > 0)
+            {
+                foreach (var c in cells) bb[c / p.T][c % p.T] = prev[c / p.T][c % p.T];
+                ToCur(); return 3;
+            }
+            foreach (var c in cells) prev[c / p.T][c % p.T] = bb[c / p.T][c % p.T];
+            reverted += cells.Length;
+            return 0;
+        }
+        var tries = DropChainTries;
+        // 単位の組 set をまとめて戻す。戻せなければ、あと more 個まで単位を足して試す。
+        bool Chain(int[] set, int more)
+        {
+            var why = TryRevert(set.SelectMany(u => units[u]).ToArray());
+            if (why == 0) { foreach (var u in set) done[u] = true; return true; }
+            if (more == 0 || --tries <= 0 || shouldStop?.Invoke() == true) return false;
+            if (why == 1)   // 個人の範囲: その (職員,シフト) の回数を逆へ動かす単位を足す
+            {
+                int i = failI, k = failK; var up = failUp;
+                for (var v = 0; v < units.Count; v++)
+                {
+                    if (done[v] || set.Contains(v)) continue;
+                    if (!units[v].Any(c => c / p.T == i && (up ? bb[i][c % p.T] == k : baseSched[i][c % p.T] == k))) continue;
+                    if (Chain(set.Append(v).ToArray(), more - 1)) return true;
+                }
+            }
+            else if (set.Length == 1)   // ずれ・必須: 同じ人を含む単位と 2 つで
+            {
+                var u = set[0];
+                for (var v = 0; v < units.Count; v++)
+                {
+                    if (done[v] || v == u) continue;
+                    if (!units[u].Any(a => units[v].Any(b => a / p.T == b / p.T))) continue;
+                    if (Chain(new[] { u, v }, 0)) return true;
+                }
+            }
+            return false;
+        }
+        var again = true;
+        while (again && shouldStop?.Invoke() != true)
+        {
+            again = false;
+            for (var u = 0; u < units.Count; u++) if (!done[u] && TryRevert(units[u]) == 0) { done[u] = true; again = true; }   // まず 1 つずつ（安い）
+            if (!again) for (var u = 0; u < units.Count; u++) if (!done[u] && Chain(new[] { u }, DropChainUnits - 1)) again = true;
+        }
+        return reverted;
+    }
+
     private static int[][] Counts(Problem p, int[][] s) =>
         Enumerable.Range(0, p.S).Select(i => { var c = new int[p.K]; foreach (var k in s[i]) if (k >= 0 && k < p.K) c[k]++; return c; }).ToArray();
 
     /// <summary>グループ×シフトごとの対象（2 人以上）。母集団は採点の fair と同じ「置ける人、またはいまそのシフトに入っている人」
     /// （Kotlin <c>eligible</c>、Android 3.727.133）。シフトを選ばない・対象が 1 人以下なら null。</summary>
-    private static int[]?[][] Eligible(Problem p, IReadOnlySet<int>? shifts, int[][] cnt) =>
+    internal static int[]?[][] Eligible(Problem p, IReadOnlySet<int>? shifts, int[][] cnt) =>
         Enumerable.Range(0, p.GroupMembers.Length).Select(g =>
         {
             var m = p.GroupMembers[g];
@@ -199,15 +355,19 @@ public static class GroupCountEqualizer
     }
 
     /// <param name="shifts">そろえるシフト（null＝全部、Android 3.727.116）。ほかのシフトの回数は入れ替えで動き得るが、個人の下限・上限は守る。</param>
+    /// <param name="boost">［ブースト］既定の手数の走りに長い走り（<see cref="BoostAnnealIters"/>）を足す（Android 3.727.160・165）。</param>
     public static Result Apply(MagiState state, int[][] schedule, IReadOnlySet<int>? shifts = null, int maxSwaps = 2_000,
-        int annealIters = AnnealIters, long seed = 1L, Func<bool>? shouldStop = null)
+        int annealIters = AnnealIters, long seed = 1L, bool boost = false, Func<bool>? shouldStop = null)
     {
+        // ［ブースト］は既定の手数の走りに「足す」（置き換えない）。既定の走りを先に同じ種で行い、長い走りは厳密によいときだけ採る＝既定より悪くならない。
+        var boostIters = boost && annealIters > 0 ? Math.Max(annealIters, BoostAnnealIters) : 0;
         var p = new Problem(state);
         var work = ScheduleUtil.NormalizeSchedule(schedule, p);
+        var input = work.Copy2D();   // 押す前の盤面（焼きなましのあと、ずれに効いていない入れ替えをここへ戻す）
         var cnt = Counts(p, work);
         var elig = Eligible(p, shifts, cnt);
         var before = TotalDev(p, elig, cnt);
-        if (elig.All(row => row.All(e => e is null))) return new Result(work, 0, before, before);   // そろえる (グループ,シフト) が無い
+        if (elig.All(row => row.All(e => e is null))) return new Result(work, 0, before, before, NoTarget: true);   // そろえる (グループ,シフト) が無い
         bool Movable(int i, int j) => !p.WishLocked(i, j);   // 希望固定と手動固定
         bool RangeOk(int i, int k, int d)
         {
@@ -273,22 +433,25 @@ public static class GroupCountEqualizer
         }
         // 焼きなましは乱数で行き着く先が揺れるので、種を変えて AnnealRuns 回走らせ、いちばんそろった盤面を採る。冷やし方は 2 通り
         //   （速く冷やす＝有効な手で 2 回、ゆっくり＝1 手 1 回）を両方走らせる。速いほうを先に走らせ同点は先を残す（Android 3.727.125）。
+        //   ずれがすでに 0 なら探さない（採るのは厳密に小さいときだけ＝結果は変わらない）。手数の段は既定 → ブースト（既定と同じ手数なら重ねない）。
+        //   既定の段は boost の有無で同じ種・同じ順＝boost なしの結果は変わらず、boost ありは既定の結果を候補に含む（Android 3.727.165）。
         int[][]? bestRun = null; var bestRunDev = TotalDev(p, elig, cnt);
-        if (annealIters > 0)
-            for (var run = 0; run < AnnealRuns; run++)
-            foreach (var fastCool in new[] { true, false })
-            {
-                if (shouldStop?.Invoke() == true) break;
-                var w = work.Copy2D();
-                if (!Anneal(p, w, cnt, elig, annealIters, seed + run, fastCool, shouldStop)) continue;
-                var dv = TotalDev(p, elig, Counts(p, w));
-                if (dv < bestRunDev) { bestRunDev = dv; bestRun = w; }
-            }
+        var phases = annealIters <= 0 ? Array.Empty<int>() : boostIters > annealIters ? new[] { annealIters, boostIters } : new[] { annealIters };
+        var runs = from iters in phases from run in Enumerable.Range(0, AnnealRuns) from fastCool in new[] { true, false } select (iters, run, fastCool);
+        foreach (var (iters, run, fastCool) in runs)
+        {
+            if (bestRunDev <= 0L || shouldStop?.Invoke() == true) break;
+            var w = work.Copy2D();
+            if (!Anneal(p, w, cnt, elig, iters, seed + run, fastCool, shouldStop)) continue;
+            var dv = TotalDev(p, elig, Counts(p, w));
+            if (dv < bestRunDev) { bestRunDev = dv; bestRun = w; }
+        }
         if (bestRun is not null)
         {
+            DropIdleSwaps(p, input, bestRun, elig, shouldStop);   // そろえる対象に効いていない入れ替えは結果に残さない
             var changed = 0;
-            for (var i = 0; i < p.S; i++) for (var j = 0; j < p.T; j++) if (bestRun[i][j] != work[i][j]) changed++;
-            swaps += (changed + 1) / 2;   // 変わったマスの数から数えた入れ替えの組数（3 人の回しは 2 組と数える）
+            for (var i = 0; i < p.S; i++) for (var j = 0; j < p.T; j++) if (bestRun[i][j] != input[i][j]) changed++;
+            swaps = (changed + 1) / 2;   // 押す前から変わったマスの数で数えた入れ替えの組数（3 人の回しは 2 組と数える。1 組ずつの段の分も含む）
             for (var i = 0; i < p.S; i++) Array.Copy(bestRun[i], work[i], p.T);
             cnt = Counts(p, work);
         }

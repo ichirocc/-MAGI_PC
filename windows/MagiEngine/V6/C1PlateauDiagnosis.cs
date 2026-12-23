@@ -95,20 +95,20 @@ public sealed record C1PlateauEntry(
                 //   「試した手のうち多くが回数固定で却下された」ことまでで、全空間の主張はできない。
                 //   緩め幅の優劣は実測でデータによって逆転したので幅を決め打ちしない（HF77 と整合）。
                 return "試した直し方の多くが、回数を固定している（下限＝上限）ために却下されています。" +
-                    "この職員の回数の幅を見直すか、窓の要件を下げると通る可能性があります。";
+                    "この職員の回数の幅を見直すか、期間の制約を下げると通る可能性があります。";
             case C1PlateauCause.ScoreTradeoff:
             {
                 var fam = TopScoreCulprits.Count > 0 ? TopScoreCulprits[0].Family : (string?)null;
                 var famTxt = fam is null ? "他の条件" : $"「{label(fam)}」";
                 return $"直し方は見つかりましたが、{famTxt}が悪化するため採用されていません。" +
-                    $"{famTxt}の設定を緩めるか、窓の要件を下げてください。";
+                    $"{famTxt}の設定を緩めるか、期間の制約を下げてください。";
             }
             case C1PlateauCause.NoCandidate:
                 // [3.327.0/外部レビュー] 観測できたのは「**この直し方（同日交換・玉突き・自己再配置）が**
                 //   候補を1件も作れなかった」ことまで。他の研磨パスや探索本体はここを観測していないので、
                 //   「相手が居ない」と言い切らない（3.263.0 で covU 側を正直化したのと同じ理由）。
                 return "この直し方では入れ替え相手が見つかりませんでした（別の直し方までは確かめていません）。" +
-                    "このシフトを担当できる職員を増やすか、窓の要件を下げると通る可能性があります。";
+                    "このシフトを担当できる職員を増やすか、期間の制約を下げると通る可能性があります。";
             default:
                 throw new ArgumentOutOfRangeException(nameof(Cause), Cause, null);
         }
@@ -220,12 +220,12 @@ public sealed record C1PlateauDiagnosis(int RemainingC1, IReadOnlyList<C1Plateau
     {
         if (CauseUnknown) return new List<string>
         {
-            $"[W] C1Plateau: 窓の要件(c1) {RemainingC1}件が残存 — 却下の観測がなく原因未確定",
+            $"[W] C1Plateau: 期間の制約(c1) {RemainingC1}件が残存 — 却下の観測がなく原因未確定",
         };
         if (!HasEntries) return Array.Empty<string>();
         var outLines = new List<string>
         {
-            $"[W] C1Plateau: 窓の要件(c1) {RemainingC1}件が残存 — 直せなかった理由の内訳",
+            $"[W] C1Plateau: 期間の制約(c1) {RemainingC1}件が残存 — 直せなかった理由の内訳",
         };
         foreach (var e in Entries.Take(8))
         {

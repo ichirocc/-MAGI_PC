@@ -28,6 +28,10 @@ public static partial class V6FinalPort
     internal const int StallOverrideFactor = 2;
 
 
+    /// <summary>後処理の盤面を採らなかったとき（<paramref name="regression"/> が null でない）、その盤面を観測した各段の行へ目印を付ける（Kotlin <c>annotateStaleLogsIfRegressed</c>）。行は落とさない。</summary>
+    internal static IReadOnlyList<MirrorLog> AnnotateStaleLogsIfRegressed(IReadOnlyList<MirrorLog> logs, string? regression) =>
+        regression is null ? logs : logs.Select(l => l with { Message = "[棄却盤面の観測] " + l.Message }).ToList();
+
     /// <summary>[backlog#35] 残りHARDが「解けないと証明済み」か＝covU は床以下で、非covU は c3n だけかつ c3n 壁（<paramref name="c3nWall"/>）。</summary>
     /// <remarks>[E0] <paramref name="wishReached"/>（<see cref="WishFloorReached"/>）も解けない残りと数え、c3w は希望どうしの衝突で証明された件数（<paramref name="c3wProven"/>）まで c3n と同列。既定は従来と同一。</remarks>
     internal static bool IsStructuralHardResidual(ViolationReport report, int hardFloor, Func<bool> c3nWall, bool wishReached = false, int c3wProven = 0)

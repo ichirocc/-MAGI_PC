@@ -328,6 +328,7 @@ public class MagiViewModelEditingTest
         Assert.Equal("他の案 1 を適用しました: 必須違反 なし・要調整 6pt", vm.Ui.Message);
         Assert.False(vm.Ui.MessageIsError);
         Assert.True(vm.Ui.HasResult);
+        Assert.True(vm.Ui.EngineRan);   // 案も自動作成の結果＝「手で編集」にしない
     }
 
     /// <summary>[Android 3.727.34] 案の行（札・減る・増える）は反映しても残り、元に戻すで印と一緒に戻る。</summary>
@@ -2036,6 +2037,26 @@ public class MagiViewModelEditingTest
         return b;
     }
 
+    /// <summary>案 1 の診断を待っている間に案 2 を当てたら、案 1 の結果は画面へ書かない（書くと、画面は案 1・中の勤務表は案 2 になる）。</summary>
+    [Fact]
+    public async Task ApplyingAnotherAlternativeDropsTheEarlierCheck()
+    {
+        var vm = new MagiViewModel { _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
+        await vm.CaptureAlternatives(new[] { AltBoard(0, 0, 1), AltBoard(1, 1, 1) });
+        var ui = new QueuedSyncContext();
+        ui.Run(() => vm.ApplyAlternative(0));
+        ui.Run(ui.RunNextPosted);   // 違反の数え直しは終わり、診断を待っている
+        var first = vm.LastApplyAlternativeTask!;
+        ui.WaitForPosted();
+        ui.Run(() => vm.ApplyAlternative(1));
+        ui.RunUntil(first);
+        Assert.True(first.IsCanceled);
+        ui.RunUntil(vm.LastApplyAlternativeTask!);
+        Assert.StartsWith("他の案 2 を適用しました", vm.Ui.Message);
+        Assert.Equal(1, vm.Ui.Schedule[1][1]);
+        Assert.Equal(0, vm.Ui.Schedule[0][0]);
+    }
+
     /// <summary>[Android dashboard-3] 案は盤面まるごと＝適用後も残りの案へ切り替えられる。適用中の案を覚え、
     /// 元に戻す/やり直すで盤面と一緒に一覧も戻す。</summary>
     [Fact]
@@ -2090,29 +2111,39 @@ public class MagiViewModelEditingTest
         Assert.True(vm.Ui.MessageIsError);
     }
 
-    /// <summary>[Android editors-5] 表示色は表示だけの変更＝他の案・改善提案を消さず検査も回さない。続けての色変更は1つの「元に戻す」。</summary>
+    /// <summary>[Android editors-5] 表示色は表示だけの変更＝変えても戻しても、他の案・作成の印・完了の要約を消さず検査も回さない。
+    /// 同じ色への続けての変更は1つの「元に戻す」、違う色は別の段。</summary>
     [Fact]
-    public async Task ColourChangesKeepAlternativesAndShareOneUndoEntry()
+    public async Task ColourChangesKeepAlternativesAndShareOneUndoEntryPerColour()
     {
         var vm = new MagiViewModel { _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
         await vm.CaptureAlternatives(new[] { AltBoard(0, 0, 1) });
+        vm.Ui.EngineRan = true;
+        vm.Ui.RunDelta = "人員不足 2 → 1";
 
         vm.SetShiftColor("休", "#111111");
         vm.SetShiftColor("休", "#222222");
-        vm.SetViolationColor("#333333");
-
-        Assert.Single(vm.Ui.Alternatives);
-        Assert.Null(vm.LastRefreshCheckTask);
         Assert.Equal(1, vm.UndoStackCount);
+        vm.SetViolationColor("#333333");
+        Assert.Equal(2, vm.UndoStackCount);
         Assert.Equal("#222222", vm.Ui.ShiftColorHex[0]);
         Assert.Equal("#333333", vm.Ui.ViolationColorHex);
 
         vm.SetShiftColor("休", "#222222");   // 同じ色＝何もしない
-        Assert.Equal(1, vm.UndoStackCount);
+        Assert.Equal(2, vm.UndoStackCount);
 
         vm.Undo();
-        Assert.False(vm._state!.ShiftColors.ContainsKey("休"));
         Assert.False(vm._state!.ShiftColors.ContainsKey("__vio__"));
+        Assert.Equal("#222222", vm.Ui.ShiftColorHex[0]);
+        vm.Undo();
+        Assert.False(vm._state!.ShiftColors.ContainsKey("休"));
+        vm.Redo();
+        Assert.Equal("#222222", vm.Ui.ShiftColorHex[0]);
+        vm.Undo();
+        Assert.Single(vm.Ui.Alternatives);
+        Assert.True(vm.Ui.EngineRan);
+        Assert.Equal("人員不足 2 → 1", vm.Ui.RunDelta);
+        Assert.Null(vm.LastRefreshCheckTask);
 
         vm.SetCell(1, 3, 1);   // 盤面の編集のあとは新しい段になる
         vm.SetShiftColor("休", "#444444");
@@ -2234,6 +2265,58 @@ public class MagiViewModelEditingTest
         vm.UndoNotice(second);   // 自分の操作は戻る（1 日目の変更は残る）
         Assert.Equal(other, vm._currentSchedule![0][0]);
         Assert.NotEqual(second.Id, first.Id);
+    }
+
+    // ===================================================================
+    // EqualizeGroupCounts（C# のみ＝Kotlin の画面モデルにはホストのテストが無い）
+    // ===================================================================
+
+    /// <summary>1 人目が全日 A・2 人目が全日 休（<paramref name="group1"/> と <paramref name="group2"/> の人）。1 日目のほかは希望で固定＝入れ替えられるのは 1 日だけで、ずれは残る。</summary>
+    private static MagiViewModel EqualizeVm(int group1, int group2)
+    {
+        var sched = new[] { Enumerable.Repeat(1, 14).ToArray(), Enumerable.Repeat(0, 14).ToArray() };
+        var st = MinimalState.Build(startDate: "2026-12-01", endDate: "2026-12-14",
+            groups: new List<Group> { new("G0", "G0"), new("G1", "G1") },
+            staffList: new List<Staff> { new("職員A", group1), new("職員B", group2) }, schedule: sched.ToIntArray2DRows(),
+            wishes: Enumerable.Range(1, 13).SelectMany(j => new[] { ($"0,{j}", 1), ($"1,{j}", 0) }).ToDictionary(x => x.Item1, x => x.Item2));
+        var vm = new MagiViewModel { _state = st, _currentSchedule = sched };
+        vm.Ui.EngineRan = true;
+        return vm;
+    }
+
+    /// <summary>[Android 3.727.165] 計算の開始を知らせ、計算中にもう一度押したら知らせて重ねない。そろえたら「自動作成済み」は下りる。</summary>
+    [Fact]
+    public async Task EqualizeGroupCountsTellsTheStartAndTheSecondPress()
+    {
+        var vm = EqualizeVm(0, 0);
+
+        var first = vm.EqualizeGroupCounts();
+        Assert.Equal("グループ内の回数をそろえています…", vm.Ui.OpNotice!.Text);
+        Assert.False(vm.Ui.OpNotice!.Undoable);
+        await vm.EqualizeGroupCounts();
+        Assert.Equal("グループ内の回数をそろえている途中です。終わるまでお待ちください", vm.Ui.OpNotice!.Text);
+        Assert.False(vm.Ui.OpNotice!.Undoable);
+        await first;
+
+        Assert.Equal("グループ内の回数をそろえました: 入れ替え 1件", vm.Ui.OpNotice!.Text);
+        Assert.True(vm.Ui.OpNotice!.Undoable);
+        Assert.Equal(1, vm.UndoStackCount);
+        Assert.False(vm.Ui.EngineRan);
+        Assert.True(vm.Ui.RanBeforeEdit);
+    }
+
+    /// <summary>[Android 3.727.165] 比べるグループが無いときは、変化なしと別の文で言う。段も「自動作成済み」も動かさない。</summary>
+    [Fact]
+    public async Task EqualizeGroupCountsSaysThereIsNoGroupToCompare()
+    {
+        var vm = EqualizeVm(0, 1);
+
+        await vm.EqualizeGroupCounts();
+
+        Assert.Equal("選んだシフトには、回数をそろえるグループ（2人以上が担当）がありません", vm.Ui.OpNotice!.Text);
+        Assert.False(vm.Ui.OpNotice!.Undoable);
+        Assert.Equal(0, vm.UndoStackCount);
+        Assert.True(vm.Ui.EngineRan);
     }
 
     /// <summary>「元に戻す」の無い結果の通知（相談の済など）は、段を積まない＝先頭は前の操作の段。押されても前の操作を戻さない。</summary>

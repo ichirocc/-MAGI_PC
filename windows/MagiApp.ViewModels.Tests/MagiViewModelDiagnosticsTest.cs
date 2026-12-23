@@ -290,6 +290,25 @@ public class MagiViewModelDiagnosticsTest
         foreach (var key in MirrorKeys.All) Assert.True(vm.Ui.Breakdown.ContainsKey(key));
     }
 
+    /// <summary>診断を待っている間に止めた・次の検査に替わった結果は画面へ書かない（Kotlin は待ちの再開で CancellationException になる）。</summary>
+    [Fact]
+    public void ACancelledCheckDoesNotReachTheScreen()
+    {
+        var st = MinimalState.Build();
+        var sched = MinimalState.BuildSchedule();
+        var vm = new MagiViewModel { _state = st, _currentSchedule = sched };
+        var ui = new QueuedSyncContext();
+        using var cts = new CancellationTokenSource();
+        var push = Task.CompletedTask;
+        ui.Run(() => push = vm.PushReportAsync(st, sched, UnifiedViolationChecker.Check(st, sched), transform: u => u.Message = "書いた", ct: cts.Token));
+        ui.WaitForPosted();   // 診断は終わり、画面のスレッドへ戻る順番を待っている
+        cts.Cancel();
+        ui.RunUntil(push);
+        Assert.True(push.IsCanceled);
+        Assert.NotEqual("書いた", vm.Ui.Message);
+        Assert.Empty(vm.Ui.StaffNames);
+    }
+
     private static IReadOnlyDictionary<string, int> MergeBreakdown(
         IReadOnlyDictionary<string, int> baseDict, string key, int value)
     {

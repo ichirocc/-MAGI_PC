@@ -52,4 +52,18 @@ public class Review3719Test
         Assert.False(A11y.LowContrastOutline(A11y.WcagLuminance("#8A979B"), surface));
         Assert.False(A11y.LowContrastOutline(A11y.WcagLuminance("#C68B0C"), surface));
     }
+
+    /// <summary>勤務表を描く地と比べる（Android 3.727.169）。Windows の地は UD の白＝今の画面の見え方は変わらない。地が紙色に変われば淡い 4 色にも輪郭が付く。</summary>
+    [Fact]
+    public void OutlineIsJudgedAgainstTheGroundTheGridSitsOn()
+    {
+        var white = A11y.WcagLuminance("#FFFFFF"); var paper = A11y.WcagLuminance("#F4F7F7");
+        foreach (var hex in new[] { "#CED1D5", "#DDCAFD", "#E1C7E7", "#D4CCAF" })
+        {
+            Assert.False(A11y.LowContrastOutline(A11y.WcagLuminance(hex), white), hex);
+            Assert.True(A11y.LowContrastOutline(A11y.WcagLuminance(hex), paper), hex);
+        }
+        foreach (var hex in new[] { "#FFFFFF", "#E5E5E5", "#FFEECA" }) Assert.True(A11y.LowContrastOutline(A11y.WcagLuminance(hex), paper), hex);
+        foreach (var hex in new[] { "#B86E00", "#8A979B", "#C68B0C" }) Assert.False(A11y.LowContrastOutline(A11y.WcagLuminance(hex), paper), hex);
+    }
 }

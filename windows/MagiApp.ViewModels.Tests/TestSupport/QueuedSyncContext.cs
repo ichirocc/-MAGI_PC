@@ -32,6 +32,13 @@ internal sealed class QueuedSyncContext : SynchronizationContext
         if (!SpinWait.SpinUntil(() => !_queue.IsEmpty, Timeout)) throw new TimeoutException("no continuation was posted");
     }
 
+    /// <summary>継続が届くのを待って 1 つだけ走らせる（待ちが続く処理を 1 段ずつ進める）。</summary>
+    public void RunNextPosted()
+    {
+        WaitForPosted();
+        if (_queue.TryDequeue(out var item)) item.Callback(item.State);
+    }
+
     /// <summary><paramref name="task"/> が終わるまで、届いた継続をこのスレッドで順に走らせる。</summary>
     public void RunUntil(Task task)
     {

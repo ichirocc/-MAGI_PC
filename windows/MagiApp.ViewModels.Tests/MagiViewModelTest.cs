@@ -164,6 +164,30 @@ public class MagiViewModelTest
         Assert.Contains("Portfolio", vm.Ui.OpLog[0]);
     }
 
+    /// <summary>実行中は並列数・組む時間・仕上げ・方式を変えない（計算は始めた時の設定のまま、表示だけが変わるため）。</summary>
+    [Fact]
+    public void RunSettingsAreNotChangedDuringARun()
+    {
+        var vm = new MagiViewModel();
+        (int, int, bool, V6Algorithm) Now() => (vm.Ui.Workers, vm.Ui.BudgetSec, vm.Ui.SoftPolish, vm.Ui.V6Algorithm);
+        var before = Now();
+        void ChangeAll()
+        {
+            vm.SetWorkers(before.Item1 == 3 ? 4 : 3);
+            vm.SetBudget(before.Item2 == 120 ? 180 : 120);
+            vm.SetSoftPolish(!before.Item3);
+            vm.SetV6Algorithm(before.Item4 == V6Algorithm.Portfolio ? V6Algorithm.Auto : V6Algorithm.Portfolio);
+        }
+        var token = vm.BeginBoardJob("作成");
+        ChangeAll();
+        Assert.Equal(before, Now());
+        Assert.True(vm.Ui.MessageIsError);
+        vm.EndBoardJob(token);
+        ChangeAll();
+        Assert.NotEqual(before.Item1, vm.Ui.Workers);
+        Assert.NotEqual(before.Item2, vm.Ui.BudgetSec);
+    }
+
     // ===== 盤面ジョブの排他制御（BeginBoardJob/EndBoardJob のトークン意味論） =====
 
     [Fact]

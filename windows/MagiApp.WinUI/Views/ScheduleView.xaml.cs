@@ -823,11 +823,19 @@ public sealed partial class ScheduleView : UserControl
                 var fam = r.Family;
                 open.Click += (_, _) => OpenCellSheet(cell.I, cell.J);
                 var row = HomeView.ProblemItemRow(mark, parts.Name, parts.Reason, r.WishOnly ? NextActionGuide.WishOnlyTag : null,
-                    new SolidColorBrush(ColorHex.Parse(MagiAccent.Orange, Microsoft.UI.Colors.Gray)),
+                    (Brush)Application.Current.Resources["MagiOnWarnContainerBrush"],
                     () => { _panelPickRow = rowIdx; _panelPickFamily = fam; _panelPick = cell; FocusCell(cell.I, cell.J); }, open);
                 if (idx == pickedIdx)
                 {
-                    row.Background = (Brush)Application.Current.Resources["MagiPrimaryContainerBrush"];
+                    // [Android 3.727.162] 選んだ行は淡い面＋主色 2px の枠（Kotlin ProblemItemRow(selected)）。この配色の primaryContainer は濃い地なので、行の黒い字が読める淡い面を使う。
+                    var pickBg = (Brush)Application.Current.Resources["MagiSecondaryContainerBrush"];
+                    var pickEdge = (Brush)Application.Current.Resources["MagiPrimaryBrush"];
+                    row.Background = pickBg; row.BorderBrush = pickEdge; row.BorderThickness = new Thickness(2);
+                    foreach (var visual in new[] { "PointerOver", "Pressed" })
+                    {
+                        row.Resources["ButtonBackground" + visual] = pickBg;
+                        row.Resources["ButtonBorderBrush" + visual] = pickEdge;
+                    }
                     row.Loaded += (_, _) => row.StartBringIntoView();   // 戻ったら見ていた行（または次の問題）まで送る
                 }
                 body.Children.Add(row);
@@ -1046,7 +1054,7 @@ public sealed partial class ScheduleView : UserControl
                 if (marks.Count > 0)
                 {
                     cell.Text += "\n" + GridDisplayMarks.CoverageHeaderLabel(ui, marks);
-                    if (!isToday) cell.Foreground = marks[0].Under ? (Brush)Application.Current.Resources["MagiErrorBrush"] : new SolidColorBrush(DefaultSoftVioColor);
+                    if (!isToday) cell.Foreground = marks[0].Under ? (Brush)Application.Current.Resources["MagiErrorBrush"] : CoverageOverBrush(ui, tint);
                     cell.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
                     cell.Tooltip = string.Join("\n", GridDisplayMarks.DayCoverageLines(ui, col - 1, marks, LabelOf)) + "\nタップで内訳";
                 }
@@ -1065,7 +1073,7 @@ public sealed partial class ScheduleView : UserControl
             cell.DashVisibility = Visibility.Collapsed;
             cell.CornerVisibility = Visibility.Collapsed;
             cell.Background = tint is { } tintColor
-                ? new SolidColorBrush(Color.FromArgb(36, tintColor.R, tintColor.G, tintColor.B))
+                ? new SolidColorBrush(Color.FromArgb(HeaderTintAlpha, tintColor.R, tintColor.G, tintColor.B))
                 : new SolidColorBrush(Colors.Transparent);
             // [クロスハイライト／違反ジャンプ] 行=職員名は淡い主色地、列=日付は主色の太枠（Kotlin原本と同じ）。
             var dayIdx = col - 1;
@@ -1150,7 +1158,7 @@ public sealed partial class ScheduleView : UserControl
             // [違反箇所へのジャンプ] 注目セルは一時的に主色の太枠へ差し替える（FocusCell 参照。
             // Kotlin原本は cs.primary、旧実装のDodgerBlueは原本に無い独自色だったため差し替え）。
             var isFocused = (_focusCell is { } fc && fc.I == i && fc.J == j) || (_kbCell is { } kc && kc.I == i && kc.J == j);
-            // [Android 3.719.0] セル地が surface と見分けにくい（1.5:1 未満）ときは 1px の輪郭を引く（白地に白いシフト色など）。
+            // [Android 3.719.0] セル地が表の地と見分けにくい（1.5:1 未満）ときは 1px の輪郭を引く（白地に白いシフト色など）。
             //   違反・注目の枠があればそちらが優先。Kotlin FlatCell の `plainBorder || lowContrastOutline`。
             var lowContrast = A11y.LowContrastOutline(RelLum(bg), RelLum(((SolidColorBrush)Application.Current.Resources["MagiBackgroundBrush"]).Color));
             switch (A11y.CellBorderOf(isFocused, thickness.Left > 0, lowContrast, highContrast))
@@ -1166,7 +1174,13 @@ public sealed partial class ScheduleView : UserControl
             }
             cell.BorderBrush = borderBrush;
             cell.BorderThickness = thickness;
-            cell.Opacity = dimmed ? 0.35 : (ui.Running ? 0.5 : 1.0);
+            // [Android 3.727.168] 淡くするのは地だけ（Kotlin `rawBg.copy(alpha = 0.30f)`）。記号は読める色、印は元の濃さのまま。
+            if (dimmed)
+            {
+                cell.Background = new SolidColorBrush(Color.FromArgb((byte)(bg.A * 0.30), bg.R, bg.G, bg.B));
+                cell.Foreground = (Brush)Application.Current.Resources["MagiOnBackgroundBrush"];
+            }
+            cell.Opacity = ui.Running ? 0.5 : 1.0;
             var wishKind = ui.Wishes.TryGetValue($"{i},{j}", out var wk1) && CanDo(i, wk1) ? (wk1 == k ? 1 : 2) : 0;
             var vk = vioClass is null ? 0 : GridDisplayMarks.IsHardCellViolation(vioClass) ? 1 : heavySoft ? 2 : 3;
             cell.AutomationName = A11y.CellDescription(
@@ -1683,7 +1697,7 @@ public sealed partial class ScheduleView : UserControl
                     foreach (var c in ChainFixPreview.Of(s, snap, ui.StaffNames, ui.ShiftSymbols, ui.StartDate).Changes) col.Children.Add(Small(c));
                     // [3.712.0] 日ごとの人数と回数の影響は確認の画面が言う＝案のカードでは「詳しく」の中だけ（Android と同じ）。
                     var impactMore = new StackPanel { Spacing = 2, Visibility = Visibility.Collapsed };
-                    var impactToggle = new HyperlinkButton { MinHeight = 44 };
+                    var impactToggle = SurfaceText.On(new HyperlinkButton { MinHeight = 44 }, fg);
                     Disclosure.Set(impactToggle, CellSheetLogic.DiagDetailsLabel, false);
                     impactToggle.Click += (_, _) =>
                     {
@@ -1773,7 +1787,7 @@ public sealed partial class ScheduleView : UserControl
                 var tourCount = ui.Display is { } disp && disp.FreshFor(ui) ? disp.TourItems.Count : _vm.HardViolationItemsFor(LabelOf).Count;
                 if (CellSheetLogic.AppliedNextButton(sameRemains, nextSym, applied.HardAfter, tourCount) is { } nextLabel)
                 {
-                    var tourBtn = new HyperlinkButton { Content = nextLabel, MinHeight = 48 };
+                    var tourBtn = SurfaceText.On(new HyperlinkButton { Content = nextLabel, MinHeight = 48 }, fg);
                     tourBtn.Click += (_, _) =>
                     {
                         if (sameRemains) { foldedApplied = applied; Refresh(); return; }
@@ -1783,13 +1797,13 @@ public sealed partial class ScheduleView : UserControl
                     };
                     acts.Children.Add(tourBtn);
                 }
-                var changesBtn = new HyperlinkButton { Content = appliedChangesOpen ? "今回の変更内容 ▾" : "今回の変更内容 ▸", MinHeight = 48 };
+                var changesBtn = SurfaceText.On(new HyperlinkButton { Content = appliedChangesOpen ? "今回の変更内容 ▾" : "今回の変更内容 ▸", MinHeight = 48 }, fg);
                 changesBtn.Click += (_, _) => { appliedChangesOpen = !appliedChangesOpen; Refresh(); };
                 acts.Children.Add(changesBtn);
                 // 当てた直後だけ（今の盤面がその手の直後）に出る＝元に戻すの先頭はこの手。
                 if (ui.CanUndo)
                 {
-                    var undo = new HyperlinkButton { Content = "今回の変更を元に戻す", MinHeight = 48 };
+                    var undo = SurfaceText.On(new HyperlinkButton { Content = "今回の変更を元に戻す", MinHeight = 48 }, fg);
                     undo.Click += (_, _) => _vm.Undo();
                     acts.Children.Add(undo);
                 }
@@ -2218,6 +2232,19 @@ public sealed partial class ScheduleView : UserControl
     private static readonly Color DefaultSoftVioColor = ColorHex.Parse(ColorHex.DefaultSoftVioHex, Colors.DarkOrange);
 
 
+    /// <summary>日見出しの「過剰」の印の色。見出しの地（画面の地に曜日の淡い色を重ねた色）の上で読める色へ（Kotlin <c>ensureReadable(headerTint ?: headerBg, vioSoftColor)</c>）。</summary>
+    private static Brush CoverageOverBrush(UiState ui, Color? tint)
+    {
+        var g = ((SolidColorBrush)Application.Current.Resources["MagiBackgroundBrush"]).Color;
+        static byte Over(byte t, byte b) => (byte)Math.Round((t * HeaderTintAlpha + b * (255 - HeaderTintAlpha)) / 255.0);
+        var ground = tint is { } t0 ? $"#{Over(t0.R, g.R):X2}{Over(t0.G, g.G):X2}{Over(t0.B, g.B):X2}" : ColorHex.ToHex(g);
+        var soft = string.IsNullOrWhiteSpace(ui.ViolationSoftColorHex) ? ColorHex.DefaultSoftVioHex : ui.ViolationSoftColorHex;
+        return new SolidColorBrush(ColorHex.Parse(ShiftAppearance.EnsureReadable(ground, soft), Colors.Black));
+    }
+
+    /// <summary>日見出しの地に重ねる曜日の色の濃さ。</summary>
+    private const byte HeaderTintAlpha = 36;
+
     /// <summary>WCAG 相対輝度（<see cref="A11y.WcagLuminance"/> と同じ式を <see cref="Color"/> で）。</summary>
     private static double RelLum(Color c) => A11y.WcagLuminance($"#{c.R:X2}{c.G:X2}{c.B:X2}");
 
@@ -2524,7 +2551,7 @@ public sealed partial class ScheduleView : UserControl
                     if (pick == c.ShiftIdx) act = new TextBlock { Text = "選択中", Foreground = (Brush)res[fg], FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
                     else
                     {
-                        var see = new HyperlinkButton { Content = "見る", MinHeight = 48 };
+                        var see = SurfaceText.On(new HyperlinkButton { Content = "見る", MinHeight = 48 }, (Brush)res[fg]);
                         var k = c.ShiftIdx;
                         see.Click += (_, _) => { pick = k; RenderRows(); Mount(); };
                         act = see;

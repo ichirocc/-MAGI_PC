@@ -38,6 +38,16 @@ public class RosterCsvImportTest
         Assert.False(RosterCsvImport.Detect("name,1,2,3\nA,休,休,休"));
     }
 
+    /// <summary>凡例に無い記号は休で入れ、呼び出し側が言えるように 1 マスずつ返す。</summary>
+    [Fact]
+    public void SymbolsMissingFromTheLegendAreReturned()
+    {
+        var unknown = new List<string>();
+        var st = RosterCsvImport.Parse(Sample.Replace("予定,A4,休,", "予定,早,休,早"), unknownOut: unknown);
+        Assert.Equal(new[] { "早", "早" }, unknown);
+        Assert.Equal("休", st!.Shifts[st.Schedule[1][0]].Kigou);
+    }
+
     [Fact]
     public void ParsesUnitsStaffShiftsAndGrid()
     {

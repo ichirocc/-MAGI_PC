@@ -31,10 +31,10 @@ public static class A11y
 
     public static double ContrastRatio(string hexA, string hexB) => ContrastRatio(WcagLuminance(hexA), WcagLuminance(hexB));
 
-    /// <summary>セル地と surface のコントラストがこれ未満なら、違反の無いセルにも 1px の輪郭を引く（似た明度の隣のセルと切り分ける）。</summary>
+    /// <summary>セル地と、勤務表を描く地（background）のコントラストがこれ未満なら、違反の無いセルにも 1px の輪郭を引く（地に溶けるセルを切り分ける）。</summary>
     public const double OutlineContrastMin = 1.5;
 
-    public static bool LowContrastOutline(double lumBg, double lumSurface) => ContrastRatio(lumBg, lumSurface) < OutlineContrastMin;
+    public static bool LowContrastOutline(double lumCell, double lumGround) => ContrastRatio(lumCell, lumGround) < OutlineContrastMin;
 
     /// <summary>
     /// [視覚弱点者対応 第2便・C# 側のみ] 勤務表セルの読み上げ文（Kotlin <c>MagiScheduleViews.kt</c> の FlatCell に渡す <c>cd</c> と同じ語順・語彙）。

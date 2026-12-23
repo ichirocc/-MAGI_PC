@@ -1,5 +1,6 @@
 using MagiApp.ViewModels.Tests.TestSupport;
 using MagiApp.ViewModels.Work;
+using MagiEngine.Model;
 using MagiEngine.V6;
 
 namespace MagiApp.ViewModels.Tests;
@@ -116,5 +117,93 @@ public class MagiViewModelSmartInitialTest
         Assert.Equal(0, vm.UndoStackCount);
         Assert.False(vm.Ui.CanUndo);
         Assert.Contains(cancel ? "停止" : "つくれませんでした", vm.Ui.Message);
+    }
+
+    /// <summary>作成の結果がある画面（段を積むと消える欄を入れておく）。</summary>
+    private static MagiViewModel WithResultCards(MagiViewModel vm)
+    {
+        vm.Ui.HasResult = true; vm.Ui.EngineRan = true; vm.Ui.RunDelta = "必須違反 2件→0件"; vm.Ui.FixSearched = true;
+        vm.Ui.RunSummary = new ChangeSummary(1, 2, 0, 0, true, new Dictionary<string, int>());
+        vm.Ui.StopSummary = new V6FinalPort.StopSummary(true, V6FinalPort.StopKind.NormalStall, 10, 60, 5, 1);
+        return vm;
+    }
+
+    private static void AssertResultCardsKept(MagiViewModel vm)
+    {
+        Assert.True(vm.Ui.HasResult); Assert.True(vm.Ui.EngineRan); Assert.True(vm.Ui.FixSearched);
+        Assert.Equal("必須違反 2件→0件", vm.Ui.RunDelta);
+        Assert.NotNull(vm.Ui.RunSummary); Assert.NotNull(vm.Ui.StopSummary);
+    }
+
+    private static void FailWhenShown(MagiViewModel vm) => vm.Ui.PropertyChanged += (_, e) =>
+    {
+        if (e.PropertyName == nameof(UiState.Message) && vm.Ui.Message is { } m && m.StartsWith("下書きをつくりました", StringComparison.Ordinal)) throw new InvalidOperationException("late");
+    };
+
+    /// <summary>[Android 3.727.168] 戻すときは、段を積んだときに消えたやり直しの段と結果のカードも戻す。</summary>
+    [Fact]
+    public async Task RollbackRestoresTheRedoStepAndTheResultCards()
+    {
+        var vm = new MagiViewModel { _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
+        vm.PushUndo(); vm.PushUndo(); vm.Undo();
+        if (vm.LastRefreshCheckTask is { } t) await t;
+        Assert.Equal((1, 1), (vm.UndoStackCount, vm.RedoStackCount));
+        WithResultCards(vm);
+        FailWhenShown(vm);
+
+        vm.GenerateSmartInitial(confirmed: true);
+        await vm.LastGenerateSmartInitialTask!;
+
+        Assert.Equal((1, 1), (vm.UndoStackCount, vm.RedoStackCount));
+        Assert.True(vm.Ui.CanUndo); Assert.True(vm.Ui.CanRedo);
+        AssertResultCardsKept(vm);
+    }
+
+    /// <summary>[Android 3.727.168] 30 段いっぱいのときに積んで落ちた、いちばん古い段も戻す。</summary>
+    [Fact]
+    public async Task RollbackRestoresTheOldestStepDroppedByTheLimit()
+    {
+        var vm = new MagiViewModel { _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
+        for (var n = 0; n < 30; n++)
+        {
+            for (var b = 0; b < 5; b++) vm._currentSchedule![0][b] = (n >> b) & 1;   // 段ごとに違う盤面（最初の段は全部 休）
+            vm.PushUndo();
+        }
+        FailWhenShown(vm);
+
+        vm.GenerateSmartInitial(confirmed: true);
+        await vm.LastGenerateSmartInitialTask!;
+
+        Assert.Equal(30, vm.UndoStackCount);
+        while (vm.UndoStackCount > 0) vm.Undo();
+        Assert.All(vm._currentSchedule![0], c => Assert.Equal(0, c));   // いちばん古い段が、いちばん古い位置に戻っている
+    }
+
+    /// <summary>差し替えの前に止めても、空の段を残さず結果のカードを戻す（Kotlin <c>if (!done)</c>）。</summary>
+    [Fact]
+    public async Task StoppingBeforeTheSwapLeavesNoStepAndKeepsTheResultCards()
+    {
+        MagiViewModel? vm = null;
+        var started = false;
+        // 開始の記録のあと、下書きを作る前に設定の指紋を取るところで止める＝必ず差し替えの前（呼んだあとに Stop すると、たいてい差し替えのあとに効く）
+        var cons2 = new WatchedList<C2Row>(() => { if (started) { started = false; vm!.Stop(); } });
+        vm = WithResultCards(new MagiViewModel { _state = MinimalState.Build(cons2: cons2), _currentSchedule = MinimalState.BuildSchedule() });
+        vm.Ui.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(UiState.OpLog) && vm.Ui.OpLog[0].Contains("初期解生成 開始")) started = true; };
+
+        vm.GenerateSmartInitial(confirmed: true);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => vm.LastGenerateSmartInitialTask!);
+
+        Assert.Equal(0, vm.UndoStackCount);
+        Assert.False(vm.Ui.CanUndo);
+        AssertResultCardsKept(vm);
+    }
+
+    /// <summary>中身は空。読まれたら知らせる。</summary>
+    private sealed class WatchedList<T>(Action onRead) : IReadOnlyList<T>
+    {
+        public int Count { get { onRead(); return 0; } }
+        public T this[int index] => throw new ArgumentOutOfRangeException(nameof(index));
+        public IEnumerator<T> GetEnumerator() { onRead(); return Enumerable.Empty<T>().GetEnumerator(); }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

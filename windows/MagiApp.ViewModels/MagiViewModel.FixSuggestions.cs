@@ -44,7 +44,7 @@ public sealed partial class MagiViewModel
     private (long State, long Board)? _lastRunKeys;
 
     /// <summary>[3.716.0] <paramref name="kept"/>＝前の勤務表のままにした実行。結果の盤面は捨てたので同じ結果とは言わず、前の印も消す。</summary>
-    private void NoteRunResult(int hard, bool kept)
+    internal void NoteRunResult(int hard, bool kept)
     {
         if (kept) { Ui.SameResult = null; return; }
         if (_state is not { } st || _currentSchedule is not { } sc) return;

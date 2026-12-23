@@ -182,6 +182,30 @@ public class MagiViewModelOptimizeTest : IDisposable
         Assert.Equal(1, vm.Ui.RunSummary!.ChangedCells);
     }
 
+    /// <summary>[Android 3.727.170] 回数の固定が止めた手は結果の <c>PinBlocks</c>（後処理＋上限 0 の日の救済）から出す＝後処理の盤面を採らなかった回でも出る。</summary>
+    [Fact]
+    public async Task AdoptedResult_ShowsThePinBlocksOfTheResultEvenWithoutThePostRecord()
+    {
+        var st = MinimalState.Build(staffRange: new Dictionary<string, MagiEngine.Model.Range> { ["0,0"] = new("7", "7") });
+        var moved = MinimalState.BuildSchedule();
+        moved[0][0] = 1;
+        var blocks = new PinBlockAttribution();
+        blocks.Record(ScheduleUtil.CachedProblem(st), MinimalState.BuildSchedule(), moved);
+        var fake = new FakeOptimizationService
+        {
+            Result = (_, _) => new V6FinalPort.ActionResult(
+                Schedule: MinimalState.BuildSchedule(), Report: Report(hard: 0, total: 0), Phase: "test:Fake",
+                BusyDetail: new V6FinalPort.BusyDetail("Fake", "2名 x 7日", "HARD 0件"), Logs: Array.Empty<MirrorLog>(), PinBlocks: blocks),
+        };
+        var vm = new MagiViewModel(fake) { DataDir = FreshTempDir(), _state = st, _currentSchedule = MinimalState.BuildSchedule() };
+
+        vm.RunV6FullOptimizeThroughSheet();
+        await vm.LastRunOptimizeTask!;
+
+        Assert.Equal(1, vm.Ui.ObservedPinBlockedAttempts);
+        Assert.Equal((0, 0, 7, 1), vm.Ui.PinTargets.Select(t => (t.Staff, t.Shift, t.PinnedCount, t.Attempts)).Single());
+    }
+
     [Fact]
     public async Task ForegroundRun_PassesExtraRefineOffAndWishFloorOff()
     {
@@ -236,7 +260,7 @@ public class MagiViewModelOptimizeTest : IDisposable
         // 設定の行は開始行の直後（新しい順なので index が 1 小さい）。
         var list = vm.Ui.OpLog.ToList();
         Assert.Equal(list.IndexOf(start) - 1, list.IndexOf(settings));
-        var done = Assert.Single(vm.Ui.OpLog, l => l.Contains("最適化 完了 必須=0 合計=0 重み=0 (test:Fake)"));
+        var done = Assert.Single(vm.Ui.OpLog, l => l.Contains("最適化 完了 必須=0 合計=0 重み=0（重み（従来）） (test:Fake)"));
         Assert.Matches(" ・ 盤面指紋=[0-9a-f]{16}$", done);
     }
 
@@ -324,6 +348,34 @@ public class MagiViewModelOptimizeTest : IDisposable
         Assert.EndsWith("勤務表はそのままです。 今の勤務表には個人の上限0のシフトが3件入っています（だれのどの日かはホームの『設定の見直し』に出ます）。最適化は上限0の勤務を置かないため、必須0件まで戻らないことがあります。編集タブの『年間マスター』の『③ 回数（1人あたり）』で上限を見直すか、このまま使えます", vm.Ui.Message);
     }
 
+    /// <summary>結果を反映したあと、「ほかの案」を調べている間に「やめる」を押した回も、言うとおり前の勤務表へ戻す。</summary>
+    [Fact]
+    public async Task StoppingWhileTheAlternativesAreCheckedKeepsTheInput()
+    {
+        var made = MinimalState.BuildSchedule();
+        made[0][0] = 1;
+        var fake = new FakeOptimizationService
+        {
+            Result = (_, _) => new V6FinalPort.ActionResult(
+                Schedule: made, Report: Report(0, 0), Phase: "test:Fake", BusyDetail: new V6FinalPort.BusyDetail("Fake", "2名 x 7日", "HARD 0件"),
+                Logs: Array.Empty<MirrorLog>(), Alternatives: new[] { MinimalState.BuildSchedule() }),
+        };
+        var vm = new MagiViewModel(fake) { DataDir = FreshTempDir(), _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
+        var stopped = false;
+        vm.Ui.PropertyChanged += (_, e) =>
+        {
+            if (!stopped && e.PropertyName == nameof(UiState.OpLog) && vm.Ui.OpLog.Any(l => l.Contains("最適化 完了"))) { stopped = true; vm.Stop(); }
+        };
+
+        vm.RunV6FullOptimizeThroughSheet();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => vm.LastRunOptimizeTask!);
+
+        Assert.True(stopped);
+        Assert.Equal(0, vm._currentSchedule![0][0]);
+        Assert.StartsWith("停止しました。直前の勤務表（", vm.Ui.Message);
+        Assert.Empty(vm.Ui.Alternatives);
+    }
+
     [Fact]
     public async Task CancelledRun_KeepsInputScheduleAndReportsStopped()
     {
@@ -395,6 +447,26 @@ public class MagiViewModelOptimizeTest : IDisposable
         Assert.Contains(vm.Ui.OpLog, l => l.Contains("ソフト研磨 完了"));
     }
 
+    /// <summary>[Android 3.475.0] 重みが良くなれば件数の合計が増えても採る。採った回に「勤務表は変えていません」と言わない。</summary>
+    [Fact]
+    public async Task SoftPolish_AdoptedBoardWithMoreViolationsIsNotCalledUnchanged()
+    {
+        var st = MinimalState.Build(staffRange: new Dictionary<string, MagiEngine.Model.Range> { ["1,1"] = new("2", "3") });
+        var before = MinimalState.BuildSchedule();
+        var after = MinimalState.BuildSchedule();
+        after[1][0] = 1; after[1][3] = 1;
+        var (rb, ra) = (UnifiedViolationChecker.Check(st, before), UnifiedViolationChecker.Check(st, after));
+        Assert.True(ra.WeightedScore < rb.WeightedScore && ra.Total > rb.Total, $"{rb.Total}→{ra.Total} {rb.WeightedScore}→{ra.WeightedScore}");
+        var vm = new MagiViewModel(new FakeOptimizationService { PolishedSchedule = (_, _) => after }) { DataDir = FreshTempDir(), _state = st, _currentSchedule = before };
+
+        vm.RunSoftPolish();
+        await vm.LastRunSoftPolishTask!;
+
+        Assert.Equal(1, vm._currentSchedule![1][0]);
+        Assert.StartsWith("自動で整えました。", vm.Ui.Message);
+        Assert.Contains(vm.Ui.OpLog, l => l.Contains($"（採用: 合計+{ra.Total - rb.Total}・重み{(int)rb.WeightedScore}→{(int)ra.WeightedScore}）"));
+    }
+
     /// <summary>[Android 3.509.4/3.510.3 同期] ソフト研磨完了時も <c>Ui.RunSummary</c> が設定される。keep-best は
     /// 実エンジンで再検査するため、フィクスチャは入力と同点（総合4件）になる2職員間スワップを使う
     /// （単純な1セル追加は fair/weekly/apt の偏差で入力より悪化し、0セルのまま検証にならない）。</summary>
@@ -414,17 +486,20 @@ public class MagiViewModelOptimizeTest : IDisposable
         Assert.Equal(4, vm.Ui.RunSummary!.ChangedCells);
     }
 
-    [Fact]
-    public async Task SoftPolish_Cancelled_KeepsInputAndReportsStopped()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SoftPolish_Cancelled_KeepsInputAndReportsStopped(bool hadResult)
     {
         var fake = new FakeOptimizationService { ThrowInsteadOnSoftPolish = new OperationCanceledException() };
         var vm = new MagiViewModel(fake) { DataDir = FreshTempDir(), _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
+        vm.Ui.HasResult = hadResult;
 
         vm.RunSoftPolish();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => vm.LastRunSoftPolishTask!);
 
         Assert.False(vm.Ui.Running);
-        Assert.True(vm.Ui.HasResult);
+        Assert.Equal(hadResult, vm.Ui.HasResult);
         Assert.Contains("停止しました", vm.Ui.Message);
         Assert.Contains(vm.Ui.OpLog, l => l.Contains("ソフト研磨 停止: 直前の勤務表"));
     }
@@ -581,6 +656,31 @@ public class MagiViewModelOptimizeTest : IDisposable
 
         Assert.True(vm.Ui.HasResult);
         Assert.True(vm.Ui.MessageIsError);
+    }
+
+    /// <summary>仕上げの盤面を採ったあとの処理で投げたら「整えられませんでした」とは言わず、今の盤面で数え直す（Kotlin <c>runSoftPolish</c>）。</summary>
+    [Fact]
+    public async Task SoftPolish_FailureAfterAdoptingTheBoardSaysTheTableIsTheNewOne()
+    {
+        var fake = new FakeOptimizationService();
+        var vm = new MagiViewModel(fake) { DataDir = FreshTempDir(), _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
+        var thrown = false;
+        vm.Ui.PropertyChanged += (_, e) =>
+        {
+            if (thrown || e.PropertyName != nameof(UiState.RunSummary) || vm.Ui.RunSummary is null) return;
+            thrown = true;
+            throw new InvalidOperationException("late");
+        };
+
+        vm.RunSoftPolish();
+        await vm.LastRunSoftPolishTask!;
+
+        Assert.True(thrown);
+        Assert.False(vm.Ui.Running);
+        Assert.True(vm.Ui.HasResult);
+        Assert.True(vm.Ui.EngineRan);
+        Assert.True(vm.Ui.MessageIsError);
+        Assert.StartsWith("整え終わりましたが、最後の処理でエラーが起きました（", vm.Ui.Message);
     }
 
     /// <summary>[Android vm-4] 完了カードの前後比較は、その後に盤面が変わる操作・次の実行の開始で消す。</summary>

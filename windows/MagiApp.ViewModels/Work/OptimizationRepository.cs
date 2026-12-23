@@ -46,7 +46,14 @@ public static class OptimizationRepository
         /// 「いま走らせている実行の答え」として受け取ってしまう——ファイル側の所有権はファイルを
         /// 守るだけで、このメモリ経由の公開は素通りするため、識別子をここに載せて塞ぐ。
         /// </summary>
-        long RunId = 0L);
+        long RunId = 0L,
+        /// <summary>前景の <c>CaptureAlternatives</c> と同じ候補（ほかの案）。</summary>
+        IReadOnlyList<int[][]>? Alternatives = null,
+        /// <summary>前景と同じ、結果に付く説明（終わり方・所要・直せなかった窓・回数の固定が止めた手）。</summary>
+        RunNotes? Notes = null);
+
+    /// <summary>エンジンの結果のうち、盤面と採点のほかに画面が使うもの（<see cref="V6FinalPort.ActionResult"/> から写す）。Kotlin の根拠の行（<c>bound</c>）は CP-SAT が要るので無い。</summary>
+    public sealed record RunNotes(V6FinalPort.StopSummary? Stop, V6FinalPort.TimeSummary? Time, C1PlateauDiagnosis? Plateau, PinBlockAttribution? PinBlocks);
 
     public static volatile RequestPayload? Request;
     public static volatile int Seconds = 60;

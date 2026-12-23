@@ -75,7 +75,7 @@
                 <Border x:Name="ChecklistPanel" Visibility="Collapsed" BorderThickness="1"
                         BorderBrush="{StaticResource MagiOutlineBrush}" CornerRadius="{StaticResource MagiCornerSM}" Padding="12">
                     <StackPanel Spacing="6">
-                        <TextBlock x:Name="EditHeaderTitle" Text="月次条件" Style="{StaticResource MagiTitleMediumTextStyle}" />
+                        <TextBlock x:Name="EditHeaderTitle" Text="月次条件" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
                         <TextBlock x:Name="EditHeaderSubtitle" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap" />
                         <StackPanel x:Name="ChecklistHost" Spacing="4" />
                         <StackPanel x:Name="ChecklistIssuesHost" Spacing="2" Margin="12,0,0,0" Visibility="Collapsed" />
@@ -87,7 +87,7 @@
                 <Button x:Name="EditCountRow" Content="回数の目標 ›" MinHeight="52" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                         AutomationProperties.Name="回数の目標" Click="OnEditCountRowClick" />
                 <TextBlock Text="年間マスターの③で設定します（制度の設定。毎月は変えません）。" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap" />
-                <TextBlock Text="対象の月" Style="{StaticResource MagiTitleSmallTextStyle}" />
+                <TextBlock Text="対象の月" Style="{StaticResource MagiTitleSmallTextStyle}" AutomationProperties.HeadingLevel="Level2" />
                 <TextBlock x:Name="PeriodText" TextWrapping="Wrap" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button x:Name="PrevMonthButton" Content="前の月" Click="OnPrevMonthClick" />
@@ -95,7 +95,7 @@
                     <Button x:Name="NextMonthButton" Content="来月にする" Click="OnNextMonthClick" />
                 </StackPanel>
 
-                <TextBlock x:Name="WishSectionTitle" Text="希望シフト" Style="{StaticResource MagiTitleSmallTextStyle}" Margin="0,8,0,0" />
+                <TextBlock x:Name="WishSectionTitle" Text="希望シフト" Style="{StaticResource MagiTitleSmallTextStyle}" Margin="0,8,0,0" AutomationProperties.HeadingLevel="Level2" />
 
                 <TextBlock Text="職員を選んでカレンダーから複数日をまとめて選択できます" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap" />
                 <ComboBox x:Name="WishStaffCombo" HorizontalAlignment="Stretch" PlaceholderText="職員"
@@ -142,7 +142,7 @@
                 <Button x:Name="GroupEqualizeButton" Click="OnGroupEqualizeClick" />
                 <TextBlock x:Name="WishHintText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
 
-                <TextBlock x:Name="NeedSectionTitle" Text="日別の必要人数（例外）" Style="{StaticResource MagiTitleSmallTextStyle}" Margin="0,8,0,0" />
+                <TextBlock x:Name="NeedSectionTitle" Text="日別の必要人数（例外）" Style="{StaticResource MagiTitleSmallTextStyle}" Margin="0,8,0,0" AutomationProperties.HeadingLevel="Level2" />
                 <!-- [phase9 #13] 必要人数カレンダー（Kotlin原本 NeedDayEditor.kt NeedMonthGrid/NeedApplyPanel）: シフトを選び複数日をまとめて設定。 -->
                 <TextBlock Text="シフトを選んでカレンダーから複数日をまとめて選択できます（各日の表示＝その日の必要人数、太字＝個別設定）" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap" />
                 <ComboBox x:Name="NeedCalShiftCombo" HorizontalAlignment="Stretch" PlaceholderText="シフト"
@@ -220,7 +220,7 @@
                 <TextBlock x:Name="StaffRangeHintText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
 
                 <!-- [phase9 #12] 回数マトリクス（Kotlin原本 StaffShiftMatrixCard, 3.477.0）: 行=職員・列=シフトに担当可否・目標・上下限・実績を統合。 -->
-                <TextBlock Text="回数マトリクス（職員 × シフト：月に何回か）" Style="{StaticResource MagiTitleSmallTextStyle}" Margin="0,8,0,0" />
+                <TextBlock Text="回数マトリクス（職員 × シフト：月に何回か）" Style="{StaticResource MagiTitleSmallTextStyle}" Margin="0,8,0,0" AutomationProperties.HeadingLevel="Level2" />
                 <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8"
                            Text="セルをタップで目標・上下限を編集。「—」＝担当不可（担当可否は年間マスターで変更）。薄色＝目安の回数との差(やわらかい)、濃色＝個人の上下限(かたい)の逸脱。" />
                 <Border x:Name="AptOverloadBanner" Background="{StaticResource MagiErrorContainerBrush}"
@@ -261,7 +261,7 @@
                 <Border x:Name="StaffingRealityPanel" Visibility="Collapsed" BorderThickness="1" Margin="0,8,0,0"
                         BorderBrush="{StaticResource MagiOutlineBrush}" CornerRadius="{StaticResource MagiCornerSM}" Padding="12">
                     <StackPanel Spacing="6">
-                        <TextBlock Text="この体制で回るか" Style="{StaticResource MagiTitleMediumTextStyle}" />
+                        <TextBlock Text="この体制で回るか" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
                         <TextBlock Text="足りないシフトは担当を増やすか、必要人数を見直します。" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap" />
                         <StackPanel x:Name="StaffingRealityHost" Spacing="4" />
                     </StackPanel>
@@ -389,13 +389,13 @@
                 <Button x:Name="ResetAptButton" Content="目標をすべて空欄に戻す" Click="OnResetAptClick"
                         HorizontalAlignment="Left" Margin="0,4,0,0" />
 
-                <TextBlock Text="登録済みのルール" Style="{StaticResource MagiTitleSmallTextStyle}" Margin="0,8,0,0" />
+                <TextBlock Text="登録済みのルール" Style="{StaticResource MagiTitleSmallTextStyle}" Margin="0,8,0,0" AutomationProperties.HeadingLevel="Level2" />
                 <HyperlinkButton x:Name="ConstraintHelpToggle" Padding="0" Click="OnConstraintHelpToggleClick"
                                  Content="ⓘ 詳しい説明（それぞれの条件の意味） ▸" />
                 <StackPanel x:Name="ConstraintHelpHost" Spacing="8" Visibility="Collapsed" />
                 <StackPanel x:Name="ConstraintListHost" Spacing="2" />
 
-                <TextBlock Text="ルールの追加・変更・削除" Style="{StaticResource MagiTitleSmallTextStyle}" Margin="0,8,0,0" />
+                <TextBlock Text="ルールの追加・変更・削除" Style="{StaticResource MagiTitleSmallTextStyle}" Margin="0,8,0,0" AutomationProperties.HeadingLevel="Level2" />
                 <TextBlock Text="種類" />
                 <!-- 選択肢は VM の見出し（ConstraintFamilies/SkillConstraintFamilies の Title）からコードで作る（SyncConstraintFamilyItems）。 -->
                 <ComboBox x:Name="ConstraintFamilyCombo" HorizontalAlignment="Stretch"

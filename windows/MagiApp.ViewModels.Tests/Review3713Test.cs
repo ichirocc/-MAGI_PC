@@ -38,6 +38,17 @@ public class Review3713Test
         Assert.Equal("今は変更しない", ChainFixPreview.KeepCurrentButton);
     }
 
+    /// <summary>大きく描くのは件数の一文の「必須」の側の数字だけ。ほかの一文は大きくしない。</summary>
+    [Fact]
+    public void AnalysisHeroDigitsOnlyOnHardSide()
+    {
+        Assert.Equal(new[] { (2, 2) }, AnalysisTriage.AnalysisHeroDigits("必須3件 · 要調整12件"));
+        Assert.Equal(new[] { (2, 3), (6, 6) }, AnalysisTriage.AnalysisHeroDigits("必須12件・2人 · 要調整5件・6回"));
+        Assert.Equal(new[] { (2, 2) }, AnalysisTriage.AnalysisHeroDigits("必須0件 · 要調整5件"));
+        Assert.Empty(AnalysisTriage.AnalysisHeroDigits("まだ作っていません。"));
+        Assert.Empty(AnalysisTriage.AnalysisHeroDigits("必須違反も要調整もありません。"));
+    }
+
     [Fact]
     public void LengthLimits()
     {

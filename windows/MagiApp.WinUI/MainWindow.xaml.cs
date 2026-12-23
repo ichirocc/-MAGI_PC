@@ -35,6 +35,7 @@ namespace MagiApp.WinUI;
 /// </summary>
 public sealed partial class MainWindow : Window
 {
+    private static readonly Windows.UI.ViewManagement.AccessibilitySettings _a11ySettings = new();
     private readonly MagiViewModel _vm;
     private readonly Dictionary<string, UIElement> _tabCache = new();
     private bool _closeConfirmed;
@@ -120,8 +121,12 @@ public sealed partial class MainWindow : Window
         }
         else GlobalMessageBar.ActionButton = null;   // 元に戻す・やり直す自身の結果など（Android OpNotice.undoable と同じ）
         GlobalMessageBar.IsOpen = true;
-        StartMessageTimer(4);
+        // 計算中の知らせは、続けて必ず出る結果の知らせまで閉じない（そろえる計算は 4 秒より長い）。
+        if (IsComputingNotice(n)) _messageTimer?.Stop(); else StartMessageTimer(4);
     }
+
+    private static bool IsComputingNotice(OpNotice? n) =>
+        n?.Text is CellSheetLogic.GroupEqualizeComputing or CellSheetLogic.GroupEqualizeBusy;
 
     /// <summary>
     /// [通知バー] <c>Ui.Message</c> を <see cref="GlobalMessageBar"/> へ反映する。null なら閉じるだけ
@@ -133,7 +138,7 @@ public sealed partial class MainWindow : Window
     {
         var msg = _vm.Ui.Message;
         var noticeShowing = _shownNotice is not null && GlobalMessageBar.IsOpen;
-        if (msg is not null && !CellSheetLogic.MessageMayReplaceNotice(noticeShowing, _vm.Ui.MessageIsError)) { _vm.ClearMessage(msg); return; }
+        if (msg is not null && !CellSheetLogic.MessageMayReplaceNotice(noticeShowing && !IsComputingNotice(_shownNotice), _vm.Ui.MessageIsError)) { _vm.ClearMessage(msg); return; }
         if (msg is null && noticeShowing) return;
         if (msg is null)
         {
@@ -264,6 +269,7 @@ public sealed partial class MainWindow : Window
     internal void RenderShell()
     {
         var ui = _vm.Ui;
+        HostGround.Background = _a11ySettings.HighContrast ? null : (Brush)Application.Current.Resources["MagiBackgroundBrush"];
         SectionTitleText.Text = _currentTag switch
         {
             "home" => "ホーム", "schedule" => "勤務表", "edit" => "編集", "analysis" => "分析", "settings" => "設定", _ => "",
@@ -281,7 +287,7 @@ public sealed partial class MainWindow : Window
             if (ui.Running) (label, bg, fg) = (AnalysisTriage.RunningBadgeLabel(ui.Breakdown, ui.BestHard), "MagiPrimaryContainerBrush", "MagiOnPrimaryContainerBrush");
             else if (ui.HasResult && ui.BestHard == 0) (label, bg, fg) = (CellSheetLogic.ReadyBadgeLabel(ui.BestSoft, ui.Breakdown), "MagiTertiaryContainerBrush", "MagiOnTertiaryContainerBrush");
             else if (ui.HasResult) (label, bg, fg) = ($"必須違反 {DisplaySnapshots.DisplayHardText(ui)}", "MagiErrorContainerBrush", "MagiOnErrorContainerBrush");
-            else (label, bg, fg) = (status.Second, "MagiBackgroundBrush", "MagiOnBackgroundBrush");
+            else (label, bg, fg) = (status.Second, "MagiSurfaceVariantBrush", "MagiOnSurfaceVariantBrush");
             StatusPrefixText.Text = ui.Running ? "" : status.First;
             // 必須違反が残るときは「順に見る」巡回の入口、必須 0 は配布前の確認へ（要調整が残っても「配布可」と言い切らない）。
             // 巡回できるセルが無い（必須が人員不足だけ）ときは押せない「必須違反 N」のまま（screen_spec「巡回」）。

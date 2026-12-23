@@ -6,6 +6,7 @@ using MagiEngine.V6;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 
 namespace MagiApp.WinUI.Views;
@@ -314,7 +315,19 @@ public sealed partial class AnalysisView : UserControl
     {
         SummarySection.Visibility = Visibility.Visible;
         var summary = AnalysisTriage.AnalysisSummaryOf(ui, CellSheetLogic.AnalysisFixResolved(ui));
-        SummaryText.Text = summary.Sentence;
+        // [Android 3.727.162] 件数の一文は「必須」側の数字だけ大きく描く（文言は同じ。読み上げは 1 文のまま）。
+        SummaryText.Inlines.Clear();
+        var at = 0;
+        foreach (var (from, to) in AnalysisTriage.AnalysisHeroDigits(summary.Sentence))
+        {
+            if (from > at) SummaryText.Inlines.Add(new Run { Text = summary.Sentence[at..from] });
+            var num = new Run { Text = summary.Sentence[from..(to + 1)], FontSize = 40, FontWeight = Microsoft.UI.Text.FontWeights.Bold };
+            Typography.SetNumeralAlignment(num, FontNumeralAlignment.Tabular);
+            SummaryText.Inlines.Add(num);
+            at = to + 1;
+        }
+        if (at < summary.Sentence.Length) SummaryText.Inlines.Add(new Run { Text = summary.Sentence[at..] });
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SummaryText, summary.Sentence);
         SummaryPoints.Children.Clear();
         foreach (var p in summary.Points) SummaryPoints.Children.Add(BodyText("・" + p));
 
@@ -464,15 +477,19 @@ public sealed partial class AnalysisView : UserControl
 
     private void OnIssuesGoEditClick(object sender, RoutedEventArgs e) => _goEdit?.Invoke(_vm.Ui.SettingIssues.FirstOrDefault()?.Kind);
 
-    /// <summary>MagiTagChip 相当（枠と文字を同じアクセント色にした小さなラベル）。</summary>
+    /// <summary>MagiTagChip 相当（枠を引かず、同じ色の地 14% と読める字だけで見せる小さな札。Android 3.727.161）。</summary>
     internal static Border TagChip(string text, string hex)
     {
-        var color = new SolidColorBrush(ColorHex.Parse(hex, Colors.Gray));
+        var c = ColorHex.Parse(hex, Colors.Gray);
+        static byte Mix(byte v) => (byte)Math.Round(v * 0.14 + 255 * 0.86);   // 白に 14% で重ねた色（Kotlin compositeOver(surface)）
+        var ground = $"#{Mix(c.R):X2}{Mix(c.G):X2}{Mix(c.B):X2}";
+        var fg = ColorHex.Parse(ShiftAppearance.EnsureReadable(ground, ColorHex.ToHex(c)), Colors.Black);
         return new Border
         {
-            BorderBrush = color, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 1, 6, 1),
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(36, c.R, c.G, c.B)),
+            CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerCapsule"], Padding = new Thickness(12, 4, 12, 4),
             VerticalAlignment = VerticalAlignment.Center,
-            Child = new TextBlock { Text = text, FontSize = 14, Foreground = color },
+            Child = new TextBlock { Text = text, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = new SolidColorBrush(fg) },
         };
     }
 
@@ -565,7 +582,7 @@ public sealed partial class AnalysisView : UserControl
         PinDetailToggle.Content = _pinDetailOpen ? "ⓘ 詳しい説明を閉じる" : "ⓘ 詳しい説明（数の読み方）";
         PinDetailPanel.Visibility = _pinDetailOpen ? Visibility.Visible : Visibility.Collapsed;
 
-        var targets = ui.PinTargets;
+        var targets = StopExplanation.OrderedPinTargets(ui.PinTargets, ui.StopSummary);
         var hasTargets = targets.Count > 0;
         PinTargetsTitle.Visibility = PinHintText.Visibility = hasTargets ? Visibility.Visible : Visibility.Collapsed;
         foreach (var t in targets.Take(MaxPinRows))
@@ -574,7 +591,7 @@ public sealed partial class AnalysisView : UserControl
             var box = new StackPanel { Spacing = 4 };
             box.Children.Add(new TextBlock
             {
-                Text = $"{t.StaffName} {t.ShiftKigou}：{t.PinnedCount}回に固定（{t.Attempts}回の試行を止めました）",
+                Text = StopExplanation.PinTargetText(t, ui.StopSummary),
                 FontSize = 14, Foreground = fg, TextWrapping = TextWrapping.Wrap,
             });
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };

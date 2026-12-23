@@ -11,7 +11,8 @@ namespace MagiEngine.V6;
 /// </summary>
 public static class AgentLoop
 {
-    public sealed record Step(string Label, IReadOnlyList<FixCell> Ops, int HardBefore, int HardAfter, int TotalBefore, int TotalAfter);
+    public sealed record Step(string Label, IReadOnlyList<FixCell> Ops, int HardBefore, int HardAfter, int TotalBefore, int TotalAfter,
+        long WeightedBefore = 0L, long WeightedAfter = 0L);
 
     public enum Stop { NoCandidate, RoundLimit, TimeLimit, Cancelled }
 
@@ -69,7 +70,8 @@ public static class AgentLoop
             }
             if (hit is { } h)
             {
-                steps.Add(new Step(h.C.Label, h.C.Ops, h.Ok.Before.Hard, h.Ok.After!.Hard, h.Ok.Before.Total, h.Ok.After.Total));
+                steps.Add(new Step(h.C.Label, h.C.Ops, h.Ok.Before.Hard, h.Ok.After!.Hard, h.Ok.Before.Total, h.Ok.After.Total,
+                    (long)h.Ok.Before.WeightedScore, (long)h.Ok.After.WeightedScore));
                 cur = h.Ok.Schedule!;
                 report = h.Ok.After;
                 continue;
@@ -88,7 +90,8 @@ public static class AgentLoop
                     if (i < w.Length && w[i] is { } wr && j < wr.Length && wr[j] != cur[i][j]) ops.Add(new FixCell(i, j, wr[j]));
             var ok = FixApplyGate.Apply(state, cur, ops, p, report);
             if (!ok.Applied) { stop = Stop.NoCandidate; break; }
-            steps.Add(new Step($"{WidenLabel}（{ops.Count}セル）", ops, ok.Before.Hard, ok.After!.Hard, ok.Before.Total, ok.After.Total));
+            steps.Add(new Step($"{WidenLabel}（{ops.Count}セル）", ops, ok.Before.Hard, ok.After!.Hard, ok.Before.Total, ok.After.Total,
+                (long)ok.Before.WeightedScore, (long)ok.After.WeightedScore));
             cur = ok.Schedule!;
             report = ok.After;
         }

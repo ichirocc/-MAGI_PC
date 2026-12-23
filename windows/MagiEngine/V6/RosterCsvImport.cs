@@ -51,7 +51,7 @@ public static class RosterCsvImport
     /// 全て公休で開始する（最適化で希望を尊重しつつ必要数を満たす）。空セルは希望なし（自由）。
     /// ※元表の明示「休」セルは希望休として wishes に入り、空セル（通常の休み）と区別される。
     /// </summary>
-    public static MagiState? Parse(string text, bool asWishes = false)
+    public static MagiState? Parse(string text, bool asWishes = false, List<string>? unknownOut = null)
     {
         var parsed = CsvUtil.ParseCsvFull(text);
         // [3.413.0/I-08] 引用符が閉じていないCSVは、開いた引用符以降が1セルへ吸い込まれ**残りの行が
@@ -163,6 +163,7 @@ public static class RosterCsvImport
                                 days[j] = k;
                                 if (asWishes) wishes[$"{i},{j}"] = k;
                             }
+                            else if (sym.Length != 0) unknownOut?.Add(sym);   // 凡例に無い記号は数えて返す（Android 3.475.0）
                         }
                         // 希望取込時は勤務表を全公休で開始（最適化が希望を尊重して埋める）。
                         if (asWishes)

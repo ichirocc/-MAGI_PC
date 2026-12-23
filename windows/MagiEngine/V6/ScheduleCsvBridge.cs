@@ -10,6 +10,9 @@ namespace MagiEngine.V6;
 /// </summary>
 public static class ScheduleCsvBridge
 {
+    /// <summary>読めない記号の見本（12 字で切る、Kotlin <c>symSample</c>）。引用符で数千字を飲み込んだセルが、そのまま画面の文と操作ログへ流れないようにする。</summary>
+    private static string SymSample(string s) => s.Length > 12 ? s[..12] + "…" : s;
+
     public static string Build(MagiState state, int[][] schedule)
     {
         var p = new Problem(state);
@@ -77,6 +80,8 @@ public static class ScheduleCsvBridge
         var ambiguousKeys = state.StaffList.GroupBy(s => CsvUtil.NameMatchKey(s.Name)).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
         var ambiguousNames = new List<string>();
         var duplicateRowNames = new List<string>();
+        var unlistedNames = new List<string>();
+        var cellsBeyondPeriod = 0;
         // [Android 3.475.0 同期/論理監査] 一致は**職員単位**で数える（旧: 行単位＝同じ職員の行が2つあると 2 と
         //   数え、欠けている職員がいても「全員更新」に見えた。値は後勝ちで前の行が黙って上書きされる）。
         var matchedStaff = new HashSet<int>();
@@ -125,19 +130,38 @@ public static class ScheduleCsvBridge
                     while (j < last)
                     {
                         var sym = r[j + 1].Trim();
-                        if (kigouToK.TryGetValue(sym, out var k)) schedule[staffIndex][j] = k;
-                        else if (sym.Length != 0) unknown.Increment(sym);
+                        // 空欄は今の値のまま（記号が空のシフトを持つ読込データでも、空欄をそのシフトにしない、Android 3.727.171）。
+                        if (sym.Length != 0)
+                        {
+                            if (kigouToK.TryGetValue(sym, out var k)) schedule[staffIndex][j] = k;
+                            else unknown.Increment(sym);
+                        }
                         j++;
                     }
+                    cellsBeyondPeriod += r.Skip(p.T + 1).Count(c => !string.IsNullOrWhiteSpace(c) && kigouToK.ContainsKey(c.Trim()));
+                }
+                else
+                {
+                    // 曜日の行・人数の行・注記は数えない＝中身の半分以上がシフトの記号の行だけ
+                    var cells = r.Skip(1).Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
+                    if (cells.Count > 0 && cells.Count(c => kigouToK.ContainsKey(c.Trim())) * 2 >= cells.Count && !unlistedNames.Contains(r[0].Trim()))
+                        unlistedNames.Add(r[0].Trim());
                 }
             }
             rr++;
         }
+        // 途中の空行で終えたとき、その後ろにだけ行がある職員（『集計』から先は回数の表なので見ない）
+        static string Head(IReadOnlyList<string> row) => row.Count > 0 ? row[0] : "";
+        var behind = rr < rows.Count && rows[rr].All(string.IsNullOrWhiteSpace)
+            ? rows.Skip(rr + 1).TakeWhile(x => Head(x).Trim() != "集計")
+                .Select(x => nameToI.TryGetValue(CsvUtil.NameMatchKey(Head(x)), out var i) ? i : -1)
+                .Where(i => i >= 0 && !matchedStaff.Contains(i)).Distinct().Count()
+            : 0;
         var report = UnifiedViolationChecker.Check(state, schedule);
         var matched = matchedStaff.Count;
         var unknownTotal = unknown.Values.Sum();
         var unknownTop = unknown.OrderByDescending(kv => kv.Value).Take(5)
-            .Select(kv => $"{kv.Key}({kv.Value})").ToList();
+            .Select(kv => $"{SymSample(kv.Key)}({kv.Value})").ToList();
         var message = $"CSV取込: staff一致 {matched}名" +
             (unknownTotal > 0 ? $" / 読めない記号 {unknownTotal}セル: {string.Join("・", unknownTop)}" : "");
         var log = new MirrorLog(tag: "CSVImport", message: message);
@@ -148,7 +172,10 @@ public static class ScheduleCsvBridge
             UnknownCells: unknownTotal, UnknownSymbols: unknownTop,
             UnclosedQuote: parsedAll.UnclosedQuote,
             AmbiguousNames: ambiguousNames, DuplicateRowNames: duplicateRowNames,
-            HeaderDateMismatches: headerDateMismatches);
+            HeaderDateMismatches: headerDateMismatches,
+            UnlistedNames: unlistedNames,
+            BlankRow: behind > 0 ? rr + 1 : 0, StaffAfterBlank: behind,
+            CellsBeyondPeriod: cellsBeyondPeriod);
     }
 
     /// <summary>同名の職員が複数いて取り込まなかった氏名の案内（画面とログで同じ文言）。</summary>

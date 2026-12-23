@@ -11,6 +11,7 @@ public sealed class RelaxRollback<S, R, A>
 {
     private readonly bool _hasResult, _engineRan, _ranBeforeEdit, _relaxedBoard, _structureEdited, _canUndo, _canRedo, _messageIsError, _fixSearched;
     private readonly ChangeSummary? _runSummary;
+    private readonly string? _runDelta;
     private readonly V6FinalPort.StopSummary? _stopSummary;
     private readonly IReadOnlyList<IReadOnlyList<int>> _schedule;
     private readonly IReadOnlyList<FixSuggestion> _fixSuggestions;
@@ -29,7 +30,7 @@ public sealed class RelaxRollback<S, R, A>
     public RelaxRollback(UiState ui, IReadOnlyList<S> undo, IReadOnlyList<S> redo, R? resultSchedule, A alts)
     {
         _hasResult = ui.HasResult; _engineRan = ui.EngineRan; _ranBeforeEdit = ui.RanBeforeEdit; _relaxedBoard = ui.RelaxedBoard;
-        _structureEdited = ui.StructureEdited; _runSummary = ui.RunSummary; _stopSummary = ui.StopSummary; _schedule = ui.Schedule;
+        _structureEdited = ui.StructureEdited; _runSummary = ui.RunSummary; _runDelta = ui.RunDelta; _stopSummary = ui.StopSummary; _schedule = ui.Schedule;
         _canUndo = ui.CanUndo; _canRedo = ui.CanRedo; _messageIsError = ui.MessageIsError;
         _fixSuggestions = ui.FixSuggestions; _fixTiers = ui.FixTiers; _fixSearched = ui.FixSearched; _fixDoneKey = ui.FixDoneKey;
         _fixFailedKey = ui.FixFailedKey; _stalledHardFamilies = ui.StalledHardFamilies; _alternatives = ui.Alternatives;
@@ -41,7 +42,7 @@ public sealed class RelaxRollback<S, R, A>
     public void Restore(UiState cur)
     {
         cur.HasResult = _hasResult; cur.EngineRan = _engineRan; cur.RanBeforeEdit = _ranBeforeEdit; cur.RelaxedBoard = _relaxedBoard;
-        cur.StructureEdited = _structureEdited; cur.RunSummary = _runSummary; cur.StopSummary = _stopSummary; cur.Schedule = _schedule;
+        cur.StructureEdited = _structureEdited; cur.RunSummary = _runSummary; cur.RunDelta = _runDelta; cur.StopSummary = _stopSummary; cur.Schedule = _schedule;
         cur.CanUndo = _canUndo; cur.CanRedo = _canRedo; cur.MessageIsError = _messageIsError;
         cur.FixSuggestions = _fixSuggestions; cur.FixTiers = _fixTiers; cur.FixSearched = _fixSearched; cur.FixDoneKey = _fixDoneKey;
         cur.FixFailedKey = _fixFailedKey; cur.StalledHardFamilies = _stalledHardFamilies; cur.Alternatives = _alternatives;

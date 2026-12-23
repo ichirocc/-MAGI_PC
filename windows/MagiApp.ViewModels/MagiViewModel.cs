@@ -178,7 +178,6 @@ public sealed partial class MagiViewModel
     internal int BeginBoardJob(string label, bool engineRun = false)
     {
         DropCsvPartial();    // 確認待ちの部分取込は、盤面を動かすジョブが始まった時点で古い
-        if (label is "読み込み" or "CSV取込") _preDraft = null;   // [Android 3.727.3] 別のデータ＝置き換え前の盤面は比べられない
         CancelWishTrial();   // [S5 §8] 盤面を差し替えるジョブの前に試算の CPU を返す
         CancelRelaxTrial();  // [S6 §8] 同じ
         CancelFixSearch();   // 直し方の探索も同じ（走らせたままだと差し替え前の盤面の提案が完了後に残る）
@@ -195,13 +194,13 @@ public sealed partial class MagiViewModel
         return ++_boardJobToken;
     }
 
-    internal void EndBoardJob(int token)
+    /// <summary>自分が始めた仕事を終えたら true（後から始まった仕事に替わっていれば false＝後片付けはそちらに任せる）。</summary>
+    internal bool EndBoardJob(int token)
     {
-        if (token == _boardJobToken)
-        {
-            _boardJobLabel = null;
-            _activeRunSerial = 0;
-        }
+        if (token != _boardJobToken) return false;
+        _boardJobLabel = null;
+        _activeRunSerial = 0;
+        return true;
     }
 
     /// <summary>[Android 3.727.2/3.727.4] 作成中（下書き・作成・仕上げ・閉じている間の作成＝Kotlin の <c>engineBuilding</c>）。分析タブは作成前の診断を並べない。</summary>
@@ -221,8 +220,8 @@ public sealed partial class MagiViewModel
     // ===== 元に戻す（undo/redo）: データ構造のみ。公開の Undo()/Redo() は後続ピースで移植する =====
     /// <summary>[テスト可視性のためinternal化] <see cref="SnapNow"/> の戻り値型として internal 昇格が必要。
     /// <paramref name="Alts"/> は snap の盤面/設定に対して有効だった「他の案」＝元に戻す/やり直すで盤面と一緒に一覧も戻す。
-    /// <paramref name="DisplayEdit"/> は表示色の変更の直前に積んだ段（続けての色変更をまとめる目印。Kotlin の undo 名「表示色の変更」）。</summary>
-    internal sealed record UndoSnap(MagiState State, int[][] Schedule, AltSnap? Alts = null, bool DisplayEdit = false, long Serial = 0);
+    /// <paramref name="ColorKey"/> は表示色だけの段（<see cref="ApplyDisplayOnly"/>）で変えた色の対象。null でなければ元に戻す／やり直すも結果を外さない。</summary>
+    internal sealed record UndoSnap(MagiState State, int[][] Schedule, AltSnap? Alts = null, string? ColorKey = null, long Serial = 0);
     private long _undoSerialSeq;
     private long _opNoticeSeq;
 
@@ -231,6 +230,10 @@ public sealed partial class MagiViewModel
 
     private readonly LinkedList<UndoSnap> _undoStack = new();
     private readonly LinkedList<UndoSnap> _redoStack = new();
+
+    /// <summary>段 <paramref name="Serial"/> を積んだときに消えたやり直しの段と、30 段を超えて落ちた古い段（段ごと外すときに戻す＝<see cref="RollbackBoardCommit"/>。Kotlin <c>PushLoss</c>）。</summary>
+    private sealed record PushLoss(long Serial, IReadOnlyList<UndoSnap> Redo, IReadOnlyList<UndoSnap> Oldest);
+    private PushLoss? _pushLoss;
 
     /// <summary>[テスト可視性のためinternal化] 「盤面未読込＝null」と「読込済み＝スナップショット」の両方を直接検証する。</summary>
     internal UndoSnap? SnapNow()
@@ -265,14 +268,16 @@ public sealed partial class MagiViewModel
 
     /// <param name="invalidate">false＝表示だけの変更（<see cref="ApplyDisplayOnly"/>）。他の案・改善提案・完了要約を残す。</param>
     /// <returns>段を積めたら true（積めないときに通知を前の操作の段へ結ばないため）。</returns>
-    internal bool PushUndo(bool invalidate = true)
+    internal bool PushUndo(bool invalidate = true, string? colorKey = null)
     {
         if (invalidate) DropCsvPartial();
         var snap = SnapNow();
         if (snap is null) return false;
-        if (!invalidate) snap = snap with { DisplayEdit = true };
+        snap = snap with { ColorKey = colorKey };
         _undoStack.AddLast(snap);
-        while (_undoStack.Count > 30) _undoStack.RemoveFirst();
+        var oldest = new List<UndoSnap>();
+        while (_undoStack.Count > 30) { oldest.Add(_undoStack.First!.Value); _undoStack.RemoveFirst(); }
+        _pushLoss = new PushLoss(snap.Serial, _redoStack.ToList(), oldest);
         _redoStack.Clear(); // 新しい操作は redo 履歴を無効化（標準的な undo/redo 挙動）
         Ui.CanUndo = true;
         Ui.CanRedo = false;
@@ -406,8 +411,10 @@ public sealed partial class MagiViewModel
 
     // ===== 単純な同期設定セッター（ファイルI/O・非同期処理を伴わないもの） =====
 
+    // 計算は始めた時の設定のまま走る＝実行中に変えると表示（残り時間など）だけが変わるので断る。
     public void SetWorkers(int n)
     {
+        if (StructuralEditBlocked()) return;
         var v = Math.Clamp(n, 1, 16);
         Ui.Workers = v;
         LogOp("I", $"設定変更: 並列数 → {v}");
@@ -452,6 +459,7 @@ public sealed partial class MagiViewModel
 
     public void SetBudget(int sec)
     {
+        if (StructuralEditBlocked()) return;
         var v = Math.Clamp(sec, MinBudgetSec, MaxBudgetSec);
         Ui.BudgetSec = v;
         LogOp("I", $"設定変更: 予算 → {v}秒");
@@ -488,7 +496,7 @@ public sealed partial class MagiViewModel
 
     public static string ObjectiveMethodLabel(ObjectiveMethod m) => m == ObjectiveMethod.Priority ? "優先順位" : "重み（従来）";
 
-    public const string ObjectiveMethodNote = "優先順位（既定）: 個人の回数・期間の制約を先に、連続の希望・グループの人数を次に、適切回数や偏りは最後に直します。必ず守るものは同じです。重み（従来）は前の版と同じ直し方です";
+    public const string ObjectiveMethodNote = "優先順位（既定）: 個人の回数・期間の制約を先に、連続の希望・グループの人数・グループ内の偏りを次に、適切回数は最後に直します。必ず守るものは同じです。重み（従来）は前の版と同じ直し方です";
 
     /// <summary>Kotlin <c>setEjectionChain</c> の移植（C# の玉突きはパイプラインだけ＝「しない」「見込みのある所だけ」の 2 択）。保存しない。</summary>
     public static bool EjectionChainOn => PolishGate.EjectionPipelineFocus != EjectionChainPipeline.Focus.OFF;
@@ -511,6 +519,7 @@ public sealed partial class MagiViewModel
 
     public void SetSoftPolish(bool b)
     {
+        if (StructuralEditBlocked()) return;
         Ui.SoftPolish = b;
         LogOp("I", $"設定変更: ソフト研磨 → {(b ? "ON" : "OFF")}");
     }
@@ -524,6 +533,7 @@ public sealed partial class MagiViewModel
     /// </summary>
     public void SetV6Algorithm(V6Algorithm a)
     {
+        if (StructuralEditBlocked()) return;
         Ui.V6Algorithm = a;
         LogOp("I", $"設定変更: 方式 → {a}");
     }

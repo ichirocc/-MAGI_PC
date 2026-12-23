@@ -469,6 +469,43 @@ public class MagiViewModelCsvTest
         Assert.Contains(vm.Ui.OpLog, l => l.Contains("希望シフトとして新規取込") && l.Contains("希望7件"));
     }
 
+    /// <summary>[Android 3.475.0] 凡例に無い記号は休で入るので、件数と記号を完了の文と操作ログで言う。</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SymbolsMissingFromTheLegendAreNamed(bool? asWishes)
+    {
+        var vm = new MagiViewModel();
+        var text = RosterSample.Replace("予定,A4,休,", "予定,早,休,早");
+
+        if (asWishes is { } w) vm.ImportRosterAs(text, w); else vm.ImportCsvSmart(text);
+        await vm.LastLoadTask!;
+
+        Assert.Contains("｜⚠ 凡例に無い記号 2セル（早(2)）は休として取り込みました", vm.Ui.Message);
+        Assert.Contains(vm.Ui.OpLog, l => l.Contains("凡例に無い記号 2セル: 早(2)（休として取り込みました）"));
+    }
+
+    /// <summary>[Android 3.475.0] 引用符の閉じ忘れは、どの取り込みでもそれを理由として言う（合っている氏名や記号を直させない）。</summary>
+    [Fact]
+    public void AnUnclosedQuoteIsNamedAsTheReason()
+    {
+        var vm = new MagiViewModel { _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
+        foreach (var import in new Action[]
+        {
+            () => vm.ImportStaffCsv("\"職員A,A,\n職員B,A,\n"),
+            () => vm.ImportWishesCsv("\"職員A,1,休\n職員B,2,休\n"),
+            () => vm.ImportConstraintsCsv("\"連勤,5,休,14\n"),
+            () => vm.ImportRosterAs(RosterSample.Replace("ユニット名：,,桐", "\"ユニット名：,,桐"), asWishes: false),
+        })
+        {
+            vm.Ui.Message = "";
+            import();
+            Assert.True(vm.Ui.MessageIsError);
+            Assert.Contains("引用符（\"）が閉じていない行があります。", vm.Ui.Message);
+        }
+    }
+
     [Fact]
     public void ImportRosterAsFailsForUnparseableText()
     {
@@ -585,6 +622,100 @@ public class MagiViewModelCsvTest
         Assert.Contains(cancel ? "中止" : "取り込めませんでした", vm.Ui.Message);
     }
 
+    /// <summary>[Android 3.727.168・171] 取り込みを取り消したら、段を積んだときに消えたやり直しの段と、画面の表示（つくった勤務表の旗・要約・直し方・代行の記録・置き換え前の控えのカード）も戻す。</summary>
+    [Fact]
+    public async Task ImportCsvRollbackAlsoRestoresTheRedoStepsAndTheScreen()
+    {
+        var st = MinimalState.Build();
+        var vm = new MagiViewModel { _state = st, _currentSchedule = MinimalState.BuildSchedule() };
+        vm.Ui.CheckRev = 1; vm.Ui.DraftConfirm = "確認";
+        vm.GenerateSmartInitial(confirmed: true);   // 置き換え前の勤務表を覚える
+        await vm.LastGenerateSmartInitialTask!;
+        vm.SetCell(0, 0, 1 - vm._currentSchedule![0][0]);
+        vm.Undo();
+        await (vm.LastRefreshCheckTask ?? Task.CompletedTask);
+        Assert.True(vm.Ui.CanRedo);
+        var undo = vm.UndoStackCount;
+        var record = new AgentRecord(new[] { "手1" }, 2, 1, "2件", "1件", "当てられる手が尽きた");
+        vm.Ui.HasResult = true; vm.Ui.EngineRan = true; vm.Ui.RunDelta = "差"; vm.Ui.FixSearched = true;
+        vm.Ui.AgentRecord = record; vm.Ui.PreDraftNotice = "置き換え前のほうが良い";
+        var board = vm._currentSchedule!.Copy2D();
+        var edited = board.Copy2D();
+        edited[1][1] = 1 - edited[1][1];
+        vm.Ui.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(UiState.Message) && vm.Ui.Message is { } m && m.StartsWith("CSV取込完了", StringComparison.Ordinal)) throw new InvalidOperationException("late");
+        };
+
+        vm.ImportCsv(ScheduleCsvBridge.Build(st, edited));
+        await vm.LastImportCsvTask!;
+        Assert.Same(record, vm.Ui.AgentRecord);   // 確認を待つ間も盤面は変わっていない
+        vm.ConfirmCsvImport();
+        await vm.LastImportCsvTask!;
+
+        Assert.Equal(board, vm._currentSchedule);
+        Assert.Equal(undo, vm.UndoStackCount);
+        Assert.True(vm.Ui.CanRedo);
+        Assert.True(vm.Ui.HasResult); Assert.True(vm.Ui.EngineRan); Assert.True(vm.Ui.FixSearched);
+        Assert.Equal("差", vm.Ui.RunDelta);
+        Assert.Same(record, vm.Ui.AgentRecord);
+        Assert.Equal("置き換え前のほうが良い", vm.Ui.PreDraftNotice);
+        vm.Redo();
+        Assert.NotEqual(board[0][0], vm._currentSchedule![0][0]);   // 戻したやり直しの段が使える
+    }
+
+    /// <summary>[Android 3.727.171] 置き換え前の控えは、別の勤務表を入れ終えてから捨てる（取り込まない・一致なしでは残す）。</summary>
+    [Fact]
+    public async Task ThePreDraftCopyIsDroppedOnlyAfterTheImportIsApplied()
+    {
+        var st = MinimalState.Build();
+        var original = MinimalState.BuildSchedule();
+        original[0][0] = 1;
+        var vm = new MagiViewModel { _state = st, _currentSchedule = original };
+        vm.Ui.CheckRev = 1; vm.Ui.DraftConfirm = "確認";
+        vm.GenerateSmartInitial(confirmed: true);
+        await vm.LastGenerateSmartInitialTask!;
+        vm.Ui.PreDraftNotice = "置き換え前のほうが良い";
+
+        vm.ImportCsv("スタッフ \\ 日付,1日目\n誰でもない人,A\n");   // 一致なし
+        await vm.LastImportCsvTask!;
+        Assert.NotNull(vm.Ui.PreDraftNotice);
+        var edited = vm._currentSchedule!.Copy2D();
+        edited[1][1] = 1 - edited[1][1];
+        vm.ImportCsv(ScheduleCsvBridge.Build(st, edited));
+        await vm.LastImportCsvTask!;
+        vm.CancelCsvImport();   // 取り込まない
+        Assert.NotNull(vm.Ui.PreDraftNotice);
+
+        vm.ImportCsv(ScheduleCsvBridge.Build(st, edited));
+        await vm.LastImportCsvTask!;
+        vm.ConfirmCsvImport();
+        await vm.LastImportCsvTask!;
+        Assert.Null(vm.Ui.PreDraftNotice);
+        vm.RestorePreDraft();   // 控えも無い＝何も起きない
+        Assert.Equal(edited, vm._currentSchedule);
+    }
+
+    /// <summary>[Android 3.727.171] CSV にいて今のデータにいない人の行は、確認でも完了の知らせでも名前で言う。</summary>
+    [Fact]
+    public async Task ImportCsvNamesTheRowsItLeavesOut()
+    {
+        var st = MinimalState.Build();
+        var vm = new MagiViewModel { _state = st, _currentSchedule = MinimalState.BuildSchedule() };
+        var rows = ScheduleCsvBridge.Build(st, MinimalState.BuildSchedule()).Split('\n').ToList();
+        rows.Insert(3, "水木 花子,A,A,A,A,A,A,A");   // 見出し・職員 2 行のあと（空行と集計の前）
+
+        vm.ImportCsv(string.Join("\n", rows));
+        await vm.LastImportCsvTask!;
+        Assert.Contains("今のデータにいない水木 花子さんの行は取り込まない", vm.Ui.CsvImportPrompt![2]);
+        vm.ConfirmCsvImport();
+        await vm.LastImportCsvTask!;
+
+        Assert.Contains("CSV取込完了: 2名を更新", vm.Ui.Message);
+        Assert.Contains("今のデータにいない水木 花子さんの行は取り込みませんでした", vm.Ui.Message);
+        Assert.True(vm.Ui.MessageIsError);   // 入らなかった行がある＝注意の色
+    }
+
     [Fact]
     public async Task ImportCsvZeroMatchFailsWithoutMutatingState()
     {
@@ -652,6 +783,41 @@ public class MagiViewModelCsvTest
         Assert.Equal(0, vm._currentSchedule![0][0]);
         Assert.Equal(0, vm.UndoStackCount);
         Assert.Contains(vm.Ui.OpLog, l => l.Contains("CSV取込 確認待ち"));
+    }
+
+    [Fact]
+    public void ACsvImportStoppedWhileReadingDoesNotAsk()
+    {
+        var vm = new MagiViewModel { _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
+        var ui = new QueuedSyncContext();
+        ui.Run(() => vm.ImportCsv(UnclosedCsv));
+        ui.WaitForPosted();   // 読み終わり、画面のスレッドへ戻る順番を待っている
+        vm.Stop();
+        ui.RunUntil(vm.LastImportCsvTask!);
+        Assert.True(vm.LastImportCsvTask!.IsCanceled);
+        Assert.Null(vm.Ui.CsvPartialPrompt);
+        Assert.Equal("CSV取込を中止しました", vm.Ui.Message);
+        Assert.False(vm.Ui.Running);
+    }
+
+    /// <summary>読み終わって画面へ戻る順番を待つ間に止めたら、断り（氏名の不一致）も反映の前の確認も出さない。</summary>
+    [Theory]
+    [InlineData("スタッフ \\ 日付,1日目\n誰でもない人,A\n", 1)]          // 行を読んだところ
+    [InlineData("スタッフ \\ 日付,1,2,3,4,5,6,7\n職員A,A,A,A,A,A,A,A\n", 2)]   // 今の必須違反を数えたところ
+    public void ACsvImportStoppedBeforeItsQuestionShowsNothing(string csv, int stepsDone)
+    {
+        var vm = new MagiViewModel { _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
+        var ui = new QueuedSyncContext();
+        ui.Run(() => vm.ImportCsv(csv));
+        for (var k = 0; k < stepsDone; k++) ui.Run(ui.RunNextPosted);
+        ui.WaitForPosted();
+        Assert.False(vm.LastImportCsvTask!.IsCompleted);
+        vm.Stop();
+        ui.RunUntil(vm.LastImportCsvTask!);
+        Assert.True(vm.LastImportCsvTask!.IsCanceled);
+        Assert.Null(vm.Ui.CsvImportPrompt);
+        Assert.Equal("CSV取込を中止しました", vm.Ui.Message);
+        Assert.False(vm.Ui.MessageIsError);
     }
 
     [Fact]

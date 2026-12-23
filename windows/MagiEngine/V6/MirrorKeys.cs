@@ -2,7 +2,7 @@ namespace MagiEngine.V6;
 
 /// <summary>
 /// Faithful port of Kotlin's <c>MirrorKeys</c> (in <c>MirrorCore.kt</c>) — the single source of
-/// truth for the violation families' names (21, 3.653.0), HARD/SOFT classification, and weights.
+/// truth for the violation families' names (24, 3.727.156), HARD/SOFT classification, and weights.
 /// </summary>
 public static class MirrorKeys
 {

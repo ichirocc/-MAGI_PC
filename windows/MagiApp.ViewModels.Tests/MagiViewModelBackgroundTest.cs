@@ -62,6 +62,9 @@ public class MagiViewModelBackgroundTest : IDisposable
         public Func<MagiState, int[][], V6FinalPort.ActionResult>? Result { get; set; }
         public Exception? ThrowInstead { get; set; }
         public bool HangUntilCancelled { get; set; }
+        public ViolationReport? ProgressReport { get; set; }
+        /// <summary>非 null なら、これが済むまで結果を返さない（途中経過が画面に届いてから終わらせる）。</summary>
+        public TaskCompletionSource? Gate { get; set; }
         public bool RequestedSoftPolish { get; private set; }
         public V6Algorithm RequestedAlgorithm { get; private set; }
 
@@ -73,8 +76,9 @@ public class MagiViewModelBackgroundTest : IDisposable
             OptimizeCallCount++;
             RequestedSoftPolish = softPolish;
             RequestedAlgorithm = requestedAlgorithm;
-            onProgress?.Invoke("テスト探索中", null, 0, 0);
+            onProgress?.Invoke("テスト探索中", ProgressReport, 0, 0);
             if (HangUntilCancelled) await Task.Delay(Timeout.Infinite, cancellationToken);
+            if (Gate is not null) await Gate.Task;
             if (ThrowInstead is not null) throw ThrowInstead;
             return Result!(state, schedule);
         }
@@ -161,11 +165,11 @@ public class MagiViewModelBackgroundTest : IDisposable
         Assert.False(vm.Ui.Running);
         Assert.True(vm.Ui.HasResult);
         Assert.False(vm.Ui.MessageIsError);
-        Assert.Contains("バックグラウンド最適化 完了", vm.Ui.Message);
+        Assert.StartsWith("計算が完了しました（バックグラウンドで計算）。設定した必須条件を満たしています。", vm.Ui.Message);
         Assert.Contains(vm.Ui.OpLog, l => l.Contains("バックグラウンド最適化 完了"));
         Assert.False(OptimizationRepository.Running);
         // [3.694.0] 背景の開始行にも期間・人数・指紋、直後に設定の開始時。
-        Assert.Matches("バックグラウンド最適化 開始 \\(予算[0-9]+s, 並列[0-9]+, 方式[A-Za-z0-9]+\\) ・ 期間=2025-12-01〜2025-12-07（7日） ・ 職員=2名 ・ 状態指紋=[0-9a-f]{16} ・ 盤面指紋=[0-9a-f]{16}$",
+        Assert.Matches("バックグラウンド最適化 開始 \\(予算[0-9]+s, 並列[0-9]+, 方式[A-Za-z0-9]+, 直す順番=重み（従来）\\) ・ 期間=2025-12-01〜2025-12-07（7日） ・ 職員=2名 ・ 状態指紋=[0-9a-f]{16} ・ 盤面指紋=[0-9a-f]{16}$",
             Assert.Single(vm.Ui.OpLog, l => l.Contains("バックグラウンド最適化 開始")));
         Assert.Single(vm.Ui.OpLog, l => l.Contains("設定の開始時: ネイティブ加速（設定）="));
     }
@@ -301,8 +305,170 @@ public class MagiViewModelBackgroundTest : IDisposable
 
         Assert.False(vm.Ui.Running);
         Assert.True(vm.Ui.MessageIsError);
-        Assert.Contains("バックグラウンド最適化に失敗しました", vm.Ui.Message);
+        Assert.Equal("勤務表をつくれませんでした（内部エラー）。表示は始める前の勤務表です。もう一度お試しください（詳しくは設定＞詳細設定＞ログ）", vm.Ui.Message);
         Assert.False(OptimizationRepository.Running);
+    }
+
+    /// <summary>[Android 3.727.171] 結果なしで終わった（停止・失敗）なら、始める前の「つくった勤務表」の旗と、表示中の盤面の件数へ戻す（途中経過の件数を残さない）。</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EndingWithoutAResultRestoresTheFlagAndTheCounts(bool cancel)
+    {
+        var fake = new FakeOptimizationService { Result = (_, _) => ActionResult(hard: 0, total: 0) };
+        var vm = new MagiViewModel(fake) { DataDir = FreshTempDir(), _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
+        vm.RunInBackground();
+        await vm.LastRunInBackgroundTask!;
+        Assert.True(vm.Ui.HasResult);
+        var hard = vm.Ui.BestHard; var total = vm.Ui.TotalViolations;
+
+        fake.ProgressReport = CovUReport(7);
+        if (cancel) fake.HangUntilCancelled = true; else fake.ThrowInstead = new InvalidOperationException("boom");
+        vm.RunInBackground();
+        if (cancel)
+        {
+            Assert.False(vm.Ui.HasResult);
+            vm.Stop();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => vm.LastRunInBackgroundTask!);
+        }
+        else await vm.LastRunInBackgroundTask!;
+
+        Assert.True(vm.Ui.HasResult);
+        Assert.False(vm.Ui.Running);
+        Assert.Equal(hard, vm.Ui.BestHard);
+        Assert.Equal(total, vm.Ui.TotalViolations);
+        if (!cancel) Assert.Contains("表示は始める前の勤務表です", vm.Ui.Message);
+        // 実行の識別子も消える＝この後の違反チェックや取り込みの間を「作成中」と言わない（分析タブが診断の節を隠さない）。
+        vm.Ui.Running = true;
+        Assert.False(vm.BuildingNow());
+    }
+
+    /// <summary>始める前に勤務表が無ければ、結果なしで終わっても無いまま。</summary>
+    [Fact]
+    public async Task EndingWithoutAResultDoesNotClaimAResultThatWasNotThere()
+    {
+        var fake = new FakeOptimizationService { ThrowInstead = new InvalidOperationException("boom") };
+        var vm = new MagiViewModel(fake) { DataDir = FreshTempDir(), _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
+
+        vm.RunInBackground();
+        await vm.LastRunInBackgroundTask!;
+
+        Assert.False(vm.Ui.HasResult);
+    }
+
+    /// <summary>入力を維持したら、捨てた回とその前の回の回数固定の記録を、残した勤務表のものとして出さない。</summary>
+    [Fact]
+    public async Task KeptInputDropsTheOldPolishDiagnostics()
+    {
+        var fake = new FakeOptimizationService { Result = (_, _) => ActionResult(hard: 0, total: 100) };
+        var vm = new MagiViewModel(fake) { DataDir = FreshTempDir(), _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
+        vm.SetPolishDiagnostics(plateau: null, observedPinBlockedAttempts: 7, vm._currentSchedule!);
+
+        vm.RunInBackground();
+        await vm.LastRunInBackgroundTask!;
+
+        Assert.True(vm.Ui.KeptPrevious);
+        Assert.Equal(0, vm.Ui.ObservedPinBlockedAttempts);
+    }
+
+    /// <summary>始めた直後に、前の実行の経過時間を残さない（残すと、使い切った実行のあとは「仕上げ中」から始まる）。</summary>
+    [Fact]
+    public async Task StartingClearsTheElapsedTimeOfThePreviousRun()
+    {
+        var fake = new FakeOptimizationService { HangUntilCancelled = true };
+        var vm = new MagiViewModel(fake) { DataDir = FreshTempDir(), _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
+        vm.Ui.ElapsedMs = (vm.Ui.BudgetSec + 60) * 1000L;
+
+        vm.RunInBackground();
+        Assert.True(vm.Ui.ElapsedMs < vm.Ui.BudgetSec * 1000L, $"前の実行の経過が残っている: {vm.Ui.ElapsedMs}");
+
+        await StopAndDrain(vm);
+    }
+
+    /// <summary>背景の結果にも、前景と同じ「ほかの案」が付く。</summary>
+    [Fact]
+    public async Task TheAdoptedResultBringsItsAlternatives()
+    {
+        var other = MinimalState.BuildSchedule();
+        other[0][0] = 1;
+        var fake = new FakeOptimizationService { Result = (_, _) => ActionResult(hard: 0, total: 0) with { Alternatives = new[] { other } } };
+        var vm = new MagiViewModel(fake) { DataDir = FreshTempDir(), _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
+
+        vm.RunInBackground();
+        await vm.LastRunInBackgroundTask!;
+
+        Assert.Single(vm.Ui.Alternatives);
+        vm.ApplyAlternative(0);
+        Assert.Equal(1, vm._currentSchedule![0][0]);
+    }
+
+    /// <summary>計算が終わったあと、反映の前に「やめる」を押したら、その結果は当てない。</summary>
+    [Fact]
+    public async Task StoppingAfterTheCalculationDiscardsTheResult()
+    {
+        MagiViewModel? vm = null;
+        var made = MinimalState.BuildSchedule();
+        made[0][0] = 1;
+        var fake = new FakeOptimizationService { Result = (_, _) => { vm!.Stop(); return ActionResult(hard: 0, total: 0) with { Schedule = made }; } };
+        vm = new MagiViewModel(fake) { DataDir = FreshTempDir(), _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
+        vm.Ui.HasResult = true;
+
+        vm.RunInBackground();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => vm.LastRunInBackgroundTask!);
+
+        Assert.Equal(0, vm._currentSchedule![0][0]);
+        Assert.Equal("バックグラウンド最適化を停止しました", vm.Ui.Message);
+        Assert.True(vm.Ui.HasResult);
+        Assert.False(OptimizationRepository.Running);
+    }
+
+    /// <summary>採否の比べる基準は前景と同じ「個人の上限 0 のセルを外した入力」（生の入力と比べると、上限 0 のセルで人員を満たしていた盤面は毎回「前回を維持」になる）。</summary>
+    [Fact]
+    public async Task TheBaselineIsTheInputWithoutTheCellsOfAPersonalCapOfZero()
+    {
+        var st = MinimalState.Build(needDay1: new Dictionary<string, string> { ["1,0"] = "1" },
+            staffRange: new Dictionary<string, MagiEngine.Model.Range> { ["0,1"] = new("", "0"), ["1,1"] = new("", "0") });
+        var input = MinimalState.BuildSchedule();
+        input[0][0] = 1;
+        var made = MinimalState.BuildSchedule();
+        var report = UnifiedViolationChecker.Check(st, made);
+        Assert.Equal((0, 1), (UnifiedViolationChecker.Check(st, input).Hard, report.Hard));   // 生の入力のほうが必須は少ない
+        var fake = new FakeOptimizationService { Result = (_, _) => ActionResult(hard: 0, total: 0) with { Schedule = made, Report = report } };
+        var vm = new MagiViewModel(fake) { DataDir = FreshTempDir(), _state = st, _currentSchedule = input };
+
+        vm.RunInBackground();
+        await vm.LastRunInBackgroundTask!;
+
+        Assert.False(vm.Ui.KeptPrevious);
+        Assert.Equal(1, vm.Ui.BestHard);
+    }
+
+    /// <summary>[Android 3.727.171] 背景の結果にも、前景と同じ説明（終わり方・前との差・回数の固定が止めた手・所要のログ）を付ける。</summary>
+    [Fact]
+    public async Task TheAdoptedResultCarriesTheSameNotesAsAForegroundRun()
+    {
+        var stop = new V6FinalPort.StopSummary(true, V6FinalPort.StopKind.NormalStall, UsedSec: 84, BudgetSec: 120, StalledSec: 45, RemainingHard: 0);
+        var time = new V6FinalPort.TimeSummary(84_000L, new[] { ("探索", 60_000L) }, Array.Empty<(string, long)>(), OverBudget: false);
+        // 職員A の休は 7 回に固定、職員B の 1 日目は A の希望（始める前の盤面では満たせていない）
+        var st = MinimalState.Build(staffRange: new Dictionary<string, MagiEngine.Model.Range> { ["0,0"] = new("7", "7") }, wishes: new Dictionary<string, int> { ["1,0"] = 1 });
+        var before = MinimalState.BuildSchedule();
+        var after = MinimalState.BuildSchedule();
+        after[0][0] = 1;
+        var blocks = new PinBlockAttribution();
+        blocks.Record(ScheduleUtil.CachedProblem(st), before, after);
+        var fake = new FakeOptimizationService { Result = (_, _) => ActionResult(hard: 0, total: 0) with { Stop = stop, Time = time, PinBlocks = blocks } };
+        var vm = new MagiViewModel(fake) { DataDir = FreshTempDir(), _state = st, _currentSchedule = before };
+        vm.Ui.DraftStage = true;
+
+        vm.RunInBackground();
+        await vm.LastRunInBackgroundTask!;
+
+        Assert.False(vm.Ui.DraftStage);   // もう下書きではない（実行の名前を付けて押す）
+        Assert.Equal(stop, vm.Ui.StopSummary);
+        Assert.Equal(1, vm.Ui.ObservedPinBlockedAttempts);
+        Assert.Equal((0, 0, 7, 1), vm.Ui.PinTargets.Select(t => (t.Staff, t.Shift, t.PinnedCount, t.Attempts)).Single());
+        Assert.StartsWith("必須違反 1件 → 0件", vm.Ui.RunDelta);
+        Assert.Contains(vm.Ui.OpLog, l => l.Contains("所要 84秒"));
     }
 
     // ===== ApplyBgResult の指紋ガード（[テスト可視性のためinternal化] を利用した単体検証） =====
@@ -342,6 +508,23 @@ public class MagiViewModelBackgroundTest : IDisposable
         Assert.True(vm.Ui.MessageIsError);   // 捨てた＝失敗の色
         Assert.False(vm.Ui.Running);
         Assert.False(vm.Ui.HasResult);
+
+        await StopAndDrain(vm);
+    }
+
+    /// <summary>[Android 3.727.171] 捨てたときも、始める前に勤務表があったなら旗を戻す。</summary>
+    [Fact]
+    public async Task ApplyBgResult_DiscardedForChangedInput_RestoresTheFlag()
+    {
+        var fake = new FakeOptimizationService { HangUntilCancelled = true };
+        var vm = new MagiViewModel(fake) { DataDir = FreshTempDir(), _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
+        vm.Ui.HasResult = true;
+        vm.RunInBackground();
+        vm._state = MinimalState.Build(startDate: "2025-12-08", endDate: "2025-12-14");
+
+        Assert.False(await vm.ApplyBgResult(new OptimizationRepository.BgResult(MinimalState.BuildSchedule(), Report(0, 0), "test", RunId: 0L)));
+
+        Assert.True(vm.Ui.HasResult);
 
         await StopAndDrain(vm);
     }
@@ -390,19 +573,22 @@ public class MagiViewModelBackgroundTest : IDisposable
     [Fact]
     public async Task FailureAfterAdoptingTheResultIsReportedAsALateErrorAndRedraws()
     {
-        var fake = new FakeOptimizationService { Result = (_, _) => ActionResult(0, 0) };
+        var fake = new FakeOptimizationService { Result = (_, _) => ActionResult(0, 0), ProgressReport = CovUReport(7), Gate = new TaskCompletionSource() };
         var vm = new MagiViewModel(fake) { DataDir = FreshTempDir(), _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
         vm.Ui.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(UiState.Message) && vm.Ui.Message is { } m && m.StartsWith("バックグラウンド最適化 完了", StringComparison.Ordinal))
+            if (e.PropertyName == nameof(UiState.Message) && vm.Ui.Message is { } m && m.StartsWith("計算が完了しました", StringComparison.Ordinal))
                 throw new InvalidOperationException("late");
         };
 
         vm.RunInBackground();
+        Assert.True(await Task.Run(() => SpinWait.SpinUntil(() => vm.Ui.TotalViolations == 7, TimeSpan.FromSeconds(10))));
+        fake.Gate.SetResult();
         await vm.LastRunInBackgroundTask!;
 
         Assert.False(vm.Ui.Running);
         Assert.True(vm.Ui.HasResult);
+        Assert.Equal((0L, 0), (vm.Ui.BestHard, vm.Ui.TotalViolations));   // 盤面だけでなく件数も今の勤務表のもの（Android 3.727.171）
         Assert.True(vm.Ui.MessageIsError);
         Assert.StartsWith("バックグラウンド最適化は終わりましたが", vm.Ui.Message);
         Assert.Contains(vm.Ui.OpLog, l => l.Contains("背景結果の反映に失敗"));
