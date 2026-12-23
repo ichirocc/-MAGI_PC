@@ -397,20 +397,18 @@ public class MagiViewModelDiagnosticsTest
         var st = WallState();
         var sched = st.Schedule.ToIntArray2D();
         var ui = new QueuedSyncContext();
-        MagiViewModel? vm = null;
-        using var release = new ManualResetEventSlim();
         var started = 0;
-        object Find(int[][] _) { Interlocked.Increment(ref started); release.Wait(TimeSpan.FromSeconds(30)); return new object(); }
+        var done = false;
+        object Find(int[][] _) { Interlocked.Increment(ref started); return new object(); }
         ui.Run(() =>
         {
-            vm = new MagiViewModel { _state = st, _currentSchedule = sched };
+            var vm = new MagiViewModel { _state = st, _currentSchedule = sched };
             for (var n = 0; n < 2; n++) vm.FollowUp(st, sched, _ => false, Find, (kept, _) => kept);
+            vm._currentSchedule = new[] { new[] { 1, 0 }, new[] { 0, 0 } };
+            vm.FollowUp(st, vm._currentSchedule, _ => false, Find, (kept, _) => { done = true; return kept; });
         });
-        vm!._currentSchedule = new[] { new[] { 1, 0 }, new[] { 0, 0 } };
-        release.Set();
-        ui.Run(ui.RunNextPosted);   // 1 つ目が終わり、順番を渡す
-        ui.Run(ui.RunNextPosted);   // 2 つ目は画面の盤面と違うので始めない
-        Assert.Equal(1, Volatile.Read(ref started));
+        while (!done) ui.Run(ui.RunNextPosted);   // 1 つずつ順に進む＝3 つ目が終わったとき、2 つ目も済んでいる
+        Assert.Equal(2, started);   // 1 つ目と 3 つ目だけ。2 つ目は画面の盤面と違うので始めない
     }
 
     /// <summary>探している間に勤務表が変わったら、その結果は捨てる。</summary>

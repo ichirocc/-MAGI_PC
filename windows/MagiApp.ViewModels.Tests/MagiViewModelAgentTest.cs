@@ -71,12 +71,16 @@ public class MagiViewModelAgentTest : IDisposable
     }
 
     [Fact]
-    public async Task AppliesSafeMovesAfterCreationAndUndoesInOneStep()
+    public void AppliesSafeMovesAfterCreationAndUndoesInOneStep()
     {
         var vm = NewVm();
-        vm.MaybeRunAgent();
-        Assert.True(vm.Ui.AgentRunning);
-        await vm.LastAgentTask!;
+        var ui = new QueuedSyncContext();
+        ui.Run(() =>
+        {
+            vm.MaybeRunAgent();
+            Assert.True(vm.Ui.AgentRunning);
+            ui.RunUntil(vm.LastAgentTask!);
+        });
         Assert.False(vm.Ui.AgentRunning);
         var rec = vm.Ui.AgentRecord!;
         Assert.NotEmpty(rec.Steps);
