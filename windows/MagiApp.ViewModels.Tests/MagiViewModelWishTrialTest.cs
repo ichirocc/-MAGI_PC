@@ -313,12 +313,11 @@ public class MagiViewModelWishTrialTest : IDisposable
     {
         var (vm, _) = NewVm();
         var ui = new QueuedSyncContext();
-        // The trial finishes in about 0.5 ms; as on the app's UI thread, its completion waits for the queue
-        // and so cannot store a result before the cancel.
         ui.Run(() =>
         {
             vm.StartWishTrial(0, 2);
             var task = vm.LastWishTrialTask!;
+            ui.WaitForPosted();   // the trial is done and its completion waits for the queue
             vm.CancelWishTrial();
             ui.RunUntil(task);
         });
