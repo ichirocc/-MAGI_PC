@@ -919,6 +919,32 @@ internal static class V6SearchOperators
 }
 
 /// <summary>
+/// 下限＝上限の回数固定を、始めの盤面より目標から遠ざけないかを差分評価の回数だけで見る（<see cref="V6SearchOperators.ExactPinRegression"/> と
+/// 同じ決まりを、手 1 つごとに変えた職員だけで確かめる）。
+/// </summary>
+internal sealed class PinGuard
+{
+    private readonly Problem _p;
+    private readonly int[][] _pins, _room;
+
+    public PinGuard(Problem p, int[][] start)
+    {
+        _p = p;
+        _pins = Enumerable.Range(0, p.S).Select(i => Enumerable.Range(0, p.K)
+            .Where(k => p.RangeLo[i][k] == p.RangeHi[i][k] && p.RangeLo[i][k] != int.MinValue && p.RangeHi[i][k] != int.MaxValue).ToArray()).ToArray();
+        _room = _pins.Select((row, i) => row.Select((k, x) => Off(i, x, start[i].Count(v => v == k))).ToArray()).ToArray();
+    }
+
+    private int Off(int i, int x, int n) => Math.Abs(n - _p.RangeLo[i][_pins[i][x]]);
+
+    public bool Holds(int i, DeltaEvaluator eval)
+    {
+        for (var x = 0; x < _pins[i].Length; x++) if (Off(i, x, eval.CountForStaff(i, _pins[i][x])) > _room[i][x]) return false;
+        return true;
+    }
+}
+
+/// <summary>
 /// [不採用の理由・パス共通の集計, 3.303.0 → 3.321.0 で分類化] 研磨パスが候補を捨てたときの理由を
 /// 数える。
 ///

@@ -172,8 +172,13 @@ public static partial class V6PortAnalyzer
         public const int SurplusProbeBudget = 240;
         public const long AdjacentSeed = 7L;
         public const int MinRelaxCandidates = 2;
-        /// <summary>[3.643.0] 経験的な c3n 壁を 1 手探索で反証する上限。停滞が短閾値（15 s 以上）を超えた後に最良版ごとに一度だけ走る。</summary>
-        public const long C3nWallDeepMs = 2000L;
+        /// <summary>過剰を深く調べるとき、<see cref="FixSuggester"/>（ほかの人・別の日を含む手）へ回す時間の合計。</summary>
+        public const long SurplusDeepBudgetMs = 8000L;
+        /// <summary>そのうち 1 回の呼び出しの上限（合計を早い者勝ちで使い切らせない）。</summary>
+        public const long SurplusDeepPerCallMs = 2000L;
+        /// <summary>禁止の並びの壁を確かめる探索（<see cref="ConfirmForbiddenWalls"/>）の合計と、職員 1 人あたりの上限。1 人ぶんはセルのシートの「変更案を探す」と同じ。</summary>
+        public const long WallBudgetMs = 8000L;
+        public const long WallPerStaffMs = 3000L;
     }
 
     /// <summary><c>FindCovUChain</c>（探索本体と同一関数）を <see cref="Probe.ChainSeeds"/> 通りの rng 順で試し、1 つでも成立すれば真。</summary>
@@ -236,11 +241,6 @@ public static partial class V6PortAnalyzer
             diff.OrderBy(x => x.Delta).ToList());
     }
 
-    /// <summary>[3.643.0/根拠の精度] 経験的な c3n 壁を <see cref="FixSuggester"/> の 1 手探索（上限 <see cref="Probe.C3nWallDeepMs"/>）で反証する＝必須を減らす手が 1 つでもあれば壁ではない。
-    /// 見つからないことは不能の証明ではない。Kotlin の <c>ejectionChain = true</c>（多段連鎖）は C# に無い（<c>C1EjectionChainPolish</c> 未移植）＝反証は弱い側に外れる。</summary>
-    public static bool C3nWallRefutedByOneMove(MagiState state, int[][] schedule, long budgetMs = Probe.C3nWallDeepMs) =>
-        FixSuggester.Suggest(state, schedule, maxResults: 4, deadlineMs: budgetMs, strictNewHard: false).Any(s => s.DeltaHard < 0);
-
     /// <summary>
     /// 人員不足(covU)の枠ごとの原因診断。エンジンは変更せず、現在の解だけを読み取り、
     /// 各不足枠について「担当可能な職員の最大数(capacity)」を数え、必要数に届くかで判定する。
@@ -266,7 +266,8 @@ public static partial class V6PortAnalyzer
         MagiState state,
         int[][]? schedule = null,
         ViolationReport? report = null,
-        bool quantitativeRangeEval = false)
+        bool quantitativeRangeEval = false,
+        bool deepSurplus = false)
     {
         var sched = schedule ?? state.Schedule.ToIntArray2D();
         var rep = report ?? UnifiedViolationChecker.Check(state, sched);
@@ -275,7 +276,7 @@ public static partial class V6PortAnalyzer
         var cov = ScheduleUtil.Coverage(p, norm);
         var (list, total, infeasible, fixable) = DiagnoseShortfalls(state, p, norm, cov);
         var relaxations = BuildRelaxations(state, p, norm, list);
-        var (surplusList, totalSurplus) = DiagnoseSurpluses(state, p, norm, cov, rep);
+        var (surplusList, totalSurplus) = DiagnoseSurpluses(state, p, norm, cov, rep, deepSurplus);
         return new CoverageDiagnosis(total, infeasible, fixable, list, relaxations, totalSurplus, surplusList);
     }
 
@@ -380,7 +381,7 @@ public static partial class V6PortAnalyzer
                     forbidN = forbid;
                     string hint;
                     if (free > 0)
-                        hint = $"休みや人数に余裕のある勤務から{free}人を{sym}へ移せば埋まります（勤務表でこのセルの『直し方を探す』から直せます）";
+                        hint = $"休みや人数に余裕のある勤務から{free}人を{sym}へ移せば埋まります（勤務表でこのセルの『変更案を探す』から直せます）";
                     else if (cascade > 0 && chainVerified)
                         hint = "すぐ移せる人がいないため、複数人を順に入れ替える手（玉突き）が必要です";
                     else if (cascade > 0)
@@ -464,8 +465,10 @@ public static partial class V6PortAnalyzer
     /// [人員過剰(covO)の「なぜ減らないか」診断] covU診断(空き番/玉突き/希望固定/禁止連続)の対。在勤者を他シフトへ動かせば消えるはずの過剰が、
     /// なぜ最適化で解消されないかを枠ごとに示す。covO は軽い SOFT 族（重みは MirrorKeys.WeightOf）のため、動かした先で他の族が1点でも悪化すると isBetter に負ける
     /// ＝件数自体は「動かせるか」の構造診断であり「動かせるのに動いていない」ことの説明にはならない。[3.406.0] だから同じ目的関数で実際に 1 手試してから言う。
+    /// 同じ日の 1 手で良くならない在勤者は、<paramref name="deepSurplus"/> のときだけ <see cref="FixSuggester"/>（「直し方を探す」と同じ探索＝ほかの人との交換・別の日への付け替えなど）まで試す。
     /// </summary>
-    private static (List<CoverageSurplus> List, int Total) DiagnoseSurpluses(MagiState state, Problem p, int[][] norm, int[][] cov, ViolationReport report)
+    private static (List<CoverageSurplus> List, int Total) DiagnoseSurpluses(
+        MagiState state, Problem p, int[][] norm, int[][] cov, ViolationReport report, bool deepSurplus = false)
     {
         bool C3nAt(int i, int j, int newK) => p.MakesForbiddenRun(norm, i, j, newK);
         var surplusList = new List<CoverageSurplus>();
@@ -474,6 +477,7 @@ public static partial class V6PortAnalyzer
         //   実データ規模（過剰11枠×候補数人）なら数msに収まるが、上限を切って UI の再チェックを重くしない。
         var probe = norm.Copy2D();
         var probeBudget = Probe.SurplusProbeBudget;
+        var deepBudgetMs = deepSurplus ? Probe.SurplusDeepBudgetMs : 0L;
         for (var j = 0; j < p.T; j++)
         {
             for (var k = 0; k < p.K; k++)
@@ -489,11 +493,13 @@ public static partial class V6PortAnalyzer
                 // [3.406.0] 構造的に動かせる(free)ことと、最適化が採ることは別。covO は軽い SOFT 族で、
                 //   移動先で他の族が1点でも悪化すると betterReport に負ける——すぐ上のコメント自身が
                 //   「動かせるのに動いていない」ことの説明にはならないと書いているのに、下の hint は
-                //   「最適化が未到達＝『直し方を探す』で解消可」と断言していた（3.401.0 の GuidedFix、
+                //   「最適化が未到達＝『変更案を探す』で解消可」と断言していた（3.401.0 の GuidedFix、
                 //   3.344.0 の covU 側と同じ「診断が守れない約束をする」型）。実機ログ(2026-08-19)では
                 //   covO 焦点の修復が275秒走ってなお 8件が残り、断言が実測に裏切られている。
                 //   そこで同じ目的関数で実際に1手試してから言う。
                 var freeImproving = 0;
+                var deepImproving = 0;
+                var deepTried = false;
                 var probedAny = false;
                 var famHits = new Dictionary<string, int>();   // 「主因」＝試した手のうち最も多く最重悪化を出した族
                 for (var i = 0; i < p.S; i++)
@@ -516,6 +522,7 @@ public static partial class V6PortAnalyzer
                     {
                         free++;
                         // 実際に1人動かして目的関数が改善するかを、最適化と同じ betterReport で確かめる。
+                        var improvedHere = false;
                         foreach (var m in alts)
                         {
                             if (probeBudget <= 0) break;
@@ -526,9 +533,20 @@ public static partial class V6PortAnalyzer
                             probe[i][j] = m;
                             var after = UnifiedViolationChecker.Check(state, probe, p.QuantitativeRangeEval);
                             probe[i][j] = k;
-                            if (UnifiedViolationChecker.BetterReport(after, report)) { freeImproving++; break; }
+                            if (UnifiedViolationChecker.BetterReport(after, report)) { freeImproving++; improvedHere = true; break; }
                             var worst = V6SearchOperators.WorstWorsenedFamily(after, report);
                             if (worst is not null) famHits[worst] = famHits.GetValueOrDefault(worst) + 1;
+                        }
+                        // 同じ日の 1 手で負けた在勤者だけ、ほかの人・別の日を含む手まで試す。
+                        if (!improvedHere && deepBudgetMs > 0)
+                        {
+                            deepTried = true;
+                            var t0 = EngineClock.NowMs();
+                            // focusShift は日を指定できない（月単位の意味）ので、返った手がこの日の枠を動かすかをここで確かめる。
+                            var deep = FixSuggester.Suggest(state, norm, focusStaff: i, focusShift: k, maxResults: 8,
+                                deadlineMs: Math.Min(deepBudgetMs, Probe.SurplusDeepPerCallMs));
+                            deepBudgetMs -= EngineClock.NowMs() - t0;
+                            if (deep.Any(sug => sug.Ops.Any(o => o.Staff == i && o.Day == j))) deepImproving++;
                         }
                     }
                     else if (!blockedByC3n)
@@ -542,10 +560,17 @@ public static partial class V6PortAnalyzer
                 }
                 string hint;
                 if (freeImproving > 0)
-                    hint = $"在勤{freeImproving}人は他シフトへ移すだけで全体が良くなります（勤務表でこのセルの『直し方を探す』で解消できます）";
-                else if (free > 0 && probedAny)
-                    hint = "移せる先はありますが、1人動かす手はどれも他の条件を悪化させるため最適化は採用しません" +
+                    hint = $"在勤{freeImproving}人は他シフトへ移すだけで全体が良くなります（勤務表でこのセルの『変更案を探す』で解消できます）";
+                else if (deepImproving > 0)
+                    hint = "在勤者を1人だけ動かす手はありませんが、他の職員や別日と組み合わせれば全体が良くなります" +
+                        "（勤務表でこのセルの『変更案を探す』で解消できます）";
+                else if (free > 0 && (probedAny || deepTried))
+                {
+                    // 実際に試した範囲をそのまま言う（1 手の予算が尽きても、深いほうは別の予算で試している）。
+                    var tried = probedAny && deepTried ? "1人で動かす手・他の職員や別日との組合せも" : deepTried ? "他の職員や別日との組合せも" : "1人動かす手は";
+                    hint = $"移せる先はありますが、{tried}どれも他の条件を悪化させるため最適化は採用しません" +
                         "（この過剰を減らすには、その条件を緩めるか、過剰を受け入れる必要があります）";
+                }
                 else if (free > 0)
                     hint = "移せる先はありますが、全体が良くなるかの確認は途中で打ち切りました（過剰の枠が多いため）";
                 else if (cascade > 0)
@@ -553,8 +578,8 @@ public static partial class V6PortAnalyzer
                 else
                     hint = $"{sym}の人は本人の希望か禁止の並びで動かせません。希望を1件調整するか、担当を減らすと過剰が減りやすくなります";
 
-                var blockedFamily = freeImproving == 0 && probedAny && famHits.Count > 0
-                    ? famHits.MaxBy(kv => kv.Value).Key
+                var blockedFamily = freeImproving == 0 && deepImproving == 0 && probedAny && famHits.Count > 0
+                    ? MirrorKeys.All.Where(famHits.ContainsKey).MaxBy(f => famHits[f])
                     : null;
                 surplusList.Add(new CoverageSurplus(j, DayLabel(state.StartDate, j), k, sym, need, got, excess,
                     blockedFamily,

@@ -78,10 +78,6 @@ public static class PolishGate
     /// <summary>[Kotlin原本 <c>PolishGate.lateOpStopPropagation</c>（3.642.0）] 測定用の切り分け: false＝後期演算（EarlyChain）は試行ごとの停止確認をしない（入口の停止確認は残るので HEAD とは完全に一致しない。元は HEAD と同じ）。既定 true。</summary>
     public static volatile bool LateOpStopPropagation = true;
 
-    /// <summary>[Kotlin原本 <c>PolishGate.c3nWallDeepCheck</c>（3.643.0）] 根拠の精度（<c>docs/stall_escape.md</c> §5.3）: 経験的な c3n 壁（探索手の全滅）は、1 手探索（<see cref="FixSuggester"/>、上限 2 s）でも必須を減らす手が無いときだけ短縮に使う。希望固定だけの壁（証明相当）は従来どおり。既定 false（計測は経験的な壁のフィクスチャ待ち＝Android 側ベンチの腕 <c>deep</c>、<c>docs/stall_escape.md</c> §11）。</summary>
-    public static volatile bool C3nWallDeepCheck = false;
-
-
     /// <summary>[Kotlin原本 <c>PolishGate.floorCountsUpperZero</c>（3.692.0、3.709.0 で既定 true）] 早期終了の希望衝突の床を上限0込み（<c>WishConflictFloorParts(zeroCapBinding: true)</c>、ログの「上限0を拘束とみなすと N」）にし、
     /// 到達で短い閾値へ移る（<see cref="WishConflictFloorMode"/> が Off でも E0A 相当）。既定 true（Android 3.709.0、実機データの腕 <c>floorup0</c> で結果同一・時間 −74%）。</summary>
     public static volatile bool FloorCountsUpperZero = true;
@@ -137,8 +133,6 @@ public static class PolishGate
 
     /// <summary>[Android 同名] シーソーの Path Relinking（<see cref="SeesawRelink"/>、docs/seesaw.md §6.3）を後処理の後に入れ、交換の候補を「他の案」にする。既定 <b>false</b>（測ってから採否）。</summary>
     public static volatile bool SeesawRelink = false;
-    /// <summary>[Android 同名] PORTFOLIO の役割を残り違反に合わせて選ぶ（<see cref="OpportunityController"/>、ROGS の最小版、Android 3.727.122）。既定 <b>false</b>（測ってから既定を決める）。</summary>
-    public static volatile bool RogsController = false;
 
     /// <summary>[Android 3.656.0 同期] 玉突き連鎖パイプライン（<see cref="EjectionChainPipeline"/>＝予察で当たった起点だけ深く探す）の焦点。
     /// OFF 以外のとき後処理に入れる（C# は従来の常時フルの玉突きを持たない）。既定 <b>BOTH</b>（Android 3.656.0 で昇格）。</summary>

@@ -108,6 +108,20 @@ public class CellChangeReviewTest
         Assert.False(CellSheetLogic.ResolvesAtCell(St, S, Rep, new[] { new FixCell(clean.a, clean.b, S[clean.a][clean.b]) }, clean.a, clean.b, null));
     }
 
+    /// <summary>勤務表全体の効き目では後ろにいる案でも、このセルの問題が消えるなら先に出す。残りは元の順のまま、全部で 8 件。</summary>
+    [Fact]
+    public void CellFixesFirstPutsMovesForThisCellBeforeTheRest()
+    {
+        var ij = Rep.CellFamilies!.First(e => e.Value.Contains("vio-c3n")).Key.Split(',').Select(int.Parse).ToArray();
+        var (i, j) = (ij[0], ij[1]);
+        FixSuggestion Fix(int d, int k) => new(FixKind.Change, new[] { new FixCell(i, d, k) }, "", 0, 0, Array.Empty<(string Family, int Delta)>());
+        var far = Enumerable.Range(0, St.DayCount).Where(d => Math.Abs(d - j) > 7).Select(d => Fix(d, S[i][d])).Take(12).ToList();
+        Assert.Equal(12, far.Count);
+        var here = Enumerable.Range(0, St.ShiftCount).Select(k => Fix(j, k)).First(x => CellSheetLogic.ResolvesAtCell(St, S, Rep, x.Ops, i, j, null));
+        Assert.Equal(far.Take(7).Prepend(here), CellSheetLogic.CellFixesFirst(St, S, far.Append(here).ToList(), i, j));
+        Assert.Equal(far.Take(8), CellSheetLogic.CellFixesFirst(St, S, far, i, j));
+    }
+
     [Fact]
     public void NewHardLabelsAreTheCheckersNewKeys()
     {

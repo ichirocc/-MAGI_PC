@@ -33,8 +33,6 @@ public static class AgentLoop
 
     private static long NowMs() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-    /// <summary>[C#移植上の注記] Kotlin の既定の探索は <c>ejectionChain = true</c> を渡すが、C# の <see cref="FixSuggester.Suggest"/> には
-    /// その引数がまだ無い（玉突きの手を含まない探索になる）。</summary>
     public static async Task<Result> Run(
         MagiState state,
         int[][] schedule,
@@ -48,7 +46,7 @@ public static class AgentLoop
     {
         now ??= NowMs;
         active ??= () => true;
-        suggest ??= (st, s, ms) => FixSuggester.Suggest(st, s, maxResults: 8, deadlineMs: ms);
+        suggest ??= (st, s, ms) => FixSuggester.Suggest(st, s, maxResults: 8, deadlineMs: ms, ejectionChain: true);
         var p = new Problem(state);
         var cur = schedule.Copy2D();
         var first = UnifiedViolationChecker.Check(state, cur);

@@ -125,8 +125,9 @@
             <!-- 禁止の並び診断（なぜ崩せないか） -->
             <StackPanel x:Name="ForbiddenSection" Spacing="6">
                 <TextBlock Text="禁止の並びで止まっている箇所" Style="{StaticResource MagiTitleMediumTextStyle}" />
-                <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8"
-                           Text="このデータ・希望のままでは崩せないと判定された禁止の並びです。解除する＝その制約行を削除します（元に戻す可）。" />
+                <TextBlock x:Name="ForbiddenNote" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
+                <TextBlock x:Name="ForbiddenWallTitle" Style="{StaticResource MagiTitleSmallTextStyle}" />
+                <TextBlock x:Name="ForbiddenWallText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
                 <StackPanel x:Name="ForbiddenList" Spacing="4" />
             </StackPanel>
 

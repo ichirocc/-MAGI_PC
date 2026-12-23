@@ -309,6 +309,158 @@ public class MagiViewModelDiagnosticsTest
         Assert.Empty(vm.Ui.StaffNames);
     }
 
+    /// <summary>並び P→P を禁止し、職員A が 2 日とも P。職員B は 2 日とも休の希望＝代わりがいないので、どの手でも崩せない。</summary>
+    private static MagiState WallState() => MinimalState.Build(
+        startDate: "2025-12-01", endDate: "2025-12-02",
+        shifts: new List<Shift> { new("休", "休", "", "", ShiftRole.Rest), new("P", "P", "1", ""), new("Q", "Q", "", "") },
+        schedule: new List<IReadOnlyList<int>> { new List<int> { 1, 1 }, new List<int> { 0, 0 } },
+        cons3n: new List<C3Row> { new(new List<string> { "P", "P" }) },
+        wishes: new Dictionary<string, int> { ["1,0"] = 0, ["1,1"] = 0 });
+
+    /// <summary>画面のスレッドの無い画面モデル＝結果のあとの確かめも、その場で終わる（xUnit は非同期のテストに自分の文脈を入れる）。</summary>
+    private static MagiViewModel NoUiThreadVm(MagiState st, int[][] sched)
+    {
+        var prev = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try { return new MagiViewModel { _state = st, _currentSchedule = sched }; }
+        finally { SynchronizationContext.SetSynchronizationContext(prev); }
+    }
+
+    private static int WallCheckLines(MagiViewModel vm) => vm.Ui.OpLog.Count(l => l.Contains("崩す手を探した禁止の並び 1件") && l.Contains("見つからず 1件"));
+
+    /// <summary>つくった勤務表を出したあと、塞がった禁止の並びを組み合わせの手まで探して、分析タブの判定とログへ入れる。前の結果を維持した回・検査し直した回も
+    /// 同じ。下書きと、手で直した盤面では探さない。</summary>
+    [Theory]
+    [InlineData("最適化", true, true)]
+    [InlineData(null, true, true)]
+    [InlineData("下書きづくり", true, false)]
+    [InlineData(null, false, false)]
+    public async Task ForbiddenWallsAreCheckedOnABoardFromTheEngine(string? runLabel, bool engineRan, bool asked)
+    {
+        var st = WallState();
+        var sched = st.Schedule.ToIntArray2D();
+        var vm = NoUiThreadVm(st, sched);
+        await vm.PushReportAsync(st, sched, UnifiedViolationChecker.Check(st, sched), runLabel: runLabel, transform: u => u.EngineRan = engineRan);
+        var run = Assert.Single(vm.Ui.ForbiddenDiag!.Runs);
+        Assert.Equal(asked ? false : null, run.OneMove);
+        Assert.Equal(asked ? 1 : 0, WallCheckLines(vm));
+    }
+
+    /// <summary>確かめた結論は、同じ盤面と設定を検査し直しても残り、求め直さない。設定か盤面が変われば、また確かめる。</summary>
+    [Fact]
+    public async Task AConfirmedWallSurvivesARecheckOfTheSameBoard()
+    {
+        var st = WallState();
+        var sched = st.Schedule.ToIntArray2D();
+        var vm = NoUiThreadVm(st, sched);
+        async Task Push(MagiState s, int[][] b)
+        {
+            vm._state = s;
+            vm._currentSchedule = b;
+            await vm.PushReportAsync(s, b, UnifiedViolationChecker.Check(s, b), transform: u => u.EngineRan = true);
+        }
+        await Push(st, sched);
+        await Push(st, sched.Copy2D());
+        Assert.False(Assert.Single(vm.Ui.ForbiddenDiag!.Runs).OneMove);
+        Assert.Equal(1, WallCheckLines(vm));
+        await Push(st with { Cons2 = new List<C2Row> { new("Q", "1") } }, sched);   // 設定だけ直した
+        Assert.False(Assert.Single(vm.Ui.ForbiddenDiag!.Runs).OneMove);
+        Assert.Equal(2, WallCheckLines(vm));
+    }
+
+    /// <summary>手の固定を付け外しすると、禁止の並びの診断がその場で変わる（検査は回さない）。付けている間は固定が理由、外せばまた確かめた結論に戻る。</summary>
+    [Fact]
+    public async Task TogglingAPinRefreshesTheWallDiagnosis()
+    {
+        var st = WallState();
+        var sched = st.Schedule.ToIntArray2D();
+        var vm = NoUiThreadVm(st, sched);
+        await vm.PushReportAsync(st, sched, UnifiedViolationChecker.Check(st, sched), runLabel: "最適化", transform: u => u.EngineRan = true);
+        ForbiddenRunDiag Run() => Assert.Single(vm.Ui.ForbiddenDiag!.Runs);
+        Assert.Equal((false, false), (Run().Certified, Run().Cells.Any(c => c.ByHand)));
+        vm.TogglePin(0, 0);
+        vm.TogglePin(0, 1);
+        Assert.Equal((true, true), (Run().Certified, Run().Cells.All(c => c.ByHand)));
+        vm.TogglePin(0, 0);
+        vm.TogglePin(0, 1);
+        Assert.Equal((false, false, false), (Run().Certified, Run().Cells.Any(c => c.ByHand), Run().OneMove));
+        var lines = WallCheckLines(vm);
+        await vm.PushReportAsync(vm._state!, sched, UnifiedViolationChecker.Check(st, sched), transform: u => u.EngineRan = true);
+        Assert.False(Run().OneMove);
+        Assert.Equal(lines, WallCheckLines(vm));   // 控えが残っている＝求め直さない
+    }
+
+    /// <summary>深い診断は 1 つずつ求める。待っている間に盤面が変わったものは、求めずに終える。</summary>
+    [Fact]
+    public void AWaitingDeepDiagnosisOfAnOldBoardIsNotStarted()
+    {
+        var st = WallState();
+        var sched = st.Schedule.ToIntArray2D();
+        var ui = new QueuedSyncContext();
+        MagiViewModel? vm = null;
+        using var release = new ManualResetEventSlim();
+        var started = 0;
+        object Find(int[][] _) { Interlocked.Increment(ref started); release.Wait(TimeSpan.FromSeconds(30)); return new object(); }
+        ui.Run(() =>
+        {
+            vm = new MagiViewModel { _state = st, _currentSchedule = sched };
+            for (var n = 0; n < 2; n++) vm.FollowUp(st, sched, _ => false, Find, (kept, _) => kept);
+        });
+        vm!._currentSchedule = new[] { new[] { 1, 0 }, new[] { 0, 0 } };
+        release.Set();
+        ui.Run(ui.RunNextPosted);   // 1 つ目が終わり、順番を渡す
+        ui.Run(ui.RunNextPosted);   // 2 つ目は画面の盤面と違うので始めない
+        Assert.Equal(1, Volatile.Read(ref started));
+    }
+
+    /// <summary>探している間に勤務表が変わったら、その結果は捨てる。</summary>
+    [Fact]
+    public void AForbiddenWallCheckOfAnOldBoardIsDropped()
+    {
+        var st = WallState();
+        var sched = st.Schedule.ToIntArray2D();
+        var ui = new QueuedSyncContext();
+        MagiViewModel? vm = null;
+        var push = Task.CompletedTask;
+        ui.Run(() =>
+        {
+            vm = new MagiViewModel { _state = st, _currentSchedule = sched };
+            push = vm.PushReportAsync(st, sched, UnifiedViolationChecker.Check(st, sched), runLabel: "最適化", transform: u => u.EngineRan = true);
+        });
+        ui.Run(() => ui.RunUntil(push));
+        Assert.Null(Assert.Single(vm!.Ui.ForbiddenDiag!.Runs).OneMove);   // まだ裏で探している
+        vm._currentSchedule = new[] { new[] { 1, 0 }, new[] { 0, 0 } };
+        ui.WaitForPosted();
+        ui.Run(ui.RunNextPosted);
+        Assert.Null(Assert.Single(vm.Ui.ForbiddenDiag!.Runs).OneMove);
+        Assert.DoesNotContain(vm.Ui.OpLog, l => l.Contains("崩す手を探した禁止の並び"));
+    }
+
+    /// <summary>深い診断は、始めた時点の盤面を読む。求めている間にセルを直して戻しても、途中の盤面を読まない（戻すと盤面が同じになり、結果は画面へ出る）。</summary>
+    [Fact]
+    public void ADeepDiagnosisReadsTheBoardItStartedWith()
+    {
+        var st = WallState();
+        var sched = st.Schedule.ToIntArray2D();
+        var before = sched[0][0];
+        var ui = new QueuedSyncContext();
+        MagiViewModel? vm = null;
+        using var edited = new ManualResetEventSlim();
+        var seen = -1;
+        ui.Run(() =>
+        {
+            vm = new MagiViewModel { _state = st, _currentSchedule = sched };
+            vm.FollowUp(st, sched, _ => false, board => { edited.Wait(TimeSpan.FromSeconds(30)); return new[] { board[0][0] }; },
+                (kept, found) => { seen = found[0]; return kept; });
+        });
+        sched[0][0] = before + 1;
+        edited.Set();
+        ui.WaitForPosted();
+        sched[0][0] = before;
+        ui.Run(ui.RunNextPosted);
+        Assert.Equal(before, seen);
+    }
+
     private static IReadOnlyDictionary<string, int> MergeBreakdown(
         IReadOnlyDictionary<string, int> baseDict, string key, int value)
     {

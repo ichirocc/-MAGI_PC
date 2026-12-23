@@ -244,17 +244,26 @@ public sealed record AnalysisTriage(
         return o;
     }
 
-    /// <summary>崩せない禁止の並びの直す場所（<c>ForbiddenRunDiagnosis</c> の案内と同じく、希望の調整か担当の追加）。</summary>
-    private const string C3nWallFix = "希望（編集タブ＞月次条件）か担当（編集タブ＞年間マスター①）を見直してください。";
+    /// <summary>塞がっている禁止の並びの直す場所。希望か手の固定を 1 か所変えれば崩せる並び（<see cref="ForbiddenRunDiag.OneRelease"/>）だけなら、担当のことは言わない。
+    /// 直し方の違う並びが混ざったら、全部に効く直し方を言う（片方で足りる並びと、両方が要る並び＝両方）。</summary>
+    private static string C3nWallFix(IReadOnlyList<ForbiddenRunDiag> runs) =>
+        !runs.All(r => r.OneRelease) ? (runs.Any(r => r.Cells.Any(c => !c.ByHand || c.AlsoWish)) ? "希望（編集タブ＞月次条件）か" : "") +
+            (runs.Any(r => r.Cells.Any(c => c.ByHand)) ? "手の固定（勤務表）か" : "") + "担当（編集タブ＞年間マスター①）を見直してください。"
+        : runs.All(r => r.FreedByWish && r.FreedByUnpin) ? "希望（編集タブ＞月次条件）を調整するか、勤務表で手の固定を外してください。"
+        : runs.All(r => r.FreedByWish) ? "希望（編集タブ＞月次条件）を調整してください。"
+        : runs.All(r => r.FreedByUnpin) ? "勤務表で手の固定を外してください。"
+        : "勤務表で手の固定を外し、希望（編集タブ＞月次条件）も調整してください。";
 
     /// <summary>必須違反の行に添える「なぜ残るか」。診断が無い/観測が無いときは空文字＝何も主張しない。</summary>
     private static string HardDetail(string family, CoverageDiagnosis? coverage, ForbiddenRunDiagnosis? forbidden, string startDate) => family switch
     {
         "c3n" => forbidden is null || !forbidden.HasRuns ? ""
-            : forbidden.AllBlocked ? $"この希望・担当のままでは崩せません（{forbidden.TotalRuns}件すべて）。{C3nWallFix}"
+            : forbidden.AllBlockedCertified ? $"希望か手の固定を変えないかぎり崩せません（{forbidden.TotalRuns}件すべて）。{C3nWallFix(forbidden.Runs)}"
+            : forbidden.AllBlocked ? (CellSheetLogic.ForbiddenMixedWalls(forbidden) ?? $"試した手では崩せませんでした（{forbidden.TotalRuns}件すべて）。") + C3nWallFix(forbidden.Runs)
             : forbidden.Runs.FirstOrDefault(r => !r.Escapable) is { } run
-                ? $"{run.StaffName}さんの {DayText.Range(startDate, run.StartDay, run.StartDay + Math.Max(run.Cells.Count, 1) - 1)} の「{run.SeqLabel}」は、この希望・担当のままでは崩せません。{C3nWallFix}"
-            : "崩す手が残っています。下の行から直し方を探せます。",
+                ? $"{run.StaffName}さんの {DayText.Range(startDate, run.StartDay, run.StartDay + Math.Max(run.Cells.Count, 1) - 1)} の「{run.SeqLabel}」は、" +
+                    (run.Certified ? "希望か手の固定を変えないかぎり崩せません。" : "試した手では崩せませんでした。") + C3nWallFix(new[] { run })
+            : "崩す手が残っています。" + (forbidden.Runs.All(r => r.RemakeOnly) ? "もう一度つくると直る場合があります。" : "下の行から直し方を探せます。"),
         "covU" => coverage is null || !coverage.HasShortage ? ""
             : coverage.AllBlockedNow ? $"試した入れ替えでは埋まりませんでした（{coverage.TotalShortfall}人）。自動作成なら埋まる場合があります。"
             : coverage.ProvenBlockedSlots > 0 ? $"{coverage.ProvenBlockedSlots}枠はいまの希望のままでは埋まりません。"

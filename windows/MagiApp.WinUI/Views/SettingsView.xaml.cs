@@ -104,10 +104,6 @@ public sealed partial class SettingsView : UserControl
             EjectionScopeCombo.IsEnabled = !ui.Running && chainOn;
             EjectionSecondsCombo.SelectedIndex = System.Array.IndexOf(EjectionSeconds, (int)(MagiEngine.V6.PolishGate.EjectionChainMaxMillis / 1000L));
             EjectionSecondsCombo.IsEnabled = !ui.Running && chainOn;
-            RogsControllerToggle.IsOn = MagiEngine.V6.PolishGate.RogsController;
-            RogsControllerToggle.IsEnabled = !ui.Running;
-            C3nWallDeepCheckToggle.IsOn = MagiEngine.V6.PolishGate.C3nWallDeepCheck;
-            C3nWallDeepCheckToggle.IsEnabled = !ui.Running;
             NormalStallCombo.SelectedIndex = System.Array.IndexOf(NormalStallFractions, MagiEngine.V6.PolishGate.NormalStallFraction);
             NormalStallCombo.IsEnabled = !ui.Running;
             WishFloorCombo.SelectedIndex = MagiEngine.V6.PolishGate.WishConflictFloorMode == MagiEngine.V6.WishFloorMode.E0B ? 1 : 0;
@@ -751,18 +747,6 @@ public sealed partial class SettingsView : UserControl
     {
         if (_syncingFromModel || EjectionSecondsCombo.SelectedIndex < 0) return;
         MagiEngine.V6.PolishGate.EjectionChainMaxMillis = EjectionSeconds[EjectionSecondsCombo.SelectedIndex] * 1000L;
-    }
-
-    private void OnRogsControllerToggled(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
-    {
-        if (_syncingFromModel) return;
-        MagiEngine.V6.PolishGate.RogsController = RogsControllerToggle.IsOn;
-    }
-
-    private void OnC3nWallDeepCheckToggled(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
-    {
-        if (_syncingFromModel) return;
-        MagiEngine.V6.PolishGate.C3nWallDeepCheck = C3nWallDeepCheckToggle.IsOn;
     }
 
     private void OnNormalStallChanged(object sender, SelectionChangedEventArgs e)

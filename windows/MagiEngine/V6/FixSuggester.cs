@@ -4,7 +4,7 @@ using MagiEngine.Model;
 namespace MagiEngine.V6;
 
 /// <summary>改善手の種類（UIのチップ表示用）。Faithful port of Kotlin's <c>enum class FixKind</c>.</summary>
-public enum FixKind { Change, ChangeMulti, Swap, SwapXDay, SwapMulti, Chain, Window }
+public enum FixKind { Change, ChangeMulti, Swap, SwapXDay, SwapMulti, Chain, Window, Eject }
 
 /// <summary>1セルへの代入（move = これらを盤面にセットする）。Faithful port of Kotlin's <c>FixCell</c> data class.</summary>
 public sealed record FixCell(int Staff, int Day, int ToShift);
@@ -19,6 +19,7 @@ public sealed record FixCell(int Staff, int Day, int ToShift);
 ///  - SwapMulti   : 同日3人を巡回交換（2人交換が担当可否で塞がる時の打開）
 ///  - Chain       : 不足シフトを貪欲に最大3コマ補充（エジェクションチェーン／玉突き）
 ///  - Window      : 1日×最大4名を総当たりで最適割当（ミニ・マスヒューリスティクス）
+///  - Eject       : 後処理と同じ多段の玉突き連鎖（<see cref="C1EjectionChainPolish"/>、全族起点・複数人・複数日）
 ///
 /// [C#移植上の注記・レコード等価性] Kotlin の <c>data class</c> は <c>List&lt;FixCell&gt;</c>/
 /// <c>List&lt;Pair&lt;String,Int&gt;&gt;</c> 型のフィールドについても、Java/Kotlin の <c>List</c> が
@@ -46,7 +47,7 @@ public sealed record FixSuggestion(
 ///
 /// Faithful port of Kotlin's <c>object FixSuggester { fun suggest(...) }</c> (<c>V6SwapSuggester.kt</c>).
 ///
-/// [C#移植上の注記・非逐次フェーズ順] 内部の探索は Phase 1→2→3→6→7→4→5 という非逐次の順序で実行される
+/// [C#移植上の注記・非逐次フェーズ順] 内部の探索は Phase 1→2→3→6→6b→7→4→5 という非逐次の順序で実行される
 /// （Kotlin原本のコメント自身がこの並びを意図的なものと明記している）。この順序は
 /// <c>maxResults</c>/<c>deadlineMs</c> による打ち切りが発生したときに「どの種類の手が優先的に見つかるか」
 /// を左右するため、逐語的に保存する（読みやすさのために1→7の連番へ「整理」しない）。
@@ -93,8 +94,8 @@ public static class FixSuggester
         int? focusShift = null,
         int maxResults = 8,
         long deadlineMs = 8000L,
-        bool strictNewHard = true) =>
-        SuggestResult(state, schedule, focusStaff, focusShift, maxResults, deadlineMs, strictNewHard).Suggestions;
+        bool ejectionChain = false) =>
+        SuggestResult(state, schedule, focusStaff, focusShift, maxResults, deadlineMs, ejectionChain).Suggestions;
 
     /// <summary><see cref="Suggest"/> に打ち切りの有無を添えたもの。</summary>
     public static Result SuggestResult(
@@ -104,11 +105,11 @@ public static class FixSuggester
         int? focusShift = null,
         int maxResults = 8,
         long deadlineMs = 8000L,
-        bool strictNewHard = true)
+        bool ejectionChain = false)
     {
         var p = new Problem(state);
         if (p.S < 1 || p.T < 1) return new Result(new List<FixSuggestion>(), false);
-        return new Session(state, p, ScheduleUtil.NormalizeSchedule(schedule, p), focusStaff, focusShift, deadlineMs, strictNewHard).Run(maxResults);
+        return new Session(state, p, ScheduleUtil.NormalizeSchedule(schedule, p), focusStaff, focusShift, deadlineMs, ejectionChain).Run(maxResults);
     }
 
     private sealed class Quad
@@ -136,6 +137,7 @@ public static class FixSuggester
         private readonly int? _focus;
         private readonly int? _focusShift;
         private readonly long _deadlineMs;
+        private readonly bool _ejectionChain;
         private readonly ViolationReport _base;
         private readonly List<Quad> _found = new();
         private readonly long _start = EngineClock.NowMs();
@@ -146,16 +148,15 @@ public static class FixSuggester
         private readonly List<int> _hotCells = new();                          // staff*Pack+day（セル違反）
         private readonly HashSet<int> _hotDays = new();
 
-        private readonly bool _strictNewHard;
         private readonly HashSet<ViolationKey> _baseHardKeys;
 
-        /// <summary>必須の族の件数が増えるか、_strictNewHard なら別の職員・日・枠に必須違反が新たに生まれる手（<see cref="ViolationIdentity.IntroducesHardViolation"/>）。</summary>
+        /// <summary>必須の族の件数が増えるか、別の職員・日・枠に必須違反が新たに生まれる手（<see cref="ViolationIdentity.IntroducesHardViolation"/>）。</summary>
         private bool Introduces(ViolationReport rep) =>
-            UnifiedViolationChecker.NewHardFamilyViolation(_base, rep) != null || (_strictNewHard && ViolationIdentity.Keys(rep, hardOnly: true).Any(k => !_baseHardKeys.Contains(k)));
+            UnifiedViolationChecker.NewHardFamilyViolation(_base, rep) != null || ViolationIdentity.Keys(rep, hardOnly: true).Any(k => !_baseHardKeys.Contains(k));
 
-        public Session(MagiState state, Problem p, int[][] s, int? focus, int? focusShift, long deadlineMs, bool strictNewHard = true)
+        public Session(MagiState state, Problem p, int[][] s, int? focus, int? focusShift, long deadlineMs, bool ejectionChain)
         {
-            _state = state; _p = p; _s = s; _focus = focus; _focusShift = focusShift; _deadlineMs = deadlineMs; _strictNewHard = strictNewHard;
+            _state = state; _p = p; _s = s; _focus = focus; _focusShift = focusShift; _deadlineMs = deadlineMs; _ejectionChain = ejectionChain;
             _base = UnifiedViolationChecker.Check(state, s);
             _baseHardKeys = ViolationIdentity.Keys(_base, hardOnly: true);
             foreach (var (key, cls) in _base.CountViolations)
@@ -267,6 +268,7 @@ public static class FixSuggester
             SameDaySwaps();
             MultiChanges();
             Chains();
+            if (_ejectionChain) Ejection();
             Windows();
             Rotations3();
             CrossDaySwaps();
@@ -405,6 +407,20 @@ public static class FixSuggester
             }
         }
 
+        /// <summary>Phase 6b: 多段の玉突き連鎖（後処理と同じ機構）。残り時間の半分・設定の上限秒まで。結果の盤面差分を 1 手として出す。</summary>
+        private void Ejection()
+        {
+            var budget = Math.Min((_deadlineMs - (EngineClock.NowMs() - _start)) / 2, PolishGate.EjectionChainMaxMillis);
+            if (budget <= 0) return;
+            var r = C1EjectionChainPolish.Apply(_state, _s.Copy2D(),
+                new C1EjectionChainPolish.Config(Origin: C1EjectionChainPolish.Origin.ALL, MaxMillis: budget));
+            var ops = new List<FixCell>();
+            for (var i = 0; i < _p.S; i++) for (var j = 0; j < _p.T; j++) if (r.NewSchedule[i][j] != _s[i][j]) ops.Add(new FixCell(i, j, r.NewSchedule[i][j]));
+            if (ops.Count < 2 || (_focus != null && ops.All(op => op.Staff != _focus))) return;
+            var people = ops.Select(op => op.Staff).Distinct().Count();
+            TryOps(FixKind.Eject, ops, $"（玉突き連鎖）{people}人・{ops.Count}マスを順に入れ替え");
+        }
+
         /// <summary>Phase 7: ミニ再最適化（1 日 × 最大 WindowStaff 名を総当たりで最適割当。文書§4 マスヒューリスティクスのミニ版）。</summary>
         private void Windows()
         {
@@ -413,7 +429,8 @@ public static class FixSuggester
             {
                 if (TimeUp() || windows >= Limits.WindowDays) break;
                 var movable = new List<int>();
-                for (var i = 0; i < _p.S; i++) if (!_p.WishLocked(i, j)) movable.Add(i);
+                // 置けるシフトが 1 つも無い人（担当を全部外したグループなど）は、組み合わせに入れない。
+                for (var i = 0; i < _p.S; i++) if (!_p.WishLocked(i, j) && _p.AllowedShiftsForStaff(i).Any(k => !BanNew(i, j, k))) movable.Add(i);
                 if (movable.Count < 2) continue;
                 // 違反関与(countHot)を優先、focus があれば先頭に。
                 var ranked = movable.OrderByDescending(x => _countHot.Contains(x)).ToList();

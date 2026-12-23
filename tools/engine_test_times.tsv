@@ -109,7 +109,6 @@
 20	MagiEngine.Tests.V6.CrossLanguageFixtureTest
 20	MagiEngine.Tests.V6.V6HotfixPassesCyclicSwapTest
 19	MagiEngine.Tests.V6.CombinatorialRepairTest
-18	MagiEngine.Tests.V6.OpportunityControllerTest
 17	MagiEngine.Tests.V6.V6HotfixPassesAnchoredWindowSwapTest
 17	MagiEngine.Tests.V6.ViolationIdentityTest
 16	MagiEngine.Tests.Model.StaffIdTest

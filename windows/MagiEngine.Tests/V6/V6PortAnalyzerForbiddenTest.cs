@@ -87,7 +87,7 @@ public class V6PortAnalyzerForbiddenTest
     }
 
     // 需要も希望も無い盤面の禁止連続は、どのセルも休へ変えるだけで安全に崩せる＝Free。
-    // Free を含む run は「『直し方を探す』で直せる」と案内される（もし残っていたら探索未到達の本物のシグナル）。
+    // Free を含む run は「『変更案を探す』で直せる」と案内される（もし残っていたら探索未到達の本物のシグナル）。
     [Fact]
     public void DiagnoseForbiddenRuns_MarksFreelyBreakableRunAsEscapable()
     {
@@ -100,7 +100,7 @@ public class V6PortAnalyzerForbiddenTest
         var run = Assert.Single(diag.Runs);
         Assert.True(run.Escapable, "安全な代替がある run は escapable");
         Assert.Contains(run.Cells, c => c.Escape == ForbiddenCellEscape.Free);
-        Assert.Contains("『直し方を探す』で直せます", run.Hint);
+        Assert.Contains("『変更案を探す』で直せます", run.Hint);
     }
 
     // 両セルとも本人希望どおり＝希望セルは wishLocked で探索が動かさない（設計どおり）。
@@ -134,7 +134,83 @@ public class V6PortAnalyzerForbiddenTest
         Assert.True(run.Cells.All(c => c.Escape == ForbiddenCellEscape.Pinned));
         Assert.True(run.Cells[1].Detail.StartsWith("手で固定=X", StringComparison.Ordinal), run.Cells[1].Detail);
         Assert.True(run.Cells[0].Detail.StartsWith("本人希望=X", StringComparison.Ordinal), run.Cells[0].Detail);
-        Assert.True(run.Hint.Contains("手で固定したマス: ") && run.Hint.Contains("本人の希望: ") && run.Hint.Contains("固定を外す"), run.Hint);
+        Assert.True(run.Hint.Contains("手で固定したマス: ") && run.Hint.Contains("本人の希望: "), run.Hint);
+        Assert.Contains("残ります。勤務表で手の固定を外すか、本人と相談して希望を1件調整してください", run.Hint);
+        Assert.Equal(new[] { false, true }, run.Cells.Select(c => c.ByHand));
+        var handOnly = Assert.Single(V6PortAnalyzer.DiagnoseForbiddenRuns(st with
+        {
+            Wishes = new Dictionary<string, int>(), ManualPins = new List<ManualPin> { new(0, 0, 1), new(0, 1, 1) },
+        }).Runs);
+        Assert.True(handOnly.Certified);
+        Assert.Contains("残ります。勤務表で手の固定を外してください", handOnly.Hint);
+    }
+
+    // 希望と手の固定が同じマスに重なっていたら、固定を外すだけでは崩せない＝両方を言う。固定だけのマスがあれば、それを外せば足りる。
+    [Fact]
+    public void ACellHeldByBothAWishAndAPinNeedsBothChanges()
+    {
+        var st = ForbiddenState(
+            schedule: new List<IReadOnlyList<int>> { new List<int> { 1, 1, 0 } },
+            cons3n: new List<C3Row> { new(new List<string> { "X", "X" }) },
+            wishes: new Dictionary<string, int> { ["0,0"] = 1, ["0,1"] = 1 }) with { ManualPins = new List<ManualPin> { new(0, 0, 1), new(0, 1, 1) } };
+        var run = Assert.Single(V6PortAnalyzer.DiagnoseForbiddenRuns(st).Runs);
+        Assert.True(run.Cells.All(c => c.ByHand && c.AlsoWish && c.Detail.StartsWith("本人希望と手の固定=X", StringComparison.Ordinal)), run.Cells[0].Detail);
+        Assert.True(run.Certified);
+        Assert.Contains("残ります。勤務表で手の固定を外し、本人と相談してその日の希望も調整してください", run.Hint);
+        Assert.Equal((false, false), (run.FreedByWish, run.FreedByUnpin));
+        var pinOnly = Assert.Single(V6PortAnalyzer.DiagnoseForbiddenRuns(st with { Wishes = new Dictionary<string, int> { ["0,0"] = 1 } }).Runs);
+        Assert.Contains("残ります。勤務表で1/2(金)の手の固定を外してください", pinOnly.Hint);
+        Assert.Equal((false, true), (pinOnly.FreedByWish, pinOnly.FreedByUnpin));
+    }
+
+    // 並べた日の一部しか効かないときは、効く日を名指しする（変えても抜けた席に入る人がいない日・希望を変えても固定が残る日を選ばせない）。
+    [Fact]
+    public void TheHintNamesTheDayWhenOnlySomeOfTheListedDaysWork()
+    {
+        var st = ForbiddenState(
+            schedule: new List<IReadOnlyList<int>> { new List<int> { 1, 2 } },
+            cons3n: new List<C3Row> { new(new List<string> { "X", "Y" }) },
+            wishes: new Dictionary<string, int> { ["0,0"] = 1, ["0,1"] = 2 });
+        static ForbiddenRunDiag Run(MagiState s) => Assert.Single(V6PortAnalyzer.DiagnoseForbiddenRuns(s).Runs);
+        Assert.Contains("残ります。本人と相談して、どちらか1件の希望を調整してください", Run(st).Hint);
+        var needY = Run(st with { Shifts = st.Shifts.Select(s => s.Kigou == "Y" ? s with { Need1 = "1" } : s).ToList() });
+        Assert.Equal(new[] { false, true }, needY.Cells.Select(c => c.Stuck));
+        Assert.Contains("残ります。本人と相談して1/1(木)の希望を調整してください", needY.Hint);
+        var alsoPinned = Run(st with { ManualPins = new List<ManualPin> { new(0, 1, 2) } });
+        Assert.Contains("残ります。本人と相談して1/1(木)の希望を調整してください", alsoPinned.Hint);
+    }
+
+    // 手の固定が本人の希望と違うシフトなら、固定を外すと希望のシフトへ動く。そこでも禁止の並びになるなら、固定を外すだけでは崩せない。
+    [Fact]
+    public void UnpinningOntoAWishThatIsAlsoForbiddenNeedsBothChanges()
+    {
+        var both = new List<C3Row> { new(new List<string> { "X", "Y" }), new(new List<string> { "X", "Z" }) };
+        MagiState Of(List<C3Row> rules) => ForbiddenState(
+            schedule: new List<IReadOnlyList<int>> { new List<int> { 1, 2 } }, cons3n: rules,
+            shifts: new List<Shift> { new("休", "休", "", "", ShiftRole.Rest), new("X", "X", "", ""), new("Y", "Y", "", ""), new("Z", "Z", "", "") },
+            groupShift: new List<IReadOnlyList<int>> { new List<int> { 1, 1, 1, 1 } },
+            wishes: new Dictionary<string, int> { ["0,1"] = 3 }) with { ManualPins = new List<ManualPin> { new(0, 0, 1), new(0, 1, 2) } };
+        var run = Assert.Single(V6PortAnalyzer.DiagnoseForbiddenRuns(Of(both)).Runs);
+        Assert.Equal(new[] { false, true }, run.Cells.Select(c => c.AlsoWish));
+        Assert.StartsWith("手で固定=Y", run.Cells[1].Detail);
+        Assert.Contains("固定を外し、希望も変えれば崩せます", run.Cells[1].Detail);
+        Assert.Contains("残ります。勤務表で1/1(木)の手の固定を外してください", run.Hint);
+        var fine = Assert.Single(V6PortAnalyzer.DiagnoseForbiddenRuns(Of(both.Take(1).ToList())).Runs);
+        Assert.Equal(new[] { false, false }, fine.Cells.Select(c => c.AlsoWish));
+        Assert.Contains("残ります。勤務表で手の固定を外してください", fine.Hint);
+        // 希望は、上限 0 でふだんは置かないシフトでも反映される＝固定を外すだけで足りる。
+        var capped = Of(new List<C3Row> { new(new List<string> { "Z", "Y" }) }) with
+        {
+            Schedule = new List<IReadOnlyList<int>> { new List<int> { 3, 2 } }, Wishes = new Dictionary<string, int> { ["0,0"] = 3, ["0,1"] = 1 },
+            StaffRange = new Dictionary<string, Range> { ["0,1"] = new Range("", "0") },
+            ManualPins = new List<ManualPin> { new(0, 0, 3), new(0, 1, 2) },
+        };
+        var p = ScheduleUtil.CachedProblem(capped);
+        Assert.True(p.WishFixed(0, 1));
+        Assert.DoesNotContain(1, p.AllowedShiftsForStaff(0));
+        var capRun = Assert.Single(V6PortAnalyzer.DiagnoseForbiddenRuns(capped).Runs);
+        Assert.Equal(new[] { true, false }, capRun.Cells.Select(c => c.AlsoWish));
+        Assert.Contains("残ります。勤務表で1/2(金)の手の固定を外してください", capRun.Hint);
     }
 
     // 離脱すると covU 穴が空くが、玉突き連鎖（FindCovUChain=探索本体と同一関数）で埋め直せる局面は
@@ -212,21 +288,248 @@ public class V6PortAnalyzerForbiddenTest
         Assert.True(d2.AllBlockedCertified, "全セル希望固定の壁は証明相当");
     }
 
-    // [3.643.0/根拠の精度] 1 手探索の反証: 受け皿なしの壁には手が無く、玉突きが実在する盤面では必須を減らす手が見つかる
+    private static MagiState WallState(Dictionary<string, int>? wishes = null) => ForbiddenState(
+        schedule: new List<IReadOnlyList<int>> { new List<int> { 1, 1 }, new List<int> { 0, 0 } },
+        cons3n: new List<C3Row> { new(new List<string> { "P", "P" }) }, wishes: wishes,
+        shifts: new List<Shift> { new("休", "休", "", "", ShiftRole.Rest), new("P", "P", "1", ""), new("Q", "Q", "", "") },
+        staff: new List<Staff> { new("s0", 0), new("s1", 0) });
+
+    // 受け皿の無い壁: 組み合わせの手まで探しても無い＝「試していない」とは書かず、塞がったままにする。
     [Fact]
-    public void OneMoveRefutationFindsAMoveOnlyWhereHardCanDrop()
+    public void ConfirmForbiddenWallsKeepsAWallWithoutAMove()
     {
-        var shifts = new List<Shift> { new("休", "休", "", "", ShiftRole.Rest), new("P", "P", "1", ""), new("Q", "Q", "", "") };
-        var staff = new List<Staff> { new("s0", 0), new("s1", 0) };
-        var wall = ForbiddenState(
-            schedule: new List<IReadOnlyList<int>> { new List<int> { 1, 1 }, new List<int> { 0, 0 } },
-            cons3n: new List<C3Row> { new(new List<string> { "P", "P" }) },
-            wishes: new Dictionary<string, int> { ["1,0"] = 0, ["1,1"] = 0 }, shifts: shifts, staff: staff);
-        Assert.False(V6PortAnalyzer.C3nWallRefutedByOneMove(wall, wall.Schedule.ToIntArray2D()), "受け皿なしの壁に手は無い");
-        var open = ForbiddenState(
-            schedule: new List<IReadOnlyList<int>> { new List<int> { 1, 1 }, new List<int> { 0, 0 } },
-            cons3n: new List<C3Row> { new(new List<string> { "P", "P" }) }, shifts: shifts, staff: staff);
-        Assert.True(V6PortAnalyzer.C3nWallRefutedByOneMove(open, open.Schedule.ToIntArray2D()), "玉突きが実在する盤面では必須を減らす手がある");
+        var st = WallState(new Dictionary<string, int> { ["1,0"] = 0, ["1,1"] = 0 });
+        var before = V6PortAnalyzer.DiagnoseForbiddenRuns(st);
+        Assert.Single(before.UncheckedWalls);
+        Assert.Contains("試していません", before.Runs.Single().Hint);
+        var after = V6PortAnalyzer.ConfirmForbiddenWalls(st, st.Schedule.ToIntArray2D(), before);
+        var run = after.Runs.Single();
+        Assert.False(run.OneMove);
+        Assert.False(run.Escapable);
+        Assert.True(after.AllBlocked);
+        Assert.Empty(after.UncheckedWalls);   // 調べ終えた壁はもう調べない
+        Assert.DoesNotContain("試していません", run.Hint);
+        Assert.Contains("組み合わせる手も探しましたが", run.Hint);
+        Assert.Contains("周辺の希望を1件調整するか", run.Hint);   // 次の一手の案内は残る
+    }
+
+    // 並びのセルからの手が見つからなくても、組み合わせの手で必須が減るなら「崩せる」側へ移す（判定が手を見落とした形を、塞がりの記録で作る）。
+    [Fact]
+    public void ConfirmForbiddenWallsMovesAWallWithAMoveToTheEscapableSide()
+    {
+        var st = WallState();
+        var real = V6PortAnalyzer.DiagnoseForbiddenRuns(st);
+        var missed = real with
+        {
+            Runs = real.Runs.Select(r => r with { Cells = r.Cells.Select(c => c with { Escape = ForbiddenCellEscape.Blocked }).ToList() }).ToList(),
+        };
+        Assert.True(missed.AllBlocked);
+        var after = V6PortAnalyzer.ConfirmForbiddenWalls(st, st.Schedule.ToIntArray2D(), missed);
+        var run = after.Runs.Single();
+        Assert.True(run.OneMove);
+        Assert.True(run.Escapable);
+        Assert.False(after.AllBlocked);
+        Assert.Equal(V6PortAnalyzer.ForbiddenOneMoveHint, run.Hint);
+    }
+
+    // 3 人・6 マスを順に入れ替える多段の玉突きでだけ崩せる並びも「崩せる」と出す（1 セルの変更や 2 人の入れ替えだけを試すと壁に見える）。
+    [Fact]
+    public void ConfirmForbiddenWallsFindsAWallThatOnlyALongChainBreaks()
+    {
+        var st = ForbiddenState(
+            schedule: new List<IReadOnlyList<int>> { new List<int> { 3, 1, 3, 3, 3, 3 }, new List<int> { 1, 3, 1, 1, 1, 1 }, new List<int> { 3, 3, 3, 1, 3, 1 } },
+            cons3n: new List<C3Row> { new(new List<string> { "夜", "A4" }), new(new List<string> { "A4", "夜" }) },
+            wishes: new Dictionary<string, int> { ["0,0"] = 3, ["1,0"] = 1, ["1,2"] = 1, ["2,3"] = 1, ["2,5"] = 1 },
+            shifts: new List<Shift> { new("休", "休", "", "", ShiftRole.Rest), new("A4", "A4", "2", ""), new("Dﾃ", "Dﾃ", "1", ""), new("夜", "夜", "3", "") },
+            staff: new List<Staff> { new("s0", 0), new("職員B", 0), new("s1", 0) },
+            groupShift: new List<IReadOnlyList<int>> { new List<int> { 0, 1, 0, 1 } });
+        var board = st.Schedule.ToIntArray2D();
+        var wall = V6PortAnalyzer.DiagnoseForbiddenRuns(st);
+        Assert.Contains(wall.UncheckedWalls, r => r.StaffIndex == 2 && r.StartDay == 2);
+        var plain = FixSuggester.SuggestResult(st, board, focusStaff: 2, maxResults: int.MaxValue, deadlineMs: 3000L).Suggestions;
+        Assert.DoesNotContain(plain, s => s.Kind == FixKind.Eject);
+        var chain = Assert.Single(
+            FixSuggester.SuggestResult(st, board, focusStaff: 2, maxResults: int.MaxValue, deadlineMs: 3000L, ejectionChain: true).Suggestions,
+            s => s.Kind == FixKind.Eject);
+        Assert.Equal(3, chain.Ops.Select(o => o.Staff).Distinct().Count());
+        Assert.True(chain.DeltaHard < 0);
+        var after = V6PortAnalyzer.ConfirmForbiddenWalls(st, board, wall);
+        Assert.True(after.Runs.Single(r => r.StaffIndex == 2 && r.StartDay == 2).OneMove);
+    }
+
+    // 必須は減っても、同じ日に別の禁止の並びができるだけの手では「崩せる」と言わない。
+    //   2 日目を入れ替えると s1 の W→Z は消えるが、s0 は X→Y から X→Z（これも禁止）に替わるだけ（1 日目の X は s0 の希望）。
+    [Fact]
+    public void ConfirmForbiddenWallsIgnoresAMoveThatOnlySwapsTheForbiddenRun()
+    {
+        var shifts = new List<Shift> { new("休", "休", "", "", ShiftRole.Rest) };
+        shifts.AddRange(new[] { "X", "Y", "Z", "W" }.Select(s => new Shift(s, s, "", "")));
+        var st = ForbiddenState(
+            schedule: new List<IReadOnlyList<int>> { new List<int> { 1, 2 }, new List<int> { 4, 3 } },
+            cons3n: new List<C3Row> { new(new List<string> { "X", "Y" }), new(new List<string> { "X", "Z" }), new(new List<string> { "W", "Z" }) },
+            wishes: new Dictionary<string, int> { ["0,0"] = 1 }, shifts: shifts,
+            staff: new List<Staff> { new("s0", 0), new("s1", 0) },
+            groupShift: new List<IReadOnlyList<int>> { new List<int> { 1, 1, 1, 1, 1 } })
+            with { NeedDay1 = new Dictionary<string, string> { ["1,0"] = "1", ["4,0"] = "1", ["2,1"] = "1", ["3,1"] = "1" } };
+        var board = st.Schedule.ToIntArray2D();
+        var swap = FixSuggester.SuggestResult(st, board, focusStaff: 0, maxResults: int.MaxValue, deadlineMs: 3000L).Suggestions;
+        Assert.Contains(swap, s => s.DeltaHard < 0 && s.Ops.Any(o => o.Staff == 0 && o.Day == 1));   // 必須が減る入れ替えは在る
+        var after = V6PortAnalyzer.ConfirmForbiddenWalls(st, board, V6PortAnalyzer.DiagnoseForbiddenRuns(st));
+        var mine = after.Runs.Single(r => r.StaffIndex == 0);
+        Assert.False(mine.OneMove);
+        Assert.False(mine.Escapable);
+        Assert.True(after.Runs.Single(r => r.StaffIndex == 1).Escapable);   // 相手の並びは本当に消える
+    }
+
+    // 同じ人の別の並びが崩れる手や、並びの日に足りないシフトを埋める手は、この並び（X→Y。X の次は何を置いても禁止）を崩したと数えない。
+    [Fact]
+    public void ConfirmForbiddenWallsCountsOnlyMovesThatFreeADayOfThisRun()
+    {
+        var names = new[] { "休", "X", "Y", "Z", "P", "Q" };
+        var shifts = names.Select(n => new Shift(n, n, "", "", n == "休" ? ShiftRole.Rest : ShiftRole.None)).ToList();
+        var afterX = names.Select(n => new C3Row(new List<string> { "X", n })).ToList();
+        MagiState State(List<int> row, List<C3Row> cons, Dictionary<string, string>? need = null) => ForbiddenState(
+            schedule: new List<IReadOnlyList<int>> { row }, cons3n: cons,
+            wishes: new Dictionary<string, int> { ["0,0"] = 1 }, shifts: shifts,
+            staff: new List<Staff> { new("s0", 0) },
+            groupShift: new List<IReadOnlyList<int>> { new List<int> { 1, 1, 1, 1, 1, 1 } })
+            with { NeedDay1 = need ?? new Dictionary<string, string>() };
+        var otherRun = State(new List<int> { 1, 2, 0, 4, 5 }, afterX.Append(new C3Row(new List<string> { "P", "Q" })).ToList());
+        var shortage = State(new List<int> { 1, 2, 0 }, afterX, new Dictionary<string, string> { ["3,1"] = "1" });
+        foreach (var st in new[] { otherRun, shortage })
+        {
+            var board = st.Schedule.ToIntArray2D();
+            var moves = FixSuggester.SuggestResult(st, board, focusStaff: 0, maxResults: int.MaxValue, deadlineMs: 3000L).Suggestions;
+            Assert.Contains(moves, s => s.DeltaHard < 0 && s.Ops.Any(o => o.Day == 1));   // この並びの日を変えて必須が減る手は在る
+            var wall = V6PortAnalyzer.ConfirmForbiddenWalls(st, board, V6PortAnalyzer.DiagnoseForbiddenRuns(st)).Runs.Single(r => r.StartDay == 0);
+            Assert.False(wall.OneMove);
+            Assert.False(wall.Escapable);
+        }
+    }
+
+    // 全部のマスが固定なら、代わりに入れるシフトや人が無くても「変えないかぎり崩せない」壁＝探さない。1 か所外すだけでは足りないことを言う。
+    [Fact]
+    public void ARunOfFixedCellsIsCertifiedEvenWithoutAReceiver()
+    {
+        var byWish = WallState(new Dictionary<string, int> { ["1,0"] = 0, ["1,1"] = 0, ["0,0"] = 1, ["0,1"] = 1 });
+        var byHand = WallState(new Dictionary<string, int> { ["1,0"] = 0, ["1,1"] = 0 })
+            with { ManualPins = new List<ManualPin> { new(0, 0, 1), new(0, 1, 1) } };
+        foreach (var st in new[] { byWish, byHand })
+        {
+            var d = V6PortAnalyzer.DiagnoseForbiddenRuns(st);
+            var run = Assert.Single(d.Runs);
+            Assert.True(d.AllBlockedCertified, run.Hint);
+            Assert.Empty(d.UncheckedWalls);
+            Assert.All(run.Cells, c => Assert.True(c.Stuck));
+            Assert.False(run.OneRelease);
+            Assert.Contains("このマスだけでは崩せません: 代替2件全滅", run.Cells[0].Detail);
+            Assert.Contains("残ります。" + V6PortAnalyzer.ForbiddenReleaseNotEnough, run.Hint);
+        }
+        Assert.True(Assert.Single(V6PortAnalyzer.DiagnoseForbiddenRuns(WallState(new Dictionary<string, int> { ["0,0"] = 1, ["0,1"] = 1 })).Runs).OneRelease);
+    }
+
+    private static MagiState ReleaseState(List<int> row, List<List<string>> rules, Dictionary<string, int> wishes, Dictionary<string, string> need) =>
+        ForbiddenState(schedule: new List<IReadOnlyList<int>> { row }, cons3n: rules.Select(r => new C3Row(r)).ToList(), wishes: wishes,
+            shifts: new[] { "休", "X", "Y", "Z" }.Select(s => new Shift(s, s, "", "", s == "休" ? ShiftRole.Rest : ShiftRole.None)).ToList(),
+            groupShift: new List<IReadOnlyList<int>> { new List<int> { 1, 1, 1, 1 } }) with { NeedDay1 = need };
+
+    // 固定や希望を外したあとは、抜けた席が不足しても、その 1 マスの変更で必須の合計が減るなら直し方に数える。
+    [Fact]
+    public void AReleaseThatLowersTheTotalIsNamedEvenWhenTheSeatItLeavesStaysEmpty()
+    {
+        // どちらの日も、いまのシフトと Z が 1 人ずつ（Z は居ない）
+        var need = new Dictionary<string, string> { ["1,0"] = "1", ["3,0"] = "1", ["2,1"] = "1", ["3,1"] = "1" };
+        var first = new Dictionary<string, int> { ["0,0"] = 1 };
+        var shortage = ReleaseState(new List<int> { 1, 2 }, new List<List<string>> { new() { "X", "Y" } }, new Dictionary<string, int> { ["0,0"] = 1, ["0,1"] = 2 }, need);
+        Assert.EndsWith("本人と相談して、どちらか1件の希望を調整してください", Assert.Single(V6PortAnalyzer.DiagnoseForbiddenRuns(shortage).Runs).Hint);
+        var board = shortage.Schedule.ToIntArray2D();
+        var hard = UnifiedViolationChecker.Check(shortage, board).Hard;
+        board[0][1] = 3;
+        Assert.True(UnifiedViolationChecker.Check(shortage with { Wishes = first }, board).Hard < hard, "言ったとおりにすると必須が減る");
+        // 言ったとおりに外した直後は、作り直せば減ると言う（「変更案を探す」は、別の所に不足を作る案を出さない）。
+        var open = shortage with { Wishes = first };
+        var now = open.Schedule.ToIntArray2D();
+        Assert.Empty(FixSuggester.SuggestResult(open, now, maxResults: int.MaxValue, deadlineMs: 8000L).Suggestions);
+        var after = V6PortAnalyzer.DiagnoseForbiddenRuns(open);
+        foreach (var d in new[] { after, V6PortAnalyzer.ConfirmForbiddenWalls(open, now, after) })
+        {
+            Assert.Equal(V6PortAnalyzer.ForbiddenRemakeHint, Assert.Single(d.Runs).Hint);
+            Assert.True(d.Runs[0].Escapable);
+        }
+        Assert.Single(after.UncheckedWalls);   // 不足を作らずに崩せる組み合わせがあれば、そちらを言う
+        // 真ん中の日だけ、1 日で 2 本の並びが消える。
+        var middle = ReleaseState(new List<int> { 1, 1, 1 }, new List<List<string>> { new() { "X", "X" } },
+            Enumerable.Range(0, 3).ToDictionary(d => $"0,{d}", _ => 1), Enumerable.Range(0, 3).ToDictionary(d => $"1,{d}", _ => "1"));
+        Assert.All(V6PortAnalyzer.DiagnoseForbiddenRuns(middle).Runs, r => Assert.EndsWith("本人と相談して1/2(金)の希望を調整してください", r.Hint));
+        // 隣の日も変えれば崩せる（X休XX休 → X休X休X）。
+        var next = ReleaseState(new List<int> { 1, 0, 1, 1, 0 }, new List<List<string>> { new() { "休", "休" }, new() { "X", "X" } },
+            new Dictionary<string, int> { ["0,2"] = 1, ["0,3"] = 1 }, new Dictionary<string, string>())
+            with { GroupShift = new List<IReadOnlyList<int>> { new List<int> { 1, 1, 0, 0 } } };
+        Assert.EndsWith("本人と相談して1/4(日)の希望を調整してください", Assert.Single(V6PortAnalyzer.DiagnoseForbiddenRuns(next).Runs).Hint);
+        // 外した直後も同じ答え。
+        Assert.True(Assert.Single(V6PortAnalyzer.DiagnoseForbiddenRuns(next with { Wishes = new Dictionary<string, int> { ["0,2"] = 1 } }).Runs).Escapable);
+    }
+
+    // 「『変更案を探す』で直せます」は、本当にその案が出る手だけに言う。必須の合計は減るのに案に出ない手は、作り直しを案内する。
+    [Fact]
+    public void TheSuggestionPromiseHoldsExactlyWhenTheChangeIsOffered()
+    {
+        var xy = new List<List<string>> { new() { "X", "Y" } };
+        var first = new Dictionary<string, int> { ["0,0"] = 1 };
+        // 抜ける席は前から不足
+        var alreadyShort = ReleaseState(new List<int> { 1, 2 }, xy, first, new Dictionary<string, string> { ["2,1"] = "2", ["3,1"] = "1" });
+        // 崩すと希望の前日の禁止に当たる
+        var banBefore = ReleaseState(new List<int> { 1, 1, 1 }, new List<List<string>> { new() { "X", "X" } }, new Dictionary<string, int> { ["0,0"] = 1, ["0,2"] = 1 }, new Dictionary<string, string>())
+            with { Cons3w = new[] { "休", "Y", "Z" }.Select(k => new C3wRow("X", k)).ToList() };
+        // Y は 1 回ちょうど
+        var exactCount = ReleaseState(new List<int> { 1, 2 }, xy, first, new Dictionary<string, string>()) with { StaffRange = new Dictionary<string, Range> { ["0,2"] = new("1", "1") } };
+        foreach (var (st, offered) in new[] { (alreadyShort, true), (banBefore, false), (exactCount, false) })
+        {
+            Assert.Equal(offered, FixSuggester.SuggestResult(st, st.Schedule.ToIntArray2D(), maxResults: int.MaxValue, deadlineMs: 8000L).Suggestions.Any(s => s.DeltaHard < 0));
+            Assert.All(V6PortAnalyzer.DiagnoseForbiddenRuns(st).Runs, run =>
+            {
+                Assert.Equal(offered, run.Hint.Contains("『変更案を探す』で直せます"));
+                Assert.Equal(!offered, run.RemakeOnly);
+            });
+        }
+    }
+
+    // 外したあとの設定で見る: 固定を外すと、上限 0 でふだんは置かない希望のシフトへ動く。希望を取り消すと、埋まっていた目安のシフトがまた置ける。
+    [Fact]
+    public void TheReleaseIsJudgedWithTheSettingsAfterIt()
+    {
+        var rules = new List<List<string>> { new() { "X", "Y" }, new() { "X", "休" }, new() { "X", "X" } };
+        var need = new Dictionary<string, string> { ["1,0"] = "1" };
+        var capped = ReleaseState(new List<int> { 1, 2 }, rules, new Dictionary<string, int> { ["0,1"] = 3 }, need)
+            with { StaffRange = new Dictionary<string, Range> { ["0,3"] = new("", "0") }, ManualPins = new List<ManualPin> { new(0, 0, 1), new(0, 1, 2) } };
+        Assert.EndsWith("勤務表で1/2(金)の手の固定を外してください", Assert.Single(V6PortAnalyzer.DiagnoseForbiddenRuns(capped).Runs).Hint);
+        // 外した直後も同じ答え。
+        Assert.True(Assert.Single(V6PortAnalyzer.DiagnoseForbiddenRuns(capped with { ManualPins = new List<ManualPin> { new(0, 0, 1) } }).Runs).Escapable);
+        var target = ReleaseState(new List<int> { 1, 2 }, rules, new Dictionary<string, int> { ["0,0"] = 1, ["0,1"] = 2 }, need)
+            with { GroupShiftApt = new List<IReadOnlyList<string>> { new List<string> { "", "", "", "1" } } };
+        Assert.EndsWith("本人と相談して1/2(金)の希望を調整してください", Assert.Single(V6PortAnalyzer.DiagnoseForbiddenRuns(target).Runs).Hint);
+        // 希望を取り消すと、同じ日の拡張希望の禁止が効き始める日は名指ししない。
+        var under = ReleaseState(new List<int> { 1, 1, 1 }, new List<List<string>> { new() { "X", "X" } }, Enumerable.Range(0, 3).ToDictionary(d => $"0,{d}", _ => 1), new Dictionary<string, string>())
+            with { ExtWishes = new List<ExtWish> { new(0, new List<string> { "2026-01-02" }, new List<string> { "休", "Y", "Z" }) } };
+        Assert.Collection(V6PortAnalyzer.DiagnoseForbiddenRuns(under).Runs,
+            r => Assert.Contains("本人と相談して1/1(木)の希望を調整してください", r.Hint), r => Assert.Contains("本人と相談して1/3(土)の希望を調整してください", r.Hint));
+    }
+
+    // 希望か手の固定だけでできた壁は証明済み＝探さない。時間が無いときは、確かめたと言わず元の判定のまま。
+    [Fact]
+    public void ConfirmForbiddenWallsSkipsCertifiedWallsAndLeavesUntriedOnesUnchanged()
+    {
+        var pinned = ForbiddenState(
+            schedule: new List<IReadOnlyList<int>> { new List<int> { 1, 1 } },
+            cons3n: new List<C3Row> { new(new List<string> { "X", "X" }) },
+            wishes: new Dictionary<string, int> { ["0,0"] = 1, ["0,1"] = 1 });
+        var d = V6PortAnalyzer.DiagnoseForbiddenRuns(pinned);
+        Assert.True(d.AllBlockedCertified);
+        Assert.Empty(d.UncheckedWalls);
+        Assert.Same(d, V6PortAnalyzer.ConfirmForbiddenWalls(pinned, pinned.Schedule.ToIntArray2D(), d));
+        var st = WallState(new Dictionary<string, int> { ["1,0"] = 0, ["1,1"] = 0 });
+        var before = V6PortAnalyzer.DiagnoseForbiddenRuns(st);
+        Assert.Same(before, V6PortAnalyzer.ConfirmForbiddenWalls(st, st.Schedule.ToIntArray2D(), before, budgetMs: 0L));
     }
 
     // 同じ局面で唯一の受け皿 s1 が両日とも休へ希望固定されると連鎖が実在しなくなり、

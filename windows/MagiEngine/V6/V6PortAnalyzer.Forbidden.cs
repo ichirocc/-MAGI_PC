@@ -11,6 +11,8 @@ public enum ForbiddenCellEscape
     Chain,
     /// <summary>代替は全て新たな禁止連続を作るが、隣接日調整（<see cref="V6SearchOperators.TryFixForbiddenRunViaAdjacentDay"/>）で崩せることを実証済み。</summary>
     Adjacent,
+    /// <summary>1 マスの変更で必須違反の合計は減るが、抜けた席の人員不足など別の無理が出る（「変更案を探す」は出さない。作り直せば採られる）。</summary>
+    Remake,
     /// <summary>本人の希望で固定（希望セルは wishLocked＝探索が動かさない。動かしても正味の HARD 件数が減らないときだけ名乗る。分類自体は下記の raw hard 件数比較で決まり重みには依存しない）。</summary>
     Pinned,
     /// <summary>全ての代替が塞がっている（新たな禁止連続・covU受け皿なし・代替シフトなし）。</summary>
@@ -24,7 +26,13 @@ public sealed record ForbiddenRunCell(
     string ShiftSymbol,
     ForbiddenCellEscape Escape,
     /// <summary>分類の根拠（代替の内訳件数など）。</summary>
-    string Detail);
+    string Detail,
+    /// <summary><see cref="ForbiddenCellEscape.Pinned"/> のうち、手で固定したマス（直すのは本人との相談でなく、勤務表で固定を外すこと）。</summary>
+    bool ByHand = false,
+    /// <summary><paramref name="ByHand"/> のうち、固定を外しても本人の希望で残るマス（希望が同じシフトか、希望のシフトへ動いても禁止の並びになる）。</summary>
+    bool AlsoWish = false,
+    /// <summary><see cref="ForbiddenCellEscape.Pinned"/> のうち、固定を外してもこのマスを変えるだけでは崩せないマス（代わりに入れるシフトか、抜けた席に入る人が要る）。</summary>
+    bool Stuck = false);
 
 /// <summary>禁止連続(c3n)違反 run 1件の診断（<see cref="CoverageShortfall"/>/<see cref="CoverageSurplus"/> と対の存在）。</summary>
 public sealed record ForbiddenRunDiag(
@@ -35,14 +43,24 @@ public sealed record ForbiddenRunDiag(
     string SeqLabel,
     IReadOnlyList<ForbiddenRunCell> Cells,
     /// <summary>run 全体の判定と次の一手の案内。</summary>
-    string Hint)
+    string Hint,
+    /// <summary>ほかの人や別の日との組み合わせまで探した結果（<see cref="V6PortAnalyzer.ConfirmForbiddenWalls"/>）。null＝まだ探していないか時間切れ。</summary>
+    bool? OneMove = null)
 {
-    public bool Escapable => Cells.Any(c =>
-        c.Escape == ForbiddenCellEscape.Free || c.Escape == ForbiddenCellEscape.Chain ||
-        c.Escape == ForbiddenCellEscape.Adjacent);
+    public bool Escapable => OneMove == true || Cells.Any(c => c.Escape is not (ForbiddenCellEscape.Pinned or ForbiddenCellEscape.Blocked));
 
-    /// <summary>全セルが本人の希望で固定＝辞書式意味論（pref &gt; c3n）の下で証明相当の壁。3.284.0 の区別を値で持つ（3.643.0）。</summary>
+    /// <summary>見つかっているのは、別の無理が出る手だけ（<see cref="ForbiddenCellEscape.Remake"/>）。</summary>
+    public bool RemakeOnly => Hint == V6PortAnalyzer.ForbiddenRemakeHint;
+
+    /// <summary>全セルが本人の希望か手の固定＝辞書式意味論（pref &gt; c3n）の下で証明相当の壁。3.284.0 の区別を値で持つ（3.643.0）。</summary>
     public bool Certified => Cells.Count > 0 && Cells.All(c => c.Escape == ForbiddenCellEscape.Pinned);
+
+    /// <summary><see cref="Certified"/> のうち、希望か手の固定を 1 か所変えれば崩せる run（<see cref="ForbiddenRunCell.Stuck"/> でない固定がある）。</summary>
+    public bool OneRelease => Certified && Cells.Any(c => !c.Stuck);
+    /// <summary>希望を 1 件変えるだけで崩せるマスがある。</summary>
+    public bool FreedByWish => Cells.Any(c => !c.Stuck && !c.ByHand);
+    /// <summary>手の固定を 1 つ外すだけで崩せるマスがある。</summary>
+    public bool FreedByUnpin => Cells.Any(c => !c.Stuck && c.ByHand && !c.AlsoWish);
 }
 
 /// <summary>
@@ -56,11 +74,14 @@ public sealed record ForbiddenRunDiagnosis(
 {
     public bool HasRuns => TotalRuns > 0;
 
-    /// <summary>全 run が構造的に塞がっている（＝このデータ・希望のままでは c3n を 0 にできない）。</summary>
+    /// <summary>全 run が塞がっている（固定だけでできた run と、試した手では崩せなかった run）。</summary>
     public bool AllBlocked => HasRuns && Runs.All(r => !r.Escapable);
 
     /// <summary>全 run が証明相当（全セル希望固定）で塞がっている。それ以外の塞がりは「探索手の全滅」＝経験的な壁（3.643.0）。</summary>
     public bool AllBlockedCertified => HasRuns && Runs.All(r => r.Certified);
+
+    /// <summary>塞がっているか、別の無理が出る手しか見つかっていない run のうち、証明相当でなく、組み合わせの手もまだ探していないもの。</summary>
+    public IReadOnlyList<ForbiddenRunDiag> UncheckedWalls => Runs.Where(r => (!r.Escapable || r.RemakeOnly) && !r.Certified && r.OneMove is null).ToList();
 
     /// <summary>診断ログ（エクスポートされる「MAGI ログ」に載る形式の文字列）。</summary>
     public IReadOnlyList<string> LogLines()
@@ -77,7 +98,8 @@ public sealed record ForbiddenRunDiagnosis(
                     ForbiddenCellEscape.Free => "崩せる",
                     ForbiddenCellEscape.Chain => "玉突きで崩せる",
                     ForbiddenCellEscape.Adjacent => "隣接日調整で崩せる",
-                    ForbiddenCellEscape.Pinned => "本人の希望",
+                    ForbiddenCellEscape.Remake => "作り直せば崩せる",
+                    ForbiddenCellEscape.Pinned => c.AlsoWish ? "希望と手で固定" : c.ByHand ? "手で固定" : "希望固定",
                     ForbiddenCellEscape.Blocked => "塞がり",
                     _ => c.Escape.ToString(),
                 };
@@ -96,14 +118,77 @@ public static partial class V6PortAnalyzer
     /// <summary>[3.712.0] 禁止の並びを玉突きか隣の日の調整で崩せるときの説明（画面は行に出さず「詳しく」に 1 回）。</summary>
     public const string ForbiddenChainHint = "1セルを変えるだけでは崩せませんが、複数人の入れ替え（玉突き）か隣の日の調整で崩せます。もう一度つくると直る場合があります";
 
+    /// <summary>崩すと別の無理が出るが、必須違反の合計は減るときの説明（希望や手の固定を外した直後、作り直す前にも出る）。</summary>
+    public const string ForbiddenRemakeHint = "崩すと、抜けた席の人員不足など別の無理が出ますが、必須違反の合計は減ります。もう一度つくると直る場合があります";
+
+    /// <summary>全部のマスが固定で、どれを 1 つ外しても崩せないとき（<see cref="ForbiddenRunCell.Stuck"/>）の次の一手。</summary>
+    public const string ForbiddenReleaseNotEnough = "1か所だけ変えても、崩せる手は見つかりませんでした。代わりに入れるシフトか、代わりに入れる人も増やしてください";
+
+    /// <summary>並びのセルだけでは塞がっているが、ほかの人や別の日と組み合わせると崩せるときの説明（<see cref="ConfirmForbiddenWalls"/>）。</summary>
+    public const string ForbiddenOneMoveHint = "この並びのマスだけでは崩せませんが、ほかの人や別の日と組み合わせると崩せます。勤務表のこの並びのセルから『変更案を探す』で直せます（当てると必須違反が減ります）";
+
+    /// <summary>塞がっている並びの説明のうち、試した範囲の部分。<see cref="ConfirmForbiddenWalls"/> が探し終えて無ければ <see cref="ForbiddenTriedWide"/> に替える。</summary>
+    public const string ForbiddenTriedCells = "各セルで試したのは 1 セルの変更・そのセルを起点にした人員の玉突き・隣の日の調整までで、" +
+        "いずれも不成立でした（複数日にまたがる 2 人の入れ替えなどは試していません）。";
+    public const string ForbiddenTriedWide = "各セルの変更・人員の玉突き・隣の日の調整のほか、ほかの人や別の日と組み合わせる手も探しましたが、崩せる手は見つかりませんでした。";
+
+    /// <summary>
+    /// 塞がっていると出た並び（<see cref="ForbiddenRunDiagnosis.UncheckedWalls"/>）に、画面の「変更案を探す」と同じ探索（<see cref="FixSuggester"/>、同じ規則）を
+    /// 職員ごとに 1 回かけて、崩す手が本当に無いかを確かめる。この並びを消して必須違反を減らす手（<see cref="BreaksForbiddenRun"/>）があれば
+    /// <see cref="ForbiddenRunDiag.OneMove"/>＝true（崩せる側へ移す）、探し終えて無ければ false。時間切れで見つからなかった並びはそのまま（確かめたと言わない）。
+    /// 多段の玉突きの段は、残り時間の半分・最長 1.5 秒まで（<see cref="FixSuggester"/> の決まり）＝無いことは不能の証明ではない。
+    /// 数秒かかるので、勤務表を待たせない別の仕事から呼ぶ。
+    /// </summary>
+    public static ForbiddenRunDiagnosis ConfirmForbiddenWalls(
+        MagiState state, int[][] schedule, ForbiddenRunDiagnosis diag, long budgetMs = Probe.WallBudgetMs)
+    {
+        var p = ScheduleUtil.CachedProblem(state);
+        var norm = ScheduleUtil.NormalizeSchedule(schedule, p);
+        var t0 = EngineClock.NowMs();
+        var result = new Dictionary<(int Staff, int Day, string Seq), bool>();
+        static (int, int, string) KeyOf(ForbiddenRunDiag r) => (r.StaffIndex, r.StartDay, r.SeqLabel);
+        foreach (var runs in diag.UncheckedWalls.GroupBy(r => r.StaffIndex))
+        {
+            var staff = runs.Key;
+            var left = Math.Min(Probe.WallPerStaffMs, budgetMs - (EngineClock.NowMs() - t0));
+            if (left <= 0) break;
+            var found = FixSuggester.SuggestResult(state, norm, focusStaff: staff, maxResults: int.MaxValue, deadlineMs: left, ejectionChain: true);
+            foreach (var r in runs)
+            {
+                var breaks = found.Suggestions.Any(s => s.DeltaHard < 0 && BreaksForbiddenRun(p, norm[staff], r, s.Ops));
+                if (breaks || !found.TimedOut) result[KeyOf(r)] = breaks;
+            }
+        }
+        if (result.Count == 0) return diag;
+        var after = diag.Runs.Select(r => !result.TryGetValue(KeyOf(r), out var breaks) ? r
+            : breaks ? r with { OneMove = true, Hint = ForbiddenOneMoveHint }
+            : r with { OneMove = false, Hint = r.Hint.Replace(ForbiddenTriedCells, ForbiddenTriedWide, StringComparison.Ordinal) });
+        return diag with { Runs = after.OrderBy(r => r.Escapable).ToList() };
+    }
+
+    /// <summary>案 <paramref name="ops"/> を当てると、並び <paramref name="run"/> の日のどれかが、どの禁止の並びにも入らなくなるか（セルの画面が「このセルの禁止の並びが消える案」と見分けるのと同じ物差し）。
+    /// 別の禁止の並びに替わるだけの案は、必須がほかで減っていても崩したと数えない。</summary>
+    private static bool BreaksForbiddenRun(Problem p, int[] row, ForbiddenRunDiag run, IReadOnlyList<FixCell> ops)
+    {
+        var after = (int[])row.Clone();
+        foreach (var op in ops) if (op.Staff == run.StaffIndex) after[op.Day] = op.ToShift;
+        var inRun = new bool[p.T];
+        foreach (var c in p.Cons3n)
+            for (var j0 = 0; j0 <= p.T - c.Seq.Length; j0++)
+                if (Enumerable.Range(0, c.Seq.Length).All(l => after[j0 + l] == c.Seq[l]))
+                    for (var l = 0; l < c.Seq.Length; l++) inRun[j0 + l] = true;
+        return run.Cells.Any(x => !inRun[x.DayIndex]);
+    }
+
     /// <summary>
     /// [3.280.0] 禁止連続(c3n)の「なぜ崩せないか」診断。<see cref="DiagnoseCoverage"/> と同じ設計思想:
     /// エンジンは変更せず現在の解だけを読み取り、違反 run の各セルについて「単一セル変更で崩せるか」を
     /// HARD 意味論（c3n 正味減・pref・covU 離脱穴）で厳密に分類する。
-    ///  - Free: 安全な代替あり＝適用すれば HARD が厳密に減る（isBetter は必ず採用）＝探索未到達の可能性。
+    ///  - Free: 安全な代替あり＝適用すれば HARD が厳密に減り、「変更案を探す」もその案を出す＝探索未到達の可能性。
     ///  - Chain: 離脱元が covU 化するが FindCovUChain（探索本体と同一関数・8 seed）で埋め直せることを実証。
     ///  - Adjacent: 代替は全て新たな禁止連続を作るが、隣接日調整（TryFixForbiddenRunViaAdjacentDay=
     ///    探索本体と同一関数）で崩せることを実証。
+    ///  - Remake: 代替へ動かすと必須の合計は減るが、別の無理が出るので「変更案を探す」は出さない＝作り直せば採られる。
     ///  - Pinned: 本人希望どおりのセルで、かつどの代替も<b>正味の HARD を減らせない</b>＝isBetter が正しく却下。
     ///    （3.311.0 で厳密化。旧実装は希望が一致した時点で無条件に固定扱いしており、1セルが複数の
     ///    禁止連続 fire に関与する局面で偽の壁を作っていた。）
@@ -119,6 +204,7 @@ public static partial class V6PortAnalyzer
         var p = ScheduleUtil.CachedProblem(state);
         var norm = ScheduleUtil.NormalizeSchedule(sched, p);
         var cov = ScheduleUtil.Coverage(p, norm);
+        var before = new Lazy<ViolationReport>(() => UnifiedViolationChecker.Check(state, norm));
         var runs = new List<ForbiddenRunDiag>();
         var seen = new HashSet<string>();   // 重複ルール（DuplicateSeq）由来の同一 run を1件に集約
         foreach (var c in p.Cons3n)
@@ -142,21 +228,24 @@ public static partial class V6PortAnalyzer
                     {
                         var j = j0 + l;
                         var cur = norm[i][j];
-                        cells.Add(DiagnoseForbiddenCell(state, p, norm, cov, i, j, cur));
+                        cells.Add(DiagnoseForbiddenCell(state, p, norm, cov, i, j, cur, before));
                     }
-                    // 手で固定したマスは希望と別に言う（直すのは本人との相談でなく、勤務表で固定を外すこと）。
                     var pinnedCells = cells.Where(x => x.Escape == ForbiddenCellEscape.Pinned).ToList();
-                    var byHand = pinnedCells.Where(x => p.Pinned(i, x.DayIndex)).ToList();
-                    var pinnedDays = string.Join("・", pinnedCells.Except(byHand).Select(x => x.DayLabel));
+                    var byHand = pinnedCells.Where(x => x.ByHand).ToList();
+                    var pinnedDays = string.Join("・", pinnedCells.Where(x => !x.ByHand || x.AlsoWish).Select(x => x.DayLabel));
                     var handDays = string.Join("・", byHand.Select(x => x.DayLabel));
                     string hint;
                     if (cells.Any(x => x.Escape == ForbiddenCellEscape.Free))
                     {
-                        hint = "安全に崩せる手があります。勤務表のこの並びのセルから『直し方を探す』で直せます（当てると必須違反が減ります）";
+                        hint = "安全に崩せる手があります。勤務表のこの並びのセルから『変更案を探す』で直せます（当てると必須違反が減ります）";
                     }
                     else if (cells.Any(x => x.Escape == ForbiddenCellEscape.Chain || x.Escape == ForbiddenCellEscape.Adjacent))
                     {
                         hint = ForbiddenChainHint;
+                    }
+                    else if (cells.Any(x => x.Escape == ForbiddenCellEscape.Remake))
+                    {
+                        hint = ForbiddenRemakeHint;
                     }
                     // [3.284.0/外部レビュー] 「証明」の強さを分ける: 全セル希望固定は「本人希望どおりの並びが
                     //   禁止パターンを構成」＝raw hard 件数の下で証明相当（分類は重みに依存しない）。それ以外の塞がり
@@ -166,22 +255,21 @@ public static partial class V6PortAnalyzer
                     {
                         hint = "固定どおりに入れると禁止の並びになります（" +
                             string.Join(" / ", new[] { pinnedDays.Length > 0 ? $"本人の希望: {pinnedDays}" : null, $"手で固定したマス: {handDays}" }.Where(x => x != null)) + "）。" +
-                            "固定を変えない限り、どう組んでもこの禁止の並びは残ります。勤務表で手の固定を外す" +
-                            (pinnedDays.Length > 0 ? "か、本人と相談して希望を1件調整" : "") + "してください" + ScoreHintOf(cells);
+                            "固定を変えない限り、どう組んでもこの禁止の並びは残ります。" +
+                            ForbiddenReleaseText(cells) + ScoreHintOf(cells);
                     }
                     else if (cells.All(x => x.Escape == ForbiddenCellEscape.Pinned))
                     {
                         hint = $"本人の希望どおりに入れると禁止の並びになります（本人の希望: {pinnedDays}）。" +
-                            "希望を変えない限り、どう組んでもこの禁止の並びは残ります。本人と相談して、どちらか1件の希望を調整してください" +
-                            ScoreHintOf(cells);
+                            "希望を変えない限り、どう組んでもこの禁止の並びは残ります。" +
+                            ForbiddenReleaseText(cells) + ScoreHintOf(cells);
                     }
                     else
                     {
                         hint = "全セルが塞がっています" +
                             (pinnedDays.Length > 0 ? $"（本人の希望: {pinnedDays}）" : "") +
                             (handDays.Length > 0 ? $"（手で固定したマス: {handDays}）" : "") +
-                            "。各セルで試したのは 1 セルの変更・そのセルを起点にした人員の玉突き・隣の日の調整までで、" +
-                            "いずれも不成立でした（複数日にまたがる 2 人の入れ替えなどは試していません）。" +
+                            "。" + ForbiddenTriedCells +
                             "周辺の希望を1件調整するか、担当を追加してください" + ScoreHintOf(cells);
                     }
                     var staffName = i >= 0 && i < state.StaffList.Count ? state.StaffList[i].Name : $"#{i}";
@@ -252,27 +340,60 @@ public static partial class V6PortAnalyzer
         cells.Any(c => c.Escape == ForbiddenCellEscape.Pinned && c.Detail.EndsWith(WishScoreHint, StringComparison.Ordinal))
             ? $"。{WishScoreHint}" : "";
 
-    private static ForbiddenRunCell DiagnoseForbiddenCell(
-        MagiState state, Problem p, int[][] norm, int[][] cov,
-        int i, int j, int cur)
+    /// <summary>全部のマスが希望か手の固定でできた禁止の並びの直し方。案内に並べた日の一部しか効かないときは、効く日を名指しする。</summary>
+    private static string ForbiddenReleaseText(List<ForbiddenRunCell> cells)
     {
-        var cell = DiagnoseForbiddenCellMoves(state, p, norm, cov, i, j, cur);
-        // 希望固定の徹底（規則 A）により、探索・研磨は希望どおりのセルを動かさない。崩せる手が見つかっても
-        //   それは希望を変える手＝利用者の操作なので、「探索未到達」に見せず希望固定として返す。
-        var wishHeld = p.WishLocked(i, j) && p.LockTo(i, j) == cur;
-        return wishHeld && cell.Escape is ForbiddenCellEscape.Free or ForbiddenCellEscape.Chain or ForbiddenCellEscape.Adjacent
-            ? cell with
-            {
-                Escape = ForbiddenCellEscape.Pinned,
-                Detail = p.Pinned(i, j) ? $"手で固定={cell.ShiftSymbol}（勤務表づくりは固定を動かしません。勤務表で固定を外せば崩せます）"
-                    : $"本人希望={cell.ShiftSymbol}（勤務表づくりは希望を動かしません。この希望を1件変えれば崩せます）",
-            }
-            : cell;
+        var open = cells.Where(c => !c.Stuck).ToList();
+        var wish = open.Where(c => !c.ByHand).ToList();
+        var unpin = open.Where(c => c.ByHand && !c.AlsoWish).ToList();
+        static string Days(List<ForbiddenRunCell> works) => string.Join("か", works.Select(c => c.DayLabel)) + "の";
+        var wishAsk = wish.Count < cells.Count(c => !c.ByHand || c.AlsoWish) ? Days(wish) + "希望を調整" : "希望を1件調整";
+        var unpinAsk = (unpin.Count < cells.Count(c => c.ByHand) ? Days(unpin) : "") + "手の固定を外";
+        return open.Count == 0 ? ForbiddenReleaseNotEnough
+            : wish.Count == cells.Count ? "本人と相談して、どちらか1件の希望を調整してください"
+            : wish.Count > 0 && unpin.Count > 0 ? $"勤務表で{unpinAsk}すか、本人と相談して{wishAsk}してください"
+            : wish.Count > 0 ? $"本人と相談して{wishAsk}してください"
+            : unpin.Count > 0 ? $"勤務表で{unpinAsk}してください"
+            : $"勤務表で{(open.Count < cells.Count ? Days(open) : "")}手の固定を外し、本人と相談してその日の希望も調整してください";
     }
 
+    private static ForbiddenRunCell DiagnoseForbiddenCell(
+        MagiState state, Problem p, int[][] norm, int[][] cov,
+        int i, int j, int cur, Lazy<ViolationReport> before)
+    {
+        // 縛った値が今の値と違うマスは、勤務表づくりも「変更案を探す」も、その値へしか動かさない。
+        var lockTo = p.WishLocked(i, j) ? p.LockTo(i, j) : -1;
+        var cell = DiagnoseForbiddenCellMoves(state, p, norm, cov, i, j, cur, lockTo >= 0 && lockTo != cur ? lockTo : null, lockTo == cur ? null : before.Value);
+        // 探索・研磨は希望どおりのセルを動かさない（規則 A）。崩せる手が見つかってもそれは固定を変える手＝利用者の操作なので
+        //   「探索未到達」に見せず、手が無いセルも「試した手では」に入れず、希望か手の固定として返す。
+        if (lockTo != cur) return cell;
+        var byHand = p.Pinned(i, j);
+        int? wish = p.WishFixed(i, j) ? p.Wish[i][j] : null;
+        // 固定や希望を外した設定で、同じ判定をもう一度行う（抜けた席に入る人がいなければ、外しても崩せない）。言ったとおりに外した直後の画面も同じ答えになる。
+        ForbiddenRunCell Without(MagiState s, int? only = null) => DiagnoseForbiddenCellMoves(s, new Problem(s), norm, cov, i, j, cur, only);
+        var unpinned = byHand ? state with { ManualPins = state.PinsOf().Where(m => m.Staff != i || m.Day != j).ToList() } : state;
+        // 固定を外すと、本人の希望があるマスは希望のシフトへ動く。
+        var toWish = byHand && wish is not null && wish != cur && Without(unpinned, only: wish).Escape != ForbiddenCellEscape.Blocked;
+        var free = toWish ? cell : Without(wish is null ? unpinned
+            : unpinned with { Wishes = unpinned.Wishes.Where(w => w.Key != $"{i},{j}").ToDictionary(w => w.Key, w => w.Value) });
+        var stuck = !toWish && free.Escape == ForbiddenCellEscape.Blocked;
+        if (cell.Escape == ForbiddenCellEscape.Pinned && !stuck && !byHand) return cell;
+        var alsoWish = byHand && wish is not null && !toWish && (wish == cur || !stuck);
+        var held = byHand && wish == cur ? $"本人希望と手の固定={cell.ShiftSymbol}（勤務表づくりはどちらも動かしません。"
+            : byHand ? $"手で固定={cell.ShiftSymbol}（勤務表づくりは固定を動かしません。"
+            : $"本人希望={cell.ShiftSymbol}（勤務表づくりは希望を動かしません。";
+        var then = stuck ? $"{(alsoWish ? "固定を外して希望を変えて" : byHand ? "固定を外して" : "この希望を変えて")}も、このマスだけでは崩せません: {free.Detail}）"
+            : alsoWish ? "勤務表で固定を外し、希望も変えれば崩せます）"
+            : byHand ? "勤務表で固定を外せば崩せます）" : "この希望を1件変えれば崩せます）";
+        return cell with { Escape = ForbiddenCellEscape.Pinned, Detail = held + then, ByHand = byHand, AlsoWish = alsoWish, Stuck = stuck };
+    }
+
+    /// <summary><paramref name="only"/>＝このシフトへ動かす手だけを見る（縛った値は、上限 0 でふだんは置かないシフトでも反映する）。
+    /// <paramref name="before"/>＝いまの盤面の検査結果。渡すと、必須が減る手のうち「変更案を探す」が出す手（別の所に必須違反を作らず、固定した回数も崩さない＝<see cref="FixSuggester"/> と
+    /// 同じ規則）だけを Free、ほかを Remake と呼ぶ。固定や希望を外した設定での見立てでは分けない。</summary>
     private static ForbiddenRunCell DiagnoseForbiddenCellMoves(
         MagiState state, Problem p, int[][] norm, int[][] cov,
-        int i, int j, int cur)
+        int i, int j, int cur, int? only = null, ViolationReport? before = null)
     {
         var label = DayLabel(state.StartDate, j);
         var curSym = ShiftSym(state, cur);
@@ -299,8 +420,16 @@ public static partial class V6PortAnalyzer
         }
         // 離脱で (cur, j) に covU 穴が空くか。空くなら FindCovUChain（探索本体と同一関数）で埋まるか実証する。
         var cnt = cur >= 0 && cur < p.K ? cov[j][cur] : 0;
-        var departureHole = cur >= 0 && cur < p.K && p.CovUCell(cur, j, cnt - 1) > p.CovUCell(cur, j, cnt);
+        var hole = cur >= 0 && cur < p.K ? p.CovUCell(cur, j, cnt - 1) - p.CovUCell(cur, j, cnt) : 0;
+        var departureHole = hole > 0;
         bool ChainFills(int[][] board) => V6PortAnalyzer.ChainFills(p, board, cur, j, exclude: i);
+        bool Offered(int m)
+        {
+            var tmp = norm.Copy2D();
+            tmp[i][j] = m;
+            return before is null || !ViolationIdentity.IntroducesHardViolation(before, UnifiedViolationChecker.Check(state, tmp)) &&
+                !V6SearchOperators.ExactPinRegression(p, norm, tmp);
+        }
 
         var c3nBlocked = 0;
         var noReceiver = 0;
@@ -313,8 +442,9 @@ public static partial class V6PortAnalyzer
         var extGain = p.ExtWishBanned(i, j, cur) ? 1 : 0;
         int? chainOk = null;   // Chain が成立した代替シフト
         int? adjOk = null;     // Adjacent が成立した代替シフト
+        int? remake = null;    // 必須の合計は減るが「変更案を探す」が出さない代替シフト
         var alts = 0;
-        foreach (var m in p.AllowedShiftsForStaff(i))
+        foreach (var m in only is { } o ? new[] { o } : p.AllowedShiftsForStaff(i))
         {
             if (m == cur || p.ExtBanned(i, j, m)) continue;   // 拡張希望の禁止へは最適化も置かない
             alts++;
@@ -326,13 +456,21 @@ public static partial class V6PortAnalyzer
             // 「新たな禁止連続を作る（＝そもそも c3n が減らない）」かどうかは pref 代とは別問題。
             //   両者を混ぜると、c3n は減るのに pref 代を払えないだけの代替まで隣接日調整へ流れてしまう。
             var createsNewRun = after >= firesBefore;
-            if (netOk)
+            // 必須の合計が減るか。抜けた席が不足しても、着いた先の不足・2 本以上の並び・担当外・希望外れが直れば減ることがある。
+            var mends = p.CovUCell(m, j, cov[j][m]) - p.CovUCell(m, j, cov[j][m] + 1) + (p.CanDo(i, cur) ? 0 : 1) +
+                (p.WishFixed(i, j) && p.Wish[i][j] == m ? 1 : 0);
+            if (netOk && !departureHole || !createsNewRun && after + prefCost + otherHard + hole - mends < firesBefore)
             {
-                if (!departureHole)
+                if (Offered(m))
                 {
                     return new ForbiddenRunCell(j, label, curSym, ForbiddenCellEscape.Free,
                         $"代替「{ShiftSym(state, m)}」へ変更可");
                 }
+                remake ??= m;
+                if (!departureHole) continue;
+            }
+            if (netOk)
+            {
                 // 離脱穴あり → 実際に動かした盤面で連鎖が埋まるかを実証。
                 if (chainOk == null)
                 {
@@ -360,12 +498,12 @@ public static partial class V6PortAnalyzer
                 if (adjOk == null && chainOk == null)
                 {
                     var tmp = norm.Copy2D();
+                    tmp[i][j] = m;   // 隣の日の並びは、このマスを変えたあとの形で見る
                     var extra = V6SearchOperators.TryFixForbiddenRunViaAdjacentDay(p, tmp, i, j, m, new JavaRandom(Probe.AdjacentSeed));
                     if (extra != null)
                     {
                         // 隣接日の手＋本セルの変更を適用し、本セルの離脱穴が残るなら連鎖で埋まるかまで確認。
                         foreach (var mv in extra) tmp[mv[0]][mv[1]] = mv[2];
-                        tmp[i][j] = m;
                         // [3.343.0] 多段手でも正味の HARD が減るかまで見る。3.311.0 で Pinned 判定へ
                         //   prefCost を入れたとき、この分岐（隣接日調整）には入れ忘れていた。隣接日調整は
                         //   この職員の複数日を動かすので、本セルだけでなく行全体の希望違反が増えうる。
@@ -402,6 +540,11 @@ public static partial class V6PortAnalyzer
         {
             return new ForbiddenRunCell(j, label, curSym, ForbiddenCellEscape.Adjacent,
                 $"「{ShiftSym(state, adjOkV)}」へ変更＋隣接日調整で成立");
+        }
+        if (remake is int remakeV)
+        {
+            return new ForbiddenRunCell(j, label, curSym, ForbiddenCellEscape.Remake,
+                $"「{ShiftSym(state, remakeV)}」へ変更すると必須違反の合計は減る（代わりに別の無理が出る）");
         }
         if (alts == 0)
         {

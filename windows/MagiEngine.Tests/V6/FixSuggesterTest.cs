@@ -93,6 +93,21 @@ public class FixSuggesterTest
         Assert.Single(fullFix);
     }
 
+    /// <summary>置けるシフトが 1 つも無い人がいても、ほかの人の案を探し終える（旧: 1 日の総当たりが空の候補で落ち、案が 1 件も出なかった）。</summary>
+    [Fact]
+    public void APersonWithNoPlaceableShiftDoesNotStopTheSearch()
+    {
+        var st = MinimalState.Build(
+            startDate: "2026-01-01", endDate: "2026-01-01",
+            shifts: new List<Shift> { new("休", "休", "", "", ShiftRole.Rest), new("D", "D", "1", "") },
+            groups: new List<Group> { new("G0", "G0"), new("G1", "G1") }, staffList: new List<Staff> { new("A", 0), new("B", 0), new("C", 1) }, use2Patterns: false,
+            groupShift: new List<IReadOnlyList<int>> { new List<int> { 1, 1 }, new List<int> { 0, 0 } },
+            groupShiftApt: new List<IReadOnlyList<string>> { new List<string> { "", "" }, new List<string> { "", "" } },
+            schedule: new List<IReadOnlyList<int>> { new List<int> { 0 }, new List<int> { 0 }, new List<int> { 0 } });
+        var found = FixSuggester.Suggest(st, st.Schedule.ToIntArray2D(), deadlineMs: 8000L);
+        Assert.Contains(found, r => r.Ops.SequenceEqual(new[] { new FixCell(0, 0, 1) }) && r.DeltaHard < 0);
+    }
+
     /// <summary>[Android 3.507.4 同期] 下限割れ（lo=2）でも上限 0 のシフトは連鎖でも置かない＝最適化器（MayPlace）と同じ。</summary>
     [Fact]
     public void ChainDoesNotPlaceShiftsWithZeroCap()
