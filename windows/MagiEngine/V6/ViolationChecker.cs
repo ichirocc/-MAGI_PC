@@ -864,11 +864,19 @@ public sealed record ScheduleRunResult(
     /// <summary>1人に解決する氏名の行が CSV に2行以上あった職員（後の行が前の行を上書きした）。</summary>
     IReadOnlyList<string>? DuplicateRowNames = null,
     /// <summary>ヘッダが実日付形式（M/D(曜)）のとき、今の期間の同じ列の日付と食い違う列の数。</summary>
-    int HeaderDateMismatches = 0)
+    int HeaderDateMismatches = 0,
+    /// <summary>CSV にいて今のデータにいない職員（CSV の表記のまま）。この人の行は取り込まない。</summary>
+    IReadOnlyList<string>? UnlistedNames = null,
+    /// <summary>途中の空行で読み終えたとき、その行（1 始まり）。その後ろにだけ行があった職員の数は StaffAfterBlank。どちらも無ければ 0。</summary>
+    int BlankRow = 0,
+    int StaffAfterBlank = 0,
+    /// <summary>期間の最後の日より後ろの列にあった勤務のセル数（取り込まない）。</summary>
+    int CellsBeyondPeriod = 0)
 {
     public IReadOnlyList<string> UnknownSymbols { get; init; } = UnknownSymbols ?? Array.Empty<string>();
     public IReadOnlyList<string> AmbiguousNames { get; init; } = AmbiguousNames ?? Array.Empty<string>();
     public IReadOnlyList<string> DuplicateRowNames { get; init; } = DuplicateRowNames ?? Array.Empty<string>();
+    public IReadOnlyList<string> UnlistedNames { get; init; } = UnlistedNames ?? Array.Empty<string>();
 }
 
 // LightOptimizeResult (also declared in MirrorCore.kt) is deferred to phase 5 (SA optimizer

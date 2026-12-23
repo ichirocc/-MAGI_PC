@@ -58,7 +58,7 @@ UD（高コントラスト, `mode=3`）＝白地＋黒境界＋濃色ロール�
 `display/headline`＝数値ヒーロー、`title`＝カード見出し、`body`＝説明、`label`＝チップ/凡例。
 
 ### 3.4 角丸（`MagiTheme` Shapes）
-`extraSmall 10 / small 12 / medium 14 / large 18 / extraLarge 24`（dp）。**任意 dp の角丸を新規に使わない**。
+`extraSmall 10 / small 10 / medium 26 / large 18 / extraLarge 28`（dp）。**任意 dp の角丸を新規に使わない**。
 
 ### 3.5 余白（`MagiTokens.MagiSpacing`）
 4dp グリッド：`xs4 / sm8 / md12 / lg16 / xl20`、`section20`（カード間）、`screenH16`（画面左右）。

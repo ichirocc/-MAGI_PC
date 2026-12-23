@@ -17,8 +17,7 @@
       （どのタブを見ていても通知が見える＝Kotlin原本と同じ「シェル全体で1つ」の通知面）。
     -->
     <!-- [2026-09-10, ユーザー報告「配色が見にくい」] RequestedTheme を明示しない既定では WinUI3 が
-         OS のダーク/ライト設定へ追従する。Android原本は MainActivity.kt:43 で MagiTheme(3)＝UD高
-         コントラスト配色を常に固定で呼び出し、システム設定を一切見ない（D8「外観はUD固定」）。
+         OS のダーク/ライト設定へ追従する。Android原本はシステムの明暗の設定を一切見ない（配色は 1 つ）。
          WinUI 側に同じ強制が無かったため、OS がダークモードのとき既定スタイルの未上書き部分（既定の
          ボタン/スクロールバー等の chrome）だけダーク化し、MagiTheme.xaml のブランド色（白背景・
          黒文字の高コントラスト固定）と混ざって一貫性のない見た目になっていたと考えられる。
@@ -32,17 +31,15 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- [phase9 #23] トップバー（Kotlin原本 MagiTopBar）: MAGI チップ＋節名＋状態バッジ（実行中/配布可/必須違反N/未計算）。 -->
-        <Grid Grid.Row="0" Padding="16,10" ColumnSpacing="10" Background="{StaticResource MagiSurfaceVariantBrush}">
+        <!-- [phase9 #23] トップバー（Kotlin原本 MagiTopBar）: MAGI の文字＋節名＋状態バッジ（実行中/配布可/必須違反N/未計算）。 -->
+        <Grid Grid.Row="0" Padding="16,10" ColumnSpacing="10" Background="{StaticResource MagiBackgroundBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Background="{StaticResource MagiPrimaryBrush}" CornerRadius="{StaticResource MagiCornerCapsule}" Padding="12,4">
-                <TextBlock Text="MAGI" FontWeight="Bold" Foreground="{StaticResource MagiOnPrimaryBrush}" />
-            </Border>
-            <TextBlock x:Name="SectionTitleText" Grid.Column="1" VerticalAlignment="Center" Opacity="0.8" />
+            <TextBlock Grid.Column="0" Text="MAGI" VerticalAlignment="Center" Style="{StaticResource MagiTitleMediumTextStyle}" FontWeight="Bold" Foreground="{StaticResource MagiPrimaryBrush}" />
+            <TextBlock x:Name="SectionTitleText" Grid.Column="1" VerticalAlignment="Center" Opacity="0.8" AutomationProperties.HeadingLevel="Level1" />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                 <!-- [3.670.0] 札の前に自動作成の状態（「未計算」では、警告が今の勤務表の評価か分からなかった）。 -->
                 <!-- [3.701.0] 自動保存に失敗しているときだけ error 色の語（押すと保存の失敗のダイアログ）。 -->
@@ -80,7 +77,10 @@
                 <NavigationViewItem Content="分析" Tag="analysis" />
                 <NavigationViewItem Content="設定" Tag="settings" />
             </NavigationView.MenuItems>
-            <ContentControl x:Name="HostContent" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            <!-- 本文の地。勤務表のセルの輪郭（A11y.LowContrastOutline）はこの色と比べる。色はコードで入れる（ハイコントラストでは塗らない）。 -->
+            <Grid x:Name="HostGround">
+                <ContentControl x:Name="HostContent" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            </Grid>
         </NavigationView>
 
         <!-- [phase9 #23] 下部コマンドバー（Kotlin原本 BottomCommandBar）: 元に戻す／やり直し（できるときだけ）＋主ボタン（やめる／勤務表をつくる／再作成する）。 -->

@@ -71,6 +71,19 @@ public class Review3686Test
         Assert.True(t.StartsWith("要調整 3回（開始7回）", StringComparison.Ordinal), t);
     }
 
+    /// <summary>[Android 3.727.168] 枠（組む時間＋仕上げと玉突き）を使い切ったあとも救済などで続く回は「残り 0:00」と言わない（終わったと思って止めると結果は残らない）。</summary>
+    [Fact]
+    public void progressSaysFinishingWhenTheTimeFrameIsUsedUp()
+    {
+        var frame = (300 + V6FinalPort.PostReserveSec + V6FinalPort.ChainReserveSec) * 1000L;
+        var ui = new UiState { BudgetSec = 300, ElapsedMs = frame - 65_000L };
+        Assert.EndsWith("  ・  残り 1:05", CellSheetLogic.ProgressSummary(ui));
+        ui.ElapsedMs = frame;
+        Assert.EndsWith("  ・  仕上げ中", CellSheetLogic.ProgressSummary(ui));
+        ui.ElapsedMs = frame + 20_000L;
+        Assert.EndsWith("  ・  仕上げ中", CellSheetLogic.ProgressSummary(ui));
+    }
+
     [Fact]
     public void topFixResolvedOnlyWhenBoardAndOpsMatch()
     {

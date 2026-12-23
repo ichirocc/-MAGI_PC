@@ -197,7 +197,7 @@ public class C1PlateauDiagnosisTest
             [(1, 1, 0)] = new Dictionary<string, int> { [C1PlateauDiagnosis.REASON_PIN] = 40 },
         });
         Assert.Equal(1, d.Entries.First().Staff);
-        Assert.True(d.LogLines().First().Contains("窓の要件"), "ログ先頭は残存件数を名乗る");
+        Assert.True(d.LogLines().First().Contains("期間の制約"), "ログ先頭は残存件数を名乗る");
     }
 
     // --- [3.331.0/実機ログ] 巡ごとの観測を合算する ---

@@ -3,9 +3,9 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!--
-      [フェーズ9→デザイントークン] Kotlin原本 MainActivity.kt の `MagiTheme`（D8決定「外観は UD
-      モードのみ」により実際に出荷されるのは mode=3=高コントラスト配色のみ）と MagiTokens.kt の
-      色ロールを、WinUI3 のリソースキーへ移植する。
+      [フェーズ9→デザイントークン] Kotlin原本 MainActivity.kt の `MagiTheme`（3.727.161 までの
+      mode=3=UD 高コントラスト配色）と MagiTokens.kt の色ロールを、WinUI3 のリソースキーへ移植する。
+      Android は 3.727.162 で別の配色へ替わり、この配色を使うのは Windows だけ。
 
       [スコープ] Compose の Material3 ColorScheme（30ロール超・Typography・Shapes・WCAGコントラスト
       ヘルパー）の全面移植ではなく、①ブランド色を再利用できる名前付きブラシとして定義し、
@@ -28,7 +28,7 @@
       参照する想定（既存 Views の手書きリテラルの置換は本コミットの対象外＝複数エージェント並行作業に
       よる同一ファイル競合を避けるため、トークン定義のみここへ追加する）。
     -->
-    <!-- ===== ブランド色（Kotlin原本 MagiTheme mode=3=高コントラスト、唯一の出荷配色） ===== -->
+    <!-- ===== ブランド色（Android 3.727.161 までの MagiTheme mode=3=UD 高コントラスト） ===== -->
     <Color x:Key="MagiPrimaryColor">#FF00504A</Color>
     <Color x:Key="MagiOnPrimaryColor">#FFFFFFFF</Color>
     <Color x:Key="MagiPrimaryContainerColor">#FF003732</Color>
@@ -105,22 +105,29 @@
     <!-- ===== タイポグラフィスケール（Kotlin原本 MainActivity.kt の Typography(t) を移植。
          sp→pt を同値のまま使用。LineHeight は各サイズの Kotlin lineHeight 値） ===== -->
     <Style x:Key="MagiDisplaySmallTextStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="34" />
-        <Setter Property="FontWeight" Value="Normal" />
-        <Setter Property="LineHeight" Value="40" />
+        <Setter Property="FontSize" Value="40" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="LineHeight" Value="46" />
+        <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+    </Style>
+    <Style x:Key="MagiHeadlineMediumTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="LineHeight" Value="34" />
     </Style>
     <Style x:Key="MagiHeadlineSmallTextStyle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="24" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="LineHeight" Value="32" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="LineHeight" Value="30" />
+        <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
     </Style>
     <Style x:Key="MagiTitleLargeTextStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="20" />
+        <Setter Property="FontSize" Value="22" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="LineHeight" Value="28" />
     </Style>
     <Style x:Key="MagiTitleMediumTextStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="17" />
+        <Setter Property="FontSize" Value="18" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="LineHeight" Value="24" />
     </Style>

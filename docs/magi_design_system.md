@@ -34,9 +34,9 @@ Apple直コピーではなく **Jetpack Compose / Material 3 に自然に落と�
 > 旧 Tailwind 系の HEX を載せ続け、**実装と一致しない状態で「実装済」と称していた**。値はコードを見る。
 > ここに置くのは**コードから読み取れない規則**だけ。
 
-- **外観は UD（高コントラスト・白地）固定**（D8 / 3.121.0）。`MagiTheme(mode)` は 0=システム / 1=明 /
-  2=暗 / 3=UD を今も持つが、`MainActivity` は **3 を直指定**し、設定タブのテーマ選択は撤去済み。
-  明/暗の定義は復活可能な形で温存している。
+- **Windows の配色は UD（高コントラスト・白地）の 1 つ**（`windows/MagiApp.WinUI/Styles/MagiTheme.xaml`）。
+  Android は 3.727.162 で D8「外観は UD 固定」を解除し、別の配色（紙色の地と白いカード）へ替わった。
+  どちらも端末の明暗の設定には追従せず、設定に配色の選択は無い。
 - ロールの意味: `primary`=CTA・実行中 / `tertiary`=成功・配布可 / `error`=重大違反 /
   `surfaceVariant`=副次面 / `outline`=境界 / `onSurfaceVariant`=補助テキスト。
 - **純黒本文を使わない・重い影を使わない**（`design_lint` P1/P3 が機械検査）。階層は境界と surface トーンで作る。
@@ -79,9 +79,9 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 ## 2. Shape / Spacing / Elevation
 
 ### 2.1 Shapes（実装済 / `MainActivity.MagiTheme`）
-`extraSmall 10 / small 12 / medium 14 / large 18 / extraLarge 24`（dp, RoundedCorner）。
-- chip・入力 = `extraSmall`(10) / カード = `medium`(14) / タイル・シート = `large`(18) /
-  ピル・チップ（完全な丸） = `CircleShape`(999相当)。
+`extraSmall 10 / small 10 / medium 26 / large 18 / extraLarge 28`（dp, RoundedCorner。Windows は `MagiTheme.xaml` の `MagiCornerXS` 10・`MagiCornerSM` 26・`MagiCornerMD` 18・`MagiCornerLG` 28・`MagiCornerCapsule`）。
+- 入力・カードの中の面 = `extraSmall`/`small`(10) / カード・一覧の入れ物 = `medium`(26) / シート = `extraLarge`(28) /
+  1 行の札・チップ・切替 = カプセル。
 - **任意の dp を新規に使わない**（`design_lint` P4 がラチェット監視・3.409.6 で baseline 0 まで下げ済み）。
 
 ### 2.2 Spacing（実装済 / `MagiTokens.kt`・`object MagiSpacing`）
@@ -104,6 +104,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 ### 2.3 Elevation
 影はごく薄く。Card は `CardDefaults.cardElevation(1.dp)` 相当（既定の tonal でも可）。
 過度な影は使わず、面（surface/surfaceVariant）と outline で分離する。
+上部バーは影 0・地は `background`。
 
 ---
 
@@ -111,19 +112,20 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 
 | ロール | size/weight | 用途 |
 |---|---|---|
-| `displaySmall` | 34 Bold | 大数値（スコア等） |
-| `headlineSmall` | 24 Bold | 画面タイトル |
-| `titleLarge` | 20 SemiBold | セクションタイトル |
-| `titleMedium` | 17 SemiBold | カード見出し |
+| `displaySmall` | 40 Bold（行高 46・等幅数字） | 大数値（数値ヒーロー・スコア等） |
+| `headlineMedium` | 28 Bold（行高 34） | 各タブの画面名 |
+| `headlineSmall` | 24 Bold（行高 30・等幅数字） | カード内の主数値・画面タイトル |
+| `titleLarge` | 22 SemiBold（行高 28） | ダイアログ・シートの題、セクションタイトル |
+| `titleMedium` | 18 SemiBold | カード見出し |
 | `titleSmall` | 16 SemiBold | 行タイトル |
 | `bodyLarge/Medium/Small` | 17/16/14 | 本文・補助 |
 | `labelLarge/Medium` | 16/14 | ボタン・ラベル |
 | `labelSmall` | 14 Medium | チップ・凡例・補足の**下限**（11sp→13→14 と継続して底上げ） |
 
 ルール: 画面タイトル大・本文静か・**数値最大**。`sp` はシステム文字サイズに追従。
-本文・ラベル層は実機の「文字が小さい」指摘を受けて +1sp 底上げ済み（最小 tier=14sp）。見出し層
-（title/headline/display）は密な表の折返しを避けるため据え置き＝**この2層は同じ数字にならない**。
-大数値は `displaySmall`（34）を基準にし、特に強調する箇所のみ `fontSize=44.sp` をローカル指定。
+本文・ラベル層は実機の「文字が小さい」指摘を受けて +1sp 底上げ済み（最小 tier=14sp）。そのとき見出し層は据え置き、
+のち `displaySmall` 34→40・`titleLarge` 20→22・`titleMedium` 17→18・`headlineMedium` 28 新設＝**この2層は同じ数字にならない**。
+大数値は `displaySmall`（40）を使う。
 
 ---
 
@@ -154,7 +156,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 ```kotlin
 @Composable fun MagiStatCard(label: String, value: String, accent: Color? = null, modifier: Modifier = Modifier)
 ```
-- value=`displaySmall`(34 Bold)、label=`labelMedium`+`onSurfaceVariant`。
+- value=`headlineSmall`(24 Bold・等幅数字)、label=`labelMedium`+`onSurfaceVariant`。
 - accent 指定時は value をその色に。複数並置は `Row{ Modifier.weight(1f) }`。
 
 ### 4.4 MagiQuickActionTile ⬜（`QuickActionTile` は**存在しない**。3.409.10 で ✅ を訂正）
@@ -179,7 +181,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 ```kotlin
 @Composable fun MagiScoreGauge(score: Int, max: Int = 100, label: String, sub: String? = null)
 ```
-- 中央に大数値（`fontSize=44.sp` Bold）、下に細い `LinearProgressIndicator(progress=score/max)`。
+- 中央に大数値（`displaySmall`＝40 Bold・等幅数字）、下に 8dp の `LinearProgressIndicator(progress=score/max)`。
 - 色: score高=green / 中=blue / 低=orange（しきい値は呼び出し側）。
 - 用途: 分析タブの総合スコア、ホームの満足度（`CopilotCard` の満足度行を置換可）。
 
@@ -194,7 +196,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 ```kotlin
 @Composable fun MagiTagChip(text: String, color: Color, leadingIcon: ImageVector? = null)
 ```
-- `CircleShape` / 高さ24–32dp / `color.copy(alpha=.16f)` 背景 + `color` 文字。
+- カプセル / 枠なし / `color.copy(alpha=.14f)` 背景 + `ensureReadable` を通した `color` 文字 / 余白 横 12・縦 8dp（Windows は横 12・縦 4）。
 - 用途: シフト種別・制約タグ・希望タグ・違反タグ・グループタグ。
 
 ### 4.9 MagiListRow ⬜（Reminders の軽い一覧）
@@ -317,7 +319,7 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 > `WeightTableCard`（直す優先順位）は 3.127.0 で**設定タブへ移動**した。
 
 ### 5.5 設定 ✅
-外観(`AppearanceCard`：片手モード ＋ かんたん/プロ。**テーマ選択は D8/3.121.0 で撤去し UD 固定**) /
+外観(`AppearanceCard`：片手モード ＋ かんたん/プロ。配色の選択は無い) /
 シフトの表示色(`ShiftColorCard`) / 違反種別の色(`ColorSettingsView`) / 直す優先順位(`WeightTableCard`) /
 **最適化設定**(`SettingsCard`：並列・時間予算・計算方式・仕上げ最適化・版表示) /
 データ(`DataActionsCard`：JSON/CSV入出力・コンポーネント別出力) /

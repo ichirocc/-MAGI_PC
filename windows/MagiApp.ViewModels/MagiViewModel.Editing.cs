@@ -151,13 +151,14 @@ public sealed partial class MagiViewModel
         if (OptimizeInFlight()) { Ui.Message = BusyEditMessage(); Ui.MessageIsError = true; return; }
         var sched = _currentSchedule;
         if (sched is null) return;
-        // 計算中にもう一度押されたら新しく始めない（同じ盤面から計算が重なるだけ、Android 3.727.133）
-        if (_equalizeRunning) return;
+        // 計算中にもう一度押されたら新しく始めない（同じ盤面から計算が重なるだけ、Android 3.727.133）。黙って捨てず知らせる。
+        if (_equalizeRunning) { PostOpNotice(CellSheetLogic.GroupEqualizeBusy, undoable: false); return; }
         var snap = sched.Copy2D();
-        // 焼きなましで 1〜数秒かかるので画面を止めない。計算中に勤務表が変わったら当てない。
+        PostOpNotice(CellSheetLogic.GroupEqualizeComputing, undoable: false);
+        // 焼きなましで数秒〜十数秒かかるので画面を止めない。計算中に勤務表が変わったら当てない。長い走りを足す boost は常に使う（Android の画面と同じ、3.727.165）。
         GroupCountEqualizer.Result r;
         _equalizeRunning = true;
-        try { r = await Task.Run(() => GroupCountEqualizer.Apply(st, snap, shifts)); }
+        try { r = await Task.Run(() => GroupCountEqualizer.Apply(st, snap, shifts, boost: true)); }
         finally { _equalizeRunning = false; }
         // 計算中（1〜数秒）に作成が始まっていたら当てない＝作成中の盤面をその場で書き換えない（Android 3.727.125）
         if (OptimizeInFlight() || !ReferenceEquals(_state, st) || !ReferenceEquals(_currentSchedule, sched)
@@ -171,7 +172,7 @@ public sealed partial class MagiViewModel
 
     private void ApplyGroupEqualize(MagiState st, int[][] sched, IReadOnlySet<int>? shifts, GroupCountEqualizer.Result r)
     {
-        if (r.Swaps == 0) { PostOpNotice(CellSheetLogic.GroupEqualizeNone, undoable: false); return; }
+        if (r.Swaps == 0) { PostOpNotice(r.NoTarget ? CellSheetLogic.GroupEqualizeNoTarget : CellSheetLogic.GroupEqualizeNone, undoable: false); return; }
         PushUndo();
         for (var i = 0; i < sched.Length; i++) for (var j = 0; j < sched[i].Length; j++) sched[i][j] = r.Schedule[i][j];
         _currentSchedule = sched;
@@ -255,7 +256,7 @@ public sealed partial class MagiViewModel
     /// [3.335.0/外部レビュー P1] 「他の案」は可変 static でなく <c>HandleOptimize</c> の返り値から
     /// 受け取る（実行が重なると static は新しい実行の値に置き換わり、別の実行の候補を掴み得た）。
     /// </summary>
-    internal async System.Threading.Tasks.Task CaptureAlternatives(IReadOnlyList<int[][]> source)
+    internal async System.Threading.Tasks.Task CaptureAlternatives(IReadOnlyList<int[][]> source, System.Threading.CancellationToken ct = default)
     {
         var st = _state;
         if (st is null) return;
@@ -285,6 +286,7 @@ public sealed partial class MagiViewModel
             }).ToList();
             return (sorted, rs);
         });
+        ct.ThrowIfCancellationRequested();
         _alternativeScheds = alts;
         Ui.Alternatives = rows.Select(r => r.Text).ToList();
         Ui.AlternativesWorse = rows.Select(r => r.Worse).ToList();
@@ -334,16 +336,18 @@ public sealed partial class MagiViewModel
         Ui.MessageIsError = false;
         Ui.Message = $"他の案 {i + 1} を適用（違反数を再計算中…）";
         AutoSave();
-        // [Android 3.475.0] 再検査は _checkSeq に乗せる＝案1→案2 と続けて押したとき先の案の報告で上書きしない。
+        // [Android 3.475.0] 再検査は _checkSeq と _checkCts に乗せる＝案1→案2 と続けて押したとき、先の案の報告で上書きしない（診断を待っている間も）。
         var seq = ++_checkSeq;
         _checkCts?.Cancel();
-        LastApplyAlternativeTask = ApplyAlternativeCoreAsync(i, sch, st, seq);
+        var cts = new System.Threading.CancellationTokenSource();
+        _checkCts = cts;
+        LastApplyAlternativeTask = ApplyAlternativeCoreAsync(i, sch, st, seq, cts.Token);
     }
 
     /// <summary>[テスト可視性のための追加] <see cref="ApplyAlternative"/> が起動する背景再チェック。</summary>
     internal System.Threading.Tasks.Task? LastApplyAlternativeTask { get; private set; }
 
-    private async System.Threading.Tasks.Task ApplyAlternativeCoreAsync(int i, int[][] sch, MagiState fallbackSt, long seq)
+    private async System.Threading.Tasks.Task ApplyAlternativeCoreAsync(int i, int[][] sch, MagiState fallbackSt, long seq, System.Threading.CancellationToken ct)
     {
         // [3.392.0] 盤面は呼出元で既に差し替わっている。ここが例外で落ちると報告だけ届かず
         //   「盤面は変わったのに違反数は前の案のまま」になるので、必ず理由を残す。
@@ -355,12 +359,12 @@ public sealed partial class MagiViewModel
             {
                 ui.MessageIsError = false;
                 ui.HasResult = true;
-                ui.EngineRan = false;
+                ui.EngineRan = true;
                 ui.RanBeforeEdit = false;
                 ui.RelaxedBoard = false;
                 ui.KeptPrevious = false;
                 ui.Message = $"他の案 {i + 1} を適用しました: {AnalysisTriage.ReportCountsText(rep.Breakdown)}";
-            });
+            }, ct: ct);
             LogOp("I", $"他の案 {i + 1} を適用 必須={rep.Hard} 合計={rep.Total}");
         }
         catch (System.OperationCanceledException) { throw; }
@@ -2007,7 +2011,7 @@ public sealed partial class MagiViewModel
     }
 
     /// <summary>表示だけの変更（ShiftColors はエンジンに影響しない＝<see cref="StateFingerprint"/> も読まない）。他の案・改善提案を消さず
-    /// 検査も回さない。直前の undo がこの経路で差が表示色だけなら積み増さない（見本色の試行を1つの「元に戻す」に）。</summary>
+    /// 検査も回さない。直前の undo が同じ色の対象への変更で差が表示色だけなら積み増さない（見本色の試行を1つの「元に戻す」に）。</summary>
     internal void ApplyDisplayOnly(MagiState ns)
     {
         var st = _state;
@@ -2016,11 +2020,11 @@ public sealed partial class MagiViewModel
         if (StructuralEditBlocked()) return;
         var top = _undoStack.Last?.Value;
         var sched = _currentSchedule;
-        var continuing = top is { DisplayEdit: true } && sched is not null && top.Schedule.Length == sched.Length &&
-            top.Schedule.Zip(sched).All(r => r.First.AsSpan().SequenceEqual(r.Second)) &&
-            top.State with { ShiftColors = st.ShiftColors } == st;
+        var key = DisplayOnlyUndo.ColorKey(st.ShiftColors, ns.ShiftColors);
+        var continuing = top is not null && top.ColorKey == key && sched is not null &&
+            DisplayOnlyUndo.DiffersOnlyInColors(top.State, top.Schedule, st, sched);
         if (continuing) { _redoStack.Clear(); Ui.CanRedo = false; }
-        else PushUndo(invalidate: false);
+        else PushUndo(invalidate: false, colorKey: key);
         _state = ns;
         Ui.StructureEdited = true;
         ApplyShiftColorsToUi(ns);

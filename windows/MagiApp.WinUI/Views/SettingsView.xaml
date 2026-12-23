@@ -40,7 +40,7 @@
             <StackPanel Spacing="4">
                 <Button x:Name="BackgroundRunButton" Content="バックグラウンドで勤務表をつくる" Click="OnBackgroundRunClick" HorizontalAlignment="Stretch" MinHeight="48" />
                 <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8"
-                           Text="ほかのタブで編集しながら組めます。結果は今の勤務表より良いときだけ置き換えます。ウィンドウを閉じると止まります。" />
+                           Text="組んでいる間もほかのタブを見られます（編集は終わってからです）。結果は今の勤務表より良いときだけ置き換えます。ウィンドウを閉じると止まります。" />
             </StackPanel>
 
             <!-- [Android 3.615.0同期] 探索スイッチ群を 2 択 1 つに統合（ユーザー決定）。 -->
@@ -204,7 +204,7 @@
                         Click="OnImportRosterClick" HorizontalAlignment="Stretch" />
             </StackPanel>
 
-            <TextBlock Text="ログ" Style="{StaticResource MagiTitleSmallTextStyle}" Margin="0,8,0,0" />
+            <TextBlock Text="ログ" Style="{StaticResource MagiTitleSmallTextStyle}" Margin="0,8,0,0" AutomationProperties.HeadingLevel="Level2" />
             <StackPanel Spacing="8">
                 <Button x:Name="ExportLogsButton" Content="操作ログを書き出す（テキスト）" Click="OnExportLogsClick" HorizontalAlignment="Stretch" />
                 <Button x:Name="ExportLogsJsonButton" Content="操作ログを書き出す（JSON）" Click="OnExportLogsJsonClick" HorizontalAlignment="Stretch" />

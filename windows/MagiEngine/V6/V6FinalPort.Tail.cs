@@ -220,4 +220,14 @@ public static partial class V6FinalPort
             return $"違反総数が悪化しました: {before.Total} -> {after.Total}";
         return null;
     }
+
+    /// <summary>回数固定だけが止めた手の記録を合わせる（後処理と上限 0 の日の救済、Android 3.727.170）。どちらも無ければ null。</summary>
+    internal static PinBlockAttribution? MergedPinBlocks(params PinBlockAttribution?[] of)
+    {
+        var all = of.Where(b => b is not null).ToList();
+        if (all.Count == 0) return null;
+        var merged = new PinBlockAttribution();
+        foreach (var b in all) merged.Merge(b!);
+        return merged;
+    }
 }

@@ -310,6 +310,26 @@ public sealed record AnalysisTriage(
     public static string AnalysisCountLine(string hardLabel, string softLabel) => $"必須{hardLabel} · 要調整{softLabel}";
 
     /// <summary>
+    /// 一文のうち大きく描く数字の範囲（両端を含む。Kotlin <c>analysisHeroDigits</c>）。件数の一文（<see cref="AnalysisCountLine"/>）の
+    /// 「必須…」の側の数字だけ（「必須3件・2人 · 要調整12件」なら 3 と 2）。件数でない一文は空＝大きくしない。
+    /// </summary>
+    public static IReadOnlyList<(int Start, int End)> AnalysisHeroDigits(string sentence)
+    {
+        var end = sentence.IndexOf(" · 要調整", StringComparison.Ordinal);
+        if (end < 0 || !sentence.StartsWith("必須", StringComparison.Ordinal)) return Array.Empty<(int, int)>();
+        var res = new List<(int Start, int End)>();
+        for (var i = 0; i < end; i++)
+        {
+            if (sentence[i] is < '0' or > '9') continue;
+            var j = i;
+            while (j + 1 < end && sentence[j + 1] is >= '0' and <= '9') j++;
+            res.Add((i, j));
+            i = j;
+        }
+        return res;
+    }
+
+    /// <summary>
     /// 分析タブの状態の段（Kotlin <c>analysisSummary</c>）。一文は上部の札（<see cref="CellSheetLogic.BoardStatusLines"/>）と同じ区別で決める。
     /// fixResolved＝変更案で直せる必須違反の数（null＝未探索・古い＝出さない）。
     /// </summary>

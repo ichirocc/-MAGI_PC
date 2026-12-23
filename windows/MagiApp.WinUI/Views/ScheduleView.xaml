@@ -189,13 +189,13 @@
                 </ItemsView>
 
                 <StackPanel Spacing="6">
-                    <TextBlock Text="シフト集計（職員別）" Style="{StaticResource MagiTitleSmallTextStyle}" />
+                    <TextBlock Text="シフト集計（職員別）" Style="{StaticResource MagiTitleSmallTextStyle}" AutomationProperties.HeadingLevel="Level2" />
                     <TextBlock x:Name="TallyLegend" TextWrapping="Wrap" Style="{StaticResource MagiLabelMediumTextStyle}" Opacity="0.8" />
                     <Grid x:Name="StaffTallyGridHost" />
                 </StackPanel>
 
                 <StackPanel Spacing="6">
-                    <TextBlock Text="シフト集計（日別）" Style="{StaticResource MagiTitleSmallTextStyle}" />
+                    <TextBlock Text="シフト集計（日別）" Style="{StaticResource MagiTitleSmallTextStyle}" AutomationProperties.HeadingLevel="Level2" />
                     <Grid x:Name="DayTallyGridHost" />
                 </StackPanel>
             </StackPanel>

@@ -67,8 +67,8 @@ public sealed partial class MagiViewModel
         if (RunBlockedByInFlight("下書きづくり")) return;
         if (Ui.DraftConfirm is not null) Ui.DraftConfirm = null;
         if (!EnsureValidForRun(st, sched, "下書きづくり")) return;
+        var ui0 = KeepUi();
         PushUndo();
-        var hadResult = Ui.HasResult;
         Ui.MessageIsError = false;
         Ui.Running = true;
         Ui.HasResult = false;
@@ -80,7 +80,7 @@ public sealed partial class MagiViewModel
         LogOp("I", $"初期解生成 開始 ・ {RunInputWords(st, sched)}");
         var cts = new CancellationTokenSource();
         _job = cts;
-        LastGenerateSmartInitialTask = GenerateSmartInitialCoreAsync(st, sched.Copy2D(), _resultSchedule, hadResult, boardToken, cts.Token, confirmed, replacing ? hardBefore : null, preDraft);
+        LastGenerateSmartInitialTask = GenerateSmartInitialCoreAsync(st, sched.Copy2D(), _resultSchedule, ui0, boardToken, cts.Token, confirmed, replacing ? hardBefore : null, preDraft);
     }
 
     /// <summary>[テスト可視性のための追加] 確認の前に下書きを作る Task。</summary>
@@ -106,6 +106,9 @@ public sealed partial class MagiViewModel
 
     /// <summary>[Android 3.727.3] 下書きで置き換える前の勤務表（<see cref="AnalysisTriage.PreDraftBetter"/> で作成の結果と比べる）。設定が変われば使わない。</summary>
     private PreDraftBoard? _preDraft;
+
+    /// <summary>読み込み・取り込みで別の勤務表に替わった（比べる相手が無い）。やめた・失敗したときは呼ばない＝控えも、戻すカードも残す（Kotlin <c>dropPreDraft</c>）。</summary>
+    internal void DropPreDraft() { _preDraft = null; Ui.PreDraftNotice = null; }
 
     /// <summary>[Android 3.727.3] 置き換え前の勤務表へ戻す（元に戻すで取り消せる。Kotlin <c>restorePreDraft</c>）。</summary>
     public void RestorePreDraft()
@@ -148,9 +151,9 @@ public sealed partial class MagiViewModel
         Ui.DraftConfirm = null;
     }
 
-    private async Task GenerateSmartInitialCoreAsync(MagiState st, int[][] sched, int[][]? result0, bool hadResult, int boardToken, CancellationToken ct, bool confirmed = false, long? replacingHard = null, PreDraftBoard? before = null)
+    private async Task GenerateSmartInitialCoreAsync(MagiState st, int[][] sched, int[][]? result0, UiBefore ui0, int boardToken, CancellationToken ct, bool confirmed = false, long? replacingHard = null, PreDraftBoard? before = null)
     {
-        var committed = false;   // 差し替え後・表示前。ここで中止・失敗したら下書き前へ戻す（ImportCsv と同じ）
+        var done = false;   // 表示まで終わった。それより前の中止・失敗は差し替えの前後を問わず下書き前へ戻す（ImportCsv と同じ）
         try
         {
             var keys = (StateKey(st), BoardKey(sched));
@@ -162,7 +165,6 @@ public sealed partial class MagiViewModel
             AutoSave();
             _resultSchedule = res.Schedule.Copy2D();
             _state = st.WithSchedule(res.Schedule);
-            committed = true;
             await PushReportAsync(_state ?? st, res.Schedule, res.Report, runLabel: "下書きづくり", transform: ui =>
             {
                 ui.MessageIsError = false;
@@ -175,7 +177,7 @@ public sealed partial class MagiViewModel
                 ui.ElapsedMs = 0;
                 ui.Message = $"下書きをつくりました: {AnalysisTriage.ReportCountsText(res.Report.Breakdown)}。画面下の「再作成」で仕上げられます" + (confirmed ? $"。{FixExplain.DraftUndoNote}" : "");
             }, ct: ct);
-            committed = false;
+            done = true;
             LogOp("I", $"初期解生成 完了 必須={res.Report.Hard} 合計={res.Report.Total} ・ 盤面指紋={OpLogText.Hex16(BoardKey(res.Schedule))}");
             if (replacingHard is { } hb) LogOp("I", OpLogText.DraftReplaceLine(hb, res.Report.Hard));
             // 置き換えた勤務表を覚える。覚えている方が良ければそのまま。
@@ -188,21 +190,19 @@ public sealed partial class MagiViewModel
         catch (OperationCanceledException)
         {
             // [3.404.0の由来をそのまま記録] 停止・ジョブ上書きを「失敗」と呼ばない。
-            if (committed) RollbackBoardCommit(st, sched, result0);
+            if (!done) RollbackBoardCommit(st, sched, result0, ui0);
             LogOp("I", "初期解生成 停止");
             Ui.MessageIsError = false;
             Ui.Running = false;
-            Ui.HasResult = hadResult;
             Ui.Message = "下書きづくりを停止しました";
             throw;
         }
         catch (Exception e)
         {
-            if (committed) RollbackBoardCommit(st, sched, result0);
+            if (!done) RollbackBoardCommit(st, sched, result0, ui0);
             // [3.271.0の由来をそのまま記録] 失敗を操作ログにも残す。
             LogOp("W", $"初期解生成 失敗: {e.GetType().Name}: {e.Message}");
             Ui.Running = false;
-            Ui.HasResult = hadResult;
             Ui.Message = $"下書きをつくれませんでした（{FailureWords.Of(e, FailureKind.Engine)}）。もう一度お試しください（詳しくは設定＞詳細設定＞ログ）";
             Ui.MessageIsError = true;
         }

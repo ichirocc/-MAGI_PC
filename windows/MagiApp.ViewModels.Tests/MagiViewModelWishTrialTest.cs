@@ -208,6 +208,22 @@ public class MagiViewModelWishTrialTest : IDisposable
         Assert.True(vm.Ui.BestHard <= ready.Token.Result!.Hx);
     }
 
+    /// <summary>見込みどおりでも必須違反が残る回は、残りをどこから直すかまで言う。</summary>
+    [Fact]
+    public async Task RemainingHardAfterConfirm_PointsToTheNextActionCard()
+    {
+        var (vm, _) = NewVm((_, sch) => new V6FinalPort.ActionResult(
+            Schedule: sch.Copy2D(),
+            Report: new ViolationReport(EmptyS, EmptyS, EmptyS, new Dictionary<string, int> { ["pref"] = 1 }, Total: 1, Hard: 1, Soft: 0, WeightedScore: 1),
+            Phase: "test:Fake", BusyDetail: new V6FinalPort.BusyDetail("Fake", "2名 x 7日", "fake"), Logs: Array.Empty<MirrorLog>()));
+        var ready = await TrialReady(vm, 0, 2, 1);
+
+        vm.CancelWishAndRebuild(ready.Token);
+        await vm.LastRunOptimizeTask!;
+
+        Assert.EndsWith("（試算の見込み 1件）。残りの必須違反 1件 は、次にやることカードから直します。", vm.Ui.Message);
+    }
+
     [Fact]
     public async Task V7_Guards_RejectBeforeAnyWrite()
     {

@@ -161,7 +161,7 @@ public sealed partial class MagiViewModel
         var hf63 = new Hf63Infeasibility();
         var boardToken = BeginBoardJob("勤務表づくり", engineRun: true);
         // [3.694.0] 開始行は BeginBoardJob の後（#N が付く）。期間・人数・指紋は実行前の入力、設定は開始点で 1 回読む（停止・失敗の実行にも残る）。
-        LogOp("I", $"最適化 開始 (予算{Ui.BudgetSec}s, 並列{Ui.Workers}, 方式{Ui.V6Algorithm}) ・ {RunInputWords(st0, sched0)}");
+        LogOp("I", $"最適化 開始 (予算{Ui.BudgetSec}s, 並列{Ui.Workers}, 方式{Ui.V6Algorithm}, 直す順番={ObjectiveMethodLabel(ObjectiveWeights.Method)}) ・ {RunInputWords(st0, sched0)}");
         LogOpIfChanged("I", "設定の開始時: " + SettingsAtStart());
         var cts = new CancellationTokenSource();
         _job = cts;
@@ -224,6 +224,7 @@ public sealed partial class MagiViewModel
         {
             // [再実行 keep-best] 実行開始時の入力解(sched0)の違反を評価し、完了時の採用判定の基準にする。
             var baseReport = await Task.Run(() => UnifiedViolationChecker.Check(st0, sched0), ct);
+            liveHard = baseReport.Hard;   // 「改善」は入力の必須数から数える
             // 同じデータ（設定・希望の指紋が同じ）の再作成では基準を据え置く＝でき具合の％が再作成のたびに 0 へ戻らない。
             var baseKey = CellSheetLogic.InitBaseKeyOf(StateKey(st0), _boardReplaceRev);
             if (baseKey != _initBaseKey)
@@ -313,11 +314,7 @@ public sealed partial class MagiViewModel
             // 厳密に良い＝結果は「改善しなかった」ので入力を維持する。
             // 比べる基準はエンジンの番兵と同じ「個人上限0のセルを外した入力」（ユーザー決定 2026-10-06）。生の入力と比べると、
             //   上限0のセルが人員を満たしていた盤面では最適化の結果が毎回「悪化」に見えて前回へ戻っていた（実機 #9）。
-            var (clearedInput, clearedCount) = V6NativeOptimizer.ClearCappedCells(st0, sched0);
-            //   日の上限 0 のセルを残すほうが必須が少なければそちら（DayCapKeptBaseline＝エンジンの最終番兵と同じ、Android 3.727.130）。
-            var clearedReport = clearedCount > 0 ? UnifiedViolationChecker.Check(st0, clearedInput) : null;
-            var cmpReport = clearedReport is null ? baseReport
-                : V6NativeOptimizer.DayCapKeptBaseline(st0, sched0, clearedReport)?.Report ?? clearedReport;
+            var cmpReport = CapZeroClearedReport(st0, sched0) ?? baseReport;
             var inputBeatsResult = UnifiedViolationChecker.ReportComparer.Compare(cmpReport, res.Report) < 0;
             if (inputBeatsResult)
             {
@@ -357,7 +354,7 @@ public sealed partial class MagiViewModel
             }
             else
             {
-                SetPolishDiagnostics(res.Post?.C1Plateau, res.Post?.ObservedPinBlockedAttempts ?? 0, res.Schedule, res.Post?.PinBlocks);
+                SetPolishDiagnostics(res.Post?.C1Plateau, res.PinBlocks?.Attempts ?? 0, res.Schedule, res.PinBlocks);
                 _rejectedRunDiagLogs = Array.Empty<string>();
                 _currentSchedule = res.Schedule.Copy2D();
                 _resultAdoptedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -369,7 +366,8 @@ public sealed partial class MagiViewModel
                       (CompletedText.AdoptedDespiteMore(baseReport.Total, res.Report.Total, baseReport.WeightedScore, res.Report.WeightedScore) is { } why ? $"。{why}" : "") +
                       (!ReferenceEquals(start, sched0) ? $"。{AnalysisTriage.RerunFromDraftAdopted}" : "")
                     : $"希望（{s5.Label}）を調整して（希望は外しました）、再作成しました: 必須違反 {s5.H0}件 → {AnalysisTriage.HardText(res.Report.Breakdown, res.Report.Hard)}（試算の見込み {s5.PCancel}件）" +
-                      (res.Report.Hard > s5.PCancel ? "。見込みまでは減りませんでした。再作成するか、元に戻す（希望と勤務表をまとめて戻す）を選べます。" : "");
+                      (res.Report.Hard > s5.PCancel ? "。見込みまでは減りませんでした。再作成するか、元に戻す（希望と勤務表をまとめて戻す）を選べます。"
+                      : res.Report.Hard > 0 ? $"。残りの必須違反 {AnalysisTriage.HardText(res.Report.Breakdown, res.Report.Hard)} は、次にやることカードから直します。" : "");
                 await PushReportAsync(_state ?? st0, res.Schedule, res.Report, runLabel: "最適化", transform: ui =>
                 {
                     ui.MessageIsError = false;
@@ -392,7 +390,7 @@ public sealed partial class MagiViewModel
             var adoptedReport = inputBeatsResult ? baseReport : res.Report;
             _lastTopHardFamily = adoptedReport.Hard > 0 ? TopHardFamilyJp(adoptedReport.Breakdown) : null;
             // [3.694.0] 盤面指紋は採用後の盤面（維持なら入力・採用なら結果＝adoptedReport と同じ盤面）。開始行の指紋と並べて入力の同一性を読む。
-            LogOp(res.Report.Hard == 0 ? "I" : "W", $"最適化 完了 必須={res.Report.Hard} 合計={res.Report.Total} 重み={(long)res.Report.WeightedScore} ({res.Phase}) ・ 盤面指紋={(_currentSchedule is { } cs ? OpLogText.Hex16(BoardKey(cs)) : OpLogText.Hex16(0L))}");
+            LogOp(res.Report.Hard == 0 ? "I" : "W", $"最適化 完了 必須={res.Report.Hard} 合計={res.Report.Total} 重み={(long)res.Report.WeightedScore}（{ObjectiveMethodLabel(ObjectiveWeights.Method)}） ({res.Phase}) ・ 盤面指紋={(_currentSchedule is { } cs ? OpLogText.Hex16(BoardKey(cs)) : OpLogText.Hex16(0L))}");
             NoteRunResult(adoptedReport.Hard, kept: inputBeatsResult);
             NotePreDraftAfterRun(adoptedReport);
             if (s5 is not null)
@@ -423,9 +421,9 @@ public sealed partial class MagiViewModel
                 var names = staleKeys
                     .Select(k => Hf63Infeasibility.KeyToIndex.TryGetValue(k, out var idx) ? Hf63Infeasibility.CNames[idx] : null)
                     .Where(n => n is not null);
-                LogOp("W", $"構造的に充足が難しい制約を検出: {string.Join(", ", names)}（データの見直しを推奨）");
+                LogOp("W", $"この実行で減らしきれなかった制約: {string.Join(", ", names)}（しばらく改善が無かった族。データの見直しで減る場合あり）");
             }
-            await CaptureAlternatives(res.Alternatives);
+            await CaptureAlternatives(res.Alternatives, ct);
         }
         catch (OperationCanceledException)
         {
@@ -441,7 +439,6 @@ public sealed partial class MagiViewModel
                 await PushReportAsync(_state ?? st0, kept, keptReport, nonCancellable: true, transform: ui =>
                 {
                     ui.MessageIsError = false;
-                    ui.Running = false;
                     ui.HasResult = s5 is not null || hadResult;
                     ui.EngineRan = engineRanBefore;
                     ui.RelaxedBoard = false;
@@ -475,14 +472,13 @@ public sealed partial class MagiViewModel
             if (late is { } curSt && _currentSchedule is { } curSched)
             {
                 // [S5 §10] 維持・採用の書き込みの後で投げた＝VM と自動保存は今回の結果。捨てずに今の (state, 盤面) で描き直す。
-                var lateMsg = $"勤務表の作成は終わりましたが、最後の処理でエラーが起きました（{e.GetType().Name}）。表示は今の勤務表です。必要なら再作成してください（詳しくは設定＞詳細設定＞ログ）{s5Suffix}";
+                var lateMsg = $"勤務表の作成は終わりましたが、最後の処理でエラーが起きました（{FailureWords.Of(e, FailureKind.Engine)}）。表示は今の勤務表です。必要なら再作成してください（詳しくは設定＞詳細設定＞ログ）{s5Suffix}";
                 var curB = curSched.Copy2D();
                 try
                 {
                     var rep = await Task.Run(() => UnifiedViolationChecker.Check(curSt, curB), CancellationToken.None);
                     await PushReportAsync(curSt, curB, rep, nonCancellable: true, transform: ui =>
                     {
-                        ui.Running = false;
                         ui.HasResult = true;
                         ui.MessageIsError = true;
                         ui.Message = lateMsg;
@@ -508,7 +504,6 @@ public sealed partial class MagiViewModel
                     var rep = await Task.Run(() => UnifiedViolationChecker.Check(st0, sched0), CancellationToken.None);
                     await PushReportAsync(st0, sched0, rep, nonCancellable: true, transform: ui =>
                     {
-                        ui.Running = false;
                         ui.HasResult = s5 is not null || hadResult;
                         ui.MessageIsError = true;
                         ui.Message = failMsg + s5Suffix;
@@ -531,6 +526,15 @@ public sealed partial class MagiViewModel
             EndBoardJob(boardToken);
             if (Ui.Running) Ui.Running = false;
         }
+    }
+
+    /// <summary>作り直しの採否の比べる基準: 個人上限 0 のセルを外した盤面の採点（外すセルが無ければ null）。日の上限 0 のセルを残すほうが必須が少なければそちら（<see cref="V6NativeOptimizer.DayCapKeptBaseline"/>＝エンジンの最終番兵と同じ、Android 3.727.130）。</summary>
+    private static ViolationReport? CapZeroClearedReport(MagiState st, int[][] board)
+    {
+        var (cleared, count) = V6NativeOptimizer.ClearCappedCells(st, board);
+        if (count == 0) return null;
+        var report = UnifiedViolationChecker.Check(st, cleared);
+        return V6NativeOptimizer.DayCapKeptBaseline(st, board, report)?.Report ?? report;
     }
 
     /// <summary>[テスト可視性のための追加] 直近の <see cref="RunSoftPolish"/> 呼出しが背後で走らせる Task。</summary>
@@ -589,21 +593,21 @@ public sealed partial class MagiViewModel
             _resultSchedule = finalSched;
             _state = st0.WithSchedule(finalSched);
             var gain = baseReport.Total - finalReport.Total;
+            var adopted = !worse && BoardKey(finalSched) != BoardKey(sched0);   // 同じ盤面が返った回は「変えていません」と言う
             await PushReportAsync(_state ?? st0, finalSched, finalReport, runLabel: "仕上げ最適化", transform: ui =>
             {
                 ui.MessageIsError = false;
-                ui.Running = false;
                 ui.HasResult = true;
                 ui.EngineRan = true;
                 ui.RanBeforeEdit = false;
                 ui.RelaxedBoard = false;
                 ui.KeptPrevious = false;
-                ui.Message = FixOutcomeText.PolishResultText(gain > 0, AnalysisTriage.UnitTotals(baseReport.Breakdown, MirrorKeys.Soft) ?? "なし",
+                ui.Message = FixOutcomeText.PolishResultText(adopted, AnalysisTriage.UnitTotals(baseReport.Breakdown, MirrorKeys.Soft) ?? "なし",
                     AnalysisTriage.UnitTotals(finalReport.Breakdown, MirrorKeys.Soft) ?? "なし", finalReport.Hard, AnalysisTriage.HardText(finalReport.Breakdown, finalReport.Hard));
                 ui.RunSummary = ChangeSummary.Of(st0, sched0, finalSched, finalReport, baseReport);
                 ui.RunDelta = AnalysisTriage.RunDeltaText(baseReport.Breakdown, finalReport.Breakdown);
             }, ct: ct);
-            LogOp("I", $"ソフト研磨 完了 必須={finalReport.Hard} 合計={finalReport.Total}（{(gain > 0 ? $"-{gain}" : "増減なし")}）");
+            LogOp("I", $"ソフト研磨 完了 必須={finalReport.Hard} 合計={finalReport.Total}（{(adopted ? $"採用: 合計{(gain >= 0 ? $"-{gain}" : $"+{-gain}")}・重み{(int)baseReport.WeightedScore}→{(int)finalReport.WeightedScore}" : "増減なし")}）");
             terminalLogged = true;
         }
         catch (OperationCanceledException)
@@ -619,8 +623,7 @@ public sealed partial class MagiViewModel
                 await PushReportAsync(_state ?? st0, kept, keptReport, nonCancellable: true, transform: ui =>
                 {
                     ui.MessageIsError = false;
-                    ui.Running = false;
-                    ui.HasResult = true;
+                    ui.HasResult = hadResult;
                     ui.EngineRan = engineRanBefore;
                     ui.RelaxedBoard = false;
                     ui.Message = $"停止しました。直前の勤務表（必須={keptReport.Hard} 合計={keptReport.Total}）を保持しています。";
@@ -629,7 +632,7 @@ public sealed partial class MagiViewModel
             catch (Exception t)
             {
                 Ui.Running = false;
-                Ui.HasResult = true;
+                Ui.HasResult = hadResult;
                 Ui.EngineRan = engineRanBefore;
                 Ui.RelaxedBoard = false;
                 Ui.MessageIsError = false;
@@ -646,10 +649,33 @@ public sealed partial class MagiViewModel
             //   無いため、確立済みの規約に倣い単一の Exception 捕捉とする（RunV6FullOptimizeCoreAsync 参照）。
             LogOp("W", $"ソフト研磨 失敗: {e.GetType().Name}: {e.Message}");
             terminalLogged = true;
-            Ui.MessageIsError = true;
-            Ui.Running = false;
-            Ui.HasResult = hadResult;
-            Ui.Message = $"整えられませんでした（{FailureWords.Of(e, FailureKind.Engine)}）。もう一度お試しください（詳しくは設定＞詳細設定＞ログ）";
+            // 最適化の失敗と同じ扱い: 採用の後で落ちたら今の盤面、前なら入力の盤面で数え直し、実行前の旗へ戻す。
+            var late = !ReferenceEquals(_state, st0) ? _state : null;
+            var stF = late ?? st0;
+            var boardF = (late is not null ? _currentSchedule ?? sched0 : sched0).Copy2D();
+            var failMsg = late is not null
+                ? $"整え終わりましたが、最後の処理でエラーが起きました（{FailureWords.Of(e, FailureKind.Engine)}）。表示は今の勤務表です。必要ならもう一度整えてください（詳しくは設定＞詳細設定＞ログ）"
+                : $"整えられませんでした（{FailureWords.Of(e, FailureKind.Engine)}）。もう一度お試しください（詳しくは設定＞詳細設定＞ログ）";
+            try
+            {
+                var rep = await Task.Run(() => UnifiedViolationChecker.Check(stF, boardF), CancellationToken.None);
+                await PushReportAsync(stF, boardF, rep, nonCancellable: true, transform: ui =>
+                {
+                    ui.HasResult = late is not null || hadResult;
+                    ui.RelaxedBoard = false;
+                    ui.EngineRan = late is not null || engineRanBefore;
+                    ui.MessageIsError = true;
+                    ui.Message = failMsg;
+                });
+            }
+            catch (Exception)
+            {
+                Ui.Running = false;
+                Ui.HasResult = late is not null || hadResult;
+                Ui.Schedule = boardF.Select(row => (IReadOnlyList<int>)row.ToList()).ToList();
+                Ui.MessageIsError = true;
+                Ui.Message = failMsg;
+            }
         }
         finally
         {

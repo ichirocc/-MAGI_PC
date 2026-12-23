@@ -68,6 +68,8 @@ public sealed partial class MagiViewModel
     private long _bgRunId;
     /// <summary>[3.475.0/論理監査] keep-best の比較先＝この背景実行に渡した入力盤面。無い（復元経路）ときだけ前回の結果と比較する。</summary>
     private int[][]? _bgInput;
+    /// <summary>この実行を始める前に、つくった勤務表があったか（結果なしで終わったときに戻す旗）。</summary>
+    private bool _bgHadResult;
 
     /// <summary>[Kotlin原本との差①] 背景 Task 専用のキャンセルトークン。<c>_job</c>（前景専用）とは
     /// 別に持つ——前景と背景は同時に走らないが（<c>RunBlockedByInFlight</c> が排他する）、
@@ -111,18 +113,22 @@ public sealed partial class MagiViewModel
         //   `OptimizationRepository.Running` を見る）が次の呼出しを確実にブロックできる。
         OptimizationRepository.SetRunning(true);
 
+        _bgHadResult = Ui.HasResult;
         Ui.MessageIsError = false;
+        Ui.ElapsedMs = 0;   // 前の実行の経過時間を残さない（残すと「仕上げ中」から始まる）
         Ui.Running = true;
         Ui.KeptPrevious = false;
         Ui.HasResult = false;
-        Ui.Message = "バックグラウンドで最適化を開始しました（完了時に通知）";
+        Ui.Message = "勤務表をつくり始めました。できたらこの画面に出します（ウィンドウを閉じると止まります）";
         // [3.694.0] 前景の開始行と同じ期間・人数・指紋と「設定の開始時」（背景も同じ PolishGate を読む）。
-        LogOp("I", $"バックグラウンド最適化 開始 (予算{Ui.BudgetSec}s, 並列{Ui.Workers}, 方式{Ui.V6Algorithm}) ・ {RunInputWords(st0, sched0)}");
+        LogOp("I", $"バックグラウンド最適化 開始 (予算{Ui.BudgetSec}s, 並列{Ui.Workers}, 方式{Ui.V6Algorithm}, 直す順番={ObjectiveMethodLabel(ObjectiveWeights.Method)}) ・ {RunInputWords(st0, sched0)}");
         LogOpIfChanged("I", "設定の開始時: " + SettingsAtStart());
 
+        var startMs = NowMs();
         var cts = new CancellationTokenSource();
         _bgCts = cts;
         LastRunInBackgroundTask = RunInBackgroundCoreAsync(st0, sched0.Copy2D(), runId, Ui.BudgetSec, Ui.Workers, Ui.SoftPolish, Ui.V6Algorithm, cts.Token);
+        StartRunClock(LastRunInBackgroundTask, startMs);   // 前景と同じ時計（検査つきの報告は十数秒届かないことがある）
     }
 
     /// <summary>
@@ -137,6 +143,7 @@ public sealed partial class MagiViewModel
         MagiState st0, int[][] sched0, long runId, int budgetSec, int workers, bool softPolish, V6Algorithm algorithm, CancellationToken ct)
     {
         var terminalLogged = false;
+        var recount = false;   // 結果なしで終わった＝実行中の印を下ろしてから、表示中の盤面を数え直す
         void BgNote(string msg, string level = "I") => LogOp(level, $"バックグラウンド最適化: {msg}");
         void Terminal(string msg, string level = "I")
         {
@@ -182,7 +189,8 @@ public sealed partial class MagiViewModel
             //   責務のまま分離を保つ——呼び方だけを直接呼出しへ変える）。
             try
             {
-                await ApplyBgResult(new OptimizationRepository.BgResult(res.Schedule, res.Report, res.Phase, runId));
+                recount = !await ApplyBgResult(new OptimizationRepository.BgResult(res.Schedule, res.Report, res.Phase, runId, res.Alternatives,
+                    new OptimizationRepository.RunNotes(res.Stop, res.Time, res.Post?.C1Plateau, res.PinBlocks)));
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -194,31 +202,60 @@ public sealed partial class MagiViewModel
                 Ui.MessageIsError = true;
                 Ui.Message = $"バックグラウンド最適化は終わりましたが、最後の処理でエラーが起きました（{FailureWords.Of(e, FailureKind.Engine)}）。表示は今の勤務表です。必要なら再作成してください（詳しくは設定＞詳細設定＞ログ）";
                 if (cur is not null) Ui.Schedule = cur.Select(row => (IReadOnlyList<int>)row.ToList()).ToList();
+                _bgHadResult = false;
+                recount = true;
             }
         }
         catch (OperationCanceledException)
         {
             Terminal("停止");
             // [Kotlin原本との差③] Android通知が無いため、ここで直接 Ui を更新する（クラスKDoc参照）。
-            Ui.MessageIsError = false;
-            Ui.Running = false;
-            Ui.Message = "バックグラウンド最適化を停止しました";
+            EndBackgroundWithoutResult("バックグラウンド最適化を停止しました", isError: false);
+            recount = true;
             throw;
         }
         catch (Exception e)
         {
             Terminal($"失敗: {e.GetType().Name}: {e.Message}", "W");
             // [Kotlin原本との差③] Android通知が無いため、ここで直接 Ui を更新する（クラスKDoc参照）。
-            Ui.MessageIsError = true;
-            Ui.Running = false;
-            Ui.Message = $"バックグラウンド最適化に失敗しました（{FailureWords.Of(e, FailureKind.Engine)}）";
+            EndBackgroundWithoutResult($"勤務表をつくれませんでした（{FailureWords.Of(e, FailureKind.Engine)}）。表示は始める前の勤務表です。もう一度お試しください（詳しくは設定＞詳細設定＞ログ）", isError: true);
+            recount = true;
         }
         finally
         {
             OptimizationRepository.SetRunning(false);
+            if (Ui.Running) Ui.Running = false;   // 編集のガードが開いてから下ろす
             if (!terminalLogged)
                 Terminal("終了: 完了・停止・失敗のいずれも記録されませんでした（想定外の経路。Error(OOM等)や停止処理自体の失敗が疑われます）", "W");
+            if (recount) await RecountShownAsync();
         }
+    }
+
+    /// <summary>結果なしで終わった（停止・失敗・破棄）: 始める前の「つくった勤務表」の旗へ戻し、この実行の控えを捨てる（Kotlin <c>endBackgroundWithoutResult</c>）。件数は呼び出し側が <see cref="RecountShownAsync"/> で戻す。</summary>
+    private void EndBackgroundWithoutResult(string message, bool isError)
+    {
+        _bgStateKey = 0L;
+        _bgRunId = 0L;
+        _bgInput = null;
+        Ui.HasResult = Ui.HasResult || _bgHadResult;
+        _bgHadResult = false;
+        Ui.MessageIsError = isError;
+        Ui.Running = false;
+        Ui.Message = message;
+    }
+
+    /// <summary>表示中の盤面を数え直す（途中経過の件数で書き換わった画面を戻す。Kotlin <c>recountShown</c>）。待つ間に盤面・設定・実行が変わっていたら触らない。</summary>
+    private async Task RecountShownAsync()
+    {
+        if (_state is not { } st || _currentSchedule is not { } shown) return;
+        var board = shown.Copy2D();
+        try
+        {
+            var rep = await Task.Run(() => UnifiedViolationChecker.Check(st, board));
+            if (!ReferenceEquals(_state, st) || !ReferenceEquals(_currentSchedule, shown) || BoardKey(shown) != BoardKey(board) || OptimizeInFlight()) return;
+            await PushReportAsync(st, board, rep);
+        }
+        catch (Exception e) { LogOp("W", $"表示中の勤務表を数え直せませんでした: {e.GetType().Name}: {e.Message}"); }
     }
 
     /// <summary>
@@ -228,30 +265,26 @@ public sealed partial class MagiViewModel
     /// private fun——このC#移植では <see cref="RunInBackgroundCoreAsync"/> をフルに駆動せずとも
     /// keep-best 判定単体を検証できるようにする。
     /// </summary>
-    internal async Task ApplyBgResult(OptimizationRepository.BgResult r)
+    /// <returns>結果か、維持した入力を画面に出したら true（捨てたら false＝表示中の盤面はそのまま）。</returns>
+    internal async Task<bool> ApplyBgResult(OptimizationRepository.BgResult r)
     {
         var st0 = _state;
-        if (st0 is null) return;
+        if (st0 is null) return false;
         // [3.410.0/U-01 の由来をそのまま記録] 実行の識別子で先に弾く。入力の指紋は「入力が同じなら
         //   別の実行でも一致する」ため、置き換えられた古い実行が完了間際に publish した結果を
         //   通してしまう。runId==0 は識別子を持たない経路（この移植では実質未使用）。
         if (_bgRunId != 0L && r.RunId != 0L && r.RunId != _bgRunId)
         {
             LogOp("W", "バックグラウンド最適化の結果を破棄しました（置き換えられた古い実行の結果）");
-            return;
+            return false;
         }
         // [3.328.0/外部レビューの由来をそのまま記録] 背景の結果は「開始時の入力」に対して計算されたもの。
         //   実行中に別データを開く等で入力が変わっていたら、その結果は今の入力の答えではないので捨てる。
         if (_bgStateKey != 0L && _bgStateKey != StateKey(st0))
         {
-            _bgStateKey = 0L;
-            _bgRunId = 0L;
-            _bgInput = null;
             LogOp("W", "バックグラウンド最適化の結果を破棄しました（最適化中に設定またはデータが変わったため）");
-            Ui.MessageIsError = true;
-            Ui.Running = false;
-            Ui.Message = "バックグラウンド最適化の結果は反映しませんでした（実行中に設定かデータが変わったため）。今の内容で再作成してください。";
-            return;
+            EndBackgroundWithoutResult("バックグラウンド最適化の結果は反映しませんでした（実行中に設定かデータが変わったため）。今の内容で再作成してください。", isError: true);
+            return false;
         }
         _bgStateKey = 0L;
         _bgRunId = 0L;
@@ -261,12 +294,20 @@ public sealed partial class MagiViewModel
         //   入力より悪化していないその編集が「前回の結果を維持」の名目で巻き戻された（Kotlin 3.475.0 と同じ修正）。
         var prev = _bgInput ?? _resultSchedule;
         _bgInput = null;
-        if (prev is not null)
+        var prevReport = prev is null ? null : await Task.Run(() => UnifiedViolationChecker.Check(st0, prev));
+        // 前景と同じく、比べる基準は個人上限0のセルを外した盤面（表示は維持する盤面そのものの採点）。
+        var prevCompare = prev is null ? null : await Task.Run(() => CapZeroClearedReport(st0, prev)) ?? prevReport;
+        // 計算が終わったあと、反映の前に「やめる」を押された結果は当てない（後始末は呼び出し元の停止の道が受け持つ）。
+        if (_bgCts is { IsCancellationRequested: true } stopped)
         {
-            var prevReport = await Task.Run(() => UnifiedViolationChecker.Check(st0, prev));
+            LogOp("W", "バックグラウンド最適化の結果を破棄しました（反映の前に止めたため）");
+            stopped.Token.ThrowIfCancellationRequested();
+        }
+        if (prev is not null && prevReport is not null)
+        {
             var newHard = (long)r.Report.Hard;
             var newTotal = r.Report.Total;
-            var worse = UnifiedViolationChecker.ReportComparer.Compare(prevReport, r.Report) < 0;
+            var worse = UnifiedViolationChecker.ReportComparer.Compare(prevCompare!, r.Report) < 0;
             if (worse)
             {
                 var nowScore = new KeptResultText.Score(newHard, r.Report.WeightedScore, newTotal);
@@ -275,11 +316,11 @@ public sealed partial class MagiViewModel
                 _currentSchedule = kept;
                 _resultSchedule = kept;
                 _state = st0.WithSchedule(kept);
+                SetPolishDiagnostics(null, 0, kept);
                 AutoSave();
-                await PushReportAsync(_state ?? st0, kept, prevReport, transform: ui =>
+                await PushReportAsync(_state ?? st0, kept, prevReport, runLabel: "バックグラウンド最適化", transform: ui =>
                 {
                     ui.MessageIsError = false;
-                    ui.Running = false;
                     ui.HasResult = true;
                     ui.EngineRan = true;
                     ui.RanBeforeEdit = false;
@@ -293,32 +334,36 @@ public sealed partial class MagiViewModel
                 _lastTopHardFamily = prevReport.Hard > 0 ? TopHardFamilyJp(prevReport.Breakdown) : null;
                 OptimizationRepository.Request = null;
                 OptimizationRepository.PublishResult(null);
-                return;
+                return true;
             }
         }
         var sched = r.Schedule.Copy2D();
         _currentSchedule = sched;
         _resultSchedule = sched;
         _state = st0.WithSchedule(sched);
+        await CaptureAlternatives(r.Alternatives ?? Array.Empty<int[][]>());
+        SetPolishDiagnostics(r.Notes?.Plateau, r.Notes?.PinBlocks?.Attempts ?? 0, sched, r.Notes?.PinBlocks);
         AutoSave();
-        await PushReportAsync(_state ?? st0, sched, r.Report, transform: ui =>
+        await PushReportAsync(_state ?? st0, sched, r.Report, runLabel: "バックグラウンド最適化", transform: ui =>
         {
             ui.MessageIsError = false;
-            ui.Running = false;
             ui.HasResult = true;
             ui.EngineRan = true;
             ui.RanBeforeEdit = false;
             ui.RelaxedBoard = false;
             ui.KeptPrevious = false;
-            ui.Message = $"バックグラウンド最適化 完了: 必須={r.Report.Hard} 合計={r.Report.Total}";
-            ui.RunSummary = prev is not null ? ChangeSummary.Of(st0, prev, sched, r.Report) : null;
-            ui.RunDelta = null;
+            ui.Message = CompletedText.Of(r.Report.Hard, r.Report.Breakdown, "（バックグラウンドで計算）");
+            ui.RunSummary = prev is not null ? ChangeSummary.Of(st0, prev, sched, r.Report, prevReport) : null;
+            ui.RunDelta = prevReport is null ? null : AnalysisTriage.RunDeltaText(prevReport.Breakdown, r.Report.Breakdown);
+            ui.StopSummary = r.Notes?.Stop;
         });
+        if (r.Notes?.Time is { } time) LogOp(time.OverBudget ? "W" : "I", time.OpLine());
         LogOp("I", $"バックグラウンド最適化 完了 必須={r.Report.Hard} 合計={r.Report.Total} 重み={(long)r.Report.WeightedScore}");
         _lastResultHard = r.Report.Hard;
         _lastTopHardFamily = r.Report.Hard > 0 ? TopHardFamilyJp(r.Report.Breakdown) : null;
         // 消費したらクリア（再生成時の二重適用を防ぐ）。
         OptimizationRepository.Request = null;
         OptimizationRepository.PublishResult(null);
+        return true;
     }
 }

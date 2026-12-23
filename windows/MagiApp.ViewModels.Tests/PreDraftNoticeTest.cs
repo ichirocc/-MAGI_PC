@@ -1,5 +1,6 @@
 using MagiApp.ViewModels.Tests.TestSupport;
 using MagiApp.ViewModels.Work;
+using MagiEngine.Model;
 using MagiEngine.V6;
 
 namespace MagiApp.ViewModels.Tests;
@@ -25,9 +26,8 @@ public class PreDraftNoticeTest
         Assert.Equal("下書きに置き換える前の勤務表のほうが良い結果です（必須 4件・重み 43337）。", AnalysisTriage.PreDraftNoticeText("4件", 43337.0));
     }
 
-    /// <summary>C# のみ（VM の筋）: 確認して下書きで置き換えた盤面を覚え、あとの作成の結果が負けたら知らせ、戻すと元の盤面へ（元に戻すで取り消せる）。</summary>
-    [Fact]
-    public async Task ReplacedBoardIsRememberedAndRestorable()
+    /// <summary>元の盤面（1 人目の 1 日目だけ A）を下書きで置き換え、あとの作成が負けて「置き換える前のほうが良い」と知らせたところ。</summary>
+    private static async Task<MagiViewModel> NotifiedVmAsync()
     {
         OptimizationRepository.SetRunning(false);
         OptimizationRepository.Clear();
@@ -42,6 +42,69 @@ public class PreDraftNoticeTest
             new Dictionary<string, int> { ["covU"] = 1 }, 1, 1, 0, 10000.0);
         vm.NotePreDraftAfterRun(worse);
         Assert.Equal(AnalysisTriage.PreDraftNoticeText("0件", 5), vm.Ui.PreDraftNotice);
+        return vm;
+    }
+
+    /// <summary>C# のみ（VM の筋、Android 3.727.171）: 読み込めなかったら控えも戻すカードも残り、別のデータを開いたら両方捨てる。</summary>
+    [Fact]
+    public async Task FailedLoadKeepsTheReplacedBoardAndLoadedDataDropsIt()
+    {
+        var dir = Directory.CreateTempSubdirectory("magi_predraft_").FullName;   // 「開く前のデータ」の退避先
+        try
+        {
+            var vm = await NotifiedVmAsync();
+            vm.DataDir = dir;
+            var notice = vm.Ui.PreDraftNotice;
+            vm.LoadAsync("これは JSON ではない");
+            await vm.LastLoadTask!;
+            Assert.Contains("読み込めませんでした", vm.Ui.Message);
+            Assert.Equal(notice, vm.Ui.PreDraftNotice);
+            vm.RestorePreDraft();   // まだ戻せる
+            Assert.Equal(1, vm._currentSchedule![0][0]);
+
+            vm = await NotifiedVmAsync();
+            vm.DataDir = dir;
+            vm.LoadAsync(StateJsonSerializer.Serialize(vm._state!, vm._currentSchedule!));
+            await vm.LastLoadTask!;
+            Assert.Contains("読込完了", vm.Ui.Message);
+            Assert.Null(vm.Ui.PreDraftNotice);
+            vm.RestorePreDraft();   // 控えも無い＝何もしない
+            Assert.Equal(0, vm.UndoStackCount);
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    /// <summary>C# のみ（VM の筋、Android 3.716.0）: データを開き直したら、次の作成を前のデータの結果と比べない。</summary>
+    [Fact]
+    public async Task LoadedDataForgetsThePreviousRunResult()
+    {
+        OptimizationRepository.SetRunning(false);
+        OptimizationRepository.Clear();
+        var dir = Directory.CreateTempSubdirectory("magi_predraft_").FullName;
+        try
+        {
+            var json = StateJsonSerializer.Serialize(MinimalState.Build(), MinimalState.BuildSchedule());
+            var vm = new MagiViewModel { DataDir = dir };
+            vm.LoadAsync(json);
+            await vm.LastLoadTask!;
+            vm.NoteRunResult(0, kept: false);
+            vm.NoteRunResult(0, kept: false);
+            Assert.NotNull(vm.Ui.SameResult);   // 同じ設定から同じ盤面＝前回と同じ
+            vm.LoadAsync(json);   // 同じデータを開き直す＝設定も盤面も前と同じ
+            await vm.LastLoadTask!;
+            Assert.Contains("読込完了", vm.Ui.Message);
+            Assert.Null(vm.Ui.SameResult);
+            vm.NoteRunResult(0, kept: false);
+            Assert.Null(vm.Ui.SameResult);
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    /// <summary>C# のみ（VM の筋）: 確認して下書きで置き換えた盤面を覚え、あとの作成の結果が負けたら知らせ、戻すと元の盤面へ（元に戻すで取り消せる）。</summary>
+    [Fact]
+    public async Task ReplacedBoardIsRememberedAndRestorable()
+    {
+        var vm = await NotifiedVmAsync();
         vm.RestorePreDraft();
         Assert.Null(vm.Ui.PreDraftNotice);
         Assert.Equal(1, vm._currentSchedule![0][0]);

@@ -323,7 +323,7 @@ public class ProblemTest
     {
         var p = new Problem(MinimalState.Build(cons1: new List<C1Row> { new("5", "NOPE", "2") }));
         Assert.Empty(p.Cons1);
-        Assert.Contains(("窓の要件", "〈NOPE〉 を5日で2回以上"), p.UnresolvedRows);
+        Assert.Contains(("期間の制約", "〈NOPE〉 を5日で2回以上"), p.UnresolvedRows);
     }
 
     [Fact]

@@ -79,4 +79,16 @@ public class ScheduleCsvBridgeTest
         Assert.Equal(1, ScheduleCsvBridge.Parse("スタッフ \\ 日付,1,2\n職員A,A,休\n", st, baseSchedule).Matched);
         Assert.Equal(1, ScheduleCsvBridge.Parse(",2026/06/01,2026/06/02\n職員A,A,休\n", st, baseSchedule).Matched);
     }
+
+    /// <summary>[Android 3.568.0 同期] 読めない記号は 1 件ずつ頭打ちする（引用符で数千字を 1 セルへ入れても、画面の文と操作ログへ流れない）。</summary>
+    [Fact]
+    public void UnknownSymbolSamplesAreTruncated()
+    {
+        var st = BuildState();
+        var huge = new string('X', 3000);
+        var r = ScheduleCsvBridge.Parse($"スタッフ \\ 日付,1,2\n職員A,\"{huge}\",\"{huge}\"\n", st, new[] { new[] { 0, 0 }, new[] { 0, 0 } });
+        Assert.Equal(2, r.UnknownCells);
+        Assert.All(r.UnknownSymbols!, sym => Assert.True(sym.Length <= 24, $"記号の見本が長い: {sym.Length}"));
+        Assert.All(r.Report.Logs, l => Assert.True(l.Message.Length < 400, $"ログが長い: {l.Message.Length}"));
+    }
 }

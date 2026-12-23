@@ -64,6 +64,10 @@ public class Review3707Test
         Assert.Equal("3日を夜の希望にする", CellSheetLogic.WishApplyButton(3, "夜"));
         Assert.Equal("2日を選んだシフト以外にする", CellSheetLogic.ExtWishApplyButton(2));
         Assert.Equal("グループ内の回数をそろえました: 入れ替え 3件", CellSheetLogic.GroupEqualizeDoneText(3));
+        // 対象なしは、そろえられない理由（希望・固定…）を言う文とは別（C# には組み直しの段が無い＝どの文も「組み直し」と言わない）
+        Assert.NotEqual(CellSheetLogic.GroupEqualizeNone, CellSheetLogic.GroupEqualizeNoTarget);
+        Assert.All(new[] { CellSheetLogic.GroupEqualizeNone, CellSheetLogic.GroupEqualizeNoTarget, CellSheetLogic.GroupEqualizeComputing, CellSheetLogic.GroupEqualizeBusy },
+            t => Assert.DoesNotContain("組み直し", t));
         Assert.Equal("すべてのシフトをそろえる", CellSheetLogic.GroupEqualizeConfirmText(10, 10));
         Assert.Equal("選んだ 2種類をそろえる", CellSheetLogic.GroupEqualizeConfirmText(2, 10));
         Assert.Null(CellSheetLogic.ExtWishRemainText(new[] { "休", "日", "夜" }, new HashSet<int>()));

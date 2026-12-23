@@ -265,6 +265,7 @@ public sealed partial class MagiViewModel
         Action<UiState>? transform = null, CancellationToken ct = default)
     {
         var analysis = await AnalyzeParallelAsync(st, schedule, report, nonCancellable ? CancellationToken.None : ct);
+        if (!nonCancellable) ct.ThrowIfCancellationRequested();   // 待っている間に止めた・次の検査に替わったものは画面へ書かない
         _rawDiagLogs = analysis.RawDiagLogs;
         _lastDiagSerial = _activeRunSerial;
         if (runLabel is not null)
@@ -274,6 +275,7 @@ public sealed partial class MagiViewModel
             _lastRunDiagAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             _lastRunDiagSerial = _activeRunSerial;
         }
+        Ui.BestHard = report.Hard;
         transform?.Invoke(Ui);
         if (runLabel is not null) Ui.DraftStage = runLabel == "下書きづくり";
         MakeUi(st, schedule, report, analysis);

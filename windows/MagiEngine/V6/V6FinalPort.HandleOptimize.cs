@@ -556,11 +556,12 @@ public static partial class V6FinalPort
                 }
                 if (imp)
                 {
+                    var beforeExtra = refReport;
                     refSched = extra.Schedule; refReport = extra.Report;
                     extraLog = new List<MirrorLog>
                     {
                         new(level: "I", tag: "ExtraRefine",
-                            message: $"予算残{extraMs / 1000}sで追加精製: HARD {refReport.Hard}→{extra.Report.Hard} / total {refReport.Total}→{extra.Report.Total}"),
+                            message: $"予算残{extraMs / 1000}sで追加精製: HARD {beforeExtra.Hard}→{extra.Report.Hard} / total {beforeExtra.Total}→{extra.Report.Total}"),
                         // [監査(3c)/N3と同型] ログ末尾の UnifiedCheck/違反詳細は「精製前の盤面」の診断のまま
                         //   残るため、採用した勤務表の集計を明示して件数の取り違えを防ぐ。
                         new(level: "I", tag: "UnifiedCheck",
@@ -570,24 +571,6 @@ public static partial class V6FinalPort
             }
         }
         var tExtra1 = NowMs();
-
-        var overBudget = tExtra1 - startMs > budgetMs + postReserveFixedMs;
-        var timingLog = new MirrorLog(
-            level: overBudget ? "W" : "I",
-            tag: "TIME",
-            message: $"総{SecF(tExtra1 - startMs)}s (予算{seconds}s＋後処理{PostReserveSec}s＋玉突き{ChainReserveSec}s{(overBudget ? " 超過" : "")}): " +
-                $"探索{SecF(tFirst1 - tFirst0)}s + 連鎖{SecF(tChain1 - tFirst1)}s + 統合{SecF(tIntegration1 - tChain1)}s + " +
-                $"後処理{SecF(tPost1 - tIntegration1)}s + 追加精製{SecF(tExtra1 - tPost1)}s " +
-                $"/ workers設定{effWorkers} " +
-                (opts.Algorithm == V6Algorithm.V5
-                    ? $"SAチェーン{effWorkers}本"
-                    : $"実効仮説{effHypotheses}{(effHypotheses < plannedHypotheses ? $"（設定{plannedHypotheses}をコア数まで縮小）" : "")}"));
-        var timeSummary = new TimeSummary(tExtra1 - startMs,
-            new[] { ("探索", tFirst1 - tFirst0), ("連鎖", tChain1 - tFirst1), ("統合", tIntegration1 - tChain1),
-                ("後処理", tPost1 - tIntegration1), ("追加精製", tExtra1 - tPost1) },
-            (post.PassMs ?? new Dictionary<string, long>()).OrderByDescending(kv => kv.Value).Take(TimePostTopN)
-                .Where(kv => kv.Value >= 1000L).Select(kv => (kv.Key, kv.Value)).ToList(),
-            overBudget);
         var integrationLog = integrated.Logs;
 
         // [3.283.0/ログ強化] ウォッチドッグの内部状態を非発火時も1行で可視化。
@@ -667,14 +650,14 @@ public static partial class V6FinalPort
             {
                 new(level: "I", tag: "EarlyStop",
                     message: $"停滞検知: 改善が無いため早期終了（予算{seconds}s中 主探索を{(tChain1 - startMs) / 1000}sで停止{(tChain1 >= searchDeadlineMs - 1_000L ? "＝探索の締切と同時で時間の節約なし" : "")}・後処理の終了{(tPost1 - startMs) / 1000}s・" +
-                        $"停滞{wd.StagnationDurationMs / 1000}s無改善" +
+                        $"発火時点の停滞{wd.StagnationDurationMs / 1000}s無改善" +
                         // [3.375.0] 何回転ぶん空回りしたか。ここは検索終了時のスナップショットでなく
                         //   ログ構築時点の**最新値**を読む（Kotlin原本 stagnationIters.get() -
                         //   lastBestImproveIters.get() と同じ、後処理/追加精製の改善まで反映する）。
                         (wd.StagnationIters >= 0
                             ? $"・発火までに無改善のまま約{FmtIter(wd.StagnationIters - wd.LastBestImproveIters)}転(進捗報告ぶん・目安)"
                             : "") +
-                        $"・発火種別={(wd.StagnationByOverride ? "猶予上書き" : "通常")}・解は最良を維持）" +
+                        $"・{(wd.StagnationByOverride ? $"段の切替直後の猶予中だが無改善が閾値の{StallOverrideFactor}倍を超えたので発火" : "無改善が閾値に達したので発火")}・解は最良を維持）" +
                         (Volatile.Read(ref e0Fired)
                             ? $"（必須の下限に到達＝希望衝突の床{(wishFloorMode == WishFloorMode.E0B ? "・後処理の研磨を省略" : "")}）"
                             : "") +
@@ -717,14 +700,36 @@ public static partial class V6FinalPort
         dayCapKept.AddRange(DayCapKeptStages(state, baseProblem, pinSafeStages, quantitativeRangeEval));
         var bestStage = PickBestStage(safeStages.Concat(dayCapKept.Where(c => baseProblem.HoldsManualPins(c.Sched)
             && baseProblem.KeepsExtWishBan(cappedInput, c.Sched) && baseProblem.KeepsWishPins(cappedInput, c.Sched))).ToList());
-        // [Android 3.727.95] 上限 0 の日を守るせいで残る必須違反は、その日に置いて減らす（必須が減るときだけ）。
-        var relief = DayCapHardRelief.Apply(state, bestStage.Sched, bestStage.Report, NowMs() + DayCapReliefMs);
+        // [Android 3.727.95] 上限 0 の日を守るせいで残る必須違反は、その日に置いて減らす（必須が減り、回数固定が崩れないときだけ）。
+        var tRelief0 = NowMs();
+        var relief = DayCapHardRelief.Apply(state, bestStage.Sched, bestStage.Report, tRelief0 + DayCapReliefMs);
+        var tRelief1 = NowMs();
         var finalSched = relief.Schedule;
         var finalReport = relief.Report;
-        var reliefLog = relief.Placed.Count == 0 ? new List<MirrorLog>() : new List<MirrorLog> { new MirrorLog(level: "W", tag: "上限0の日",
-            message: "必須違反を避けるため、上限 0 の日に置いた: " + string.Join("、", relief.Placed.Select(c =>
-                $"{(c.I < state.StaffList.Count ? state.StaffList[c.I].Name : c.I.ToString())} {V6PortAnalyzer.DayLabel(state.StartDate, c.J)}={(c.K < state.Shifts.Count ? state.Shifts[c.K].Kigou : c.K.ToString())}"))
-                + $"（必須 {bestStage.Report.Hard}→{finalReport.Hard}。上限 0 の日の人員過剰として数える）") };
+        // 所要時間は救済まで含める（終わり方の「使った時間」と同じ終わり）。予算超過は救済の前の枠で見る＝救済は枠の外に置いた段。
+        var overBudget = tExtra1 - startMs > budgetMs + postReserveFixedMs;
+        var timingLog = new MirrorLog(
+            level: overBudget ? "W" : "I",
+            tag: "TIME",
+            message: $"総{SecF(tRelief1 - startMs)}s (予算{seconds}s＋後処理{PostReserveSec}s＋玉突き{ChainReserveSec}s{(overBudget ? " 超過" : "")}): " +
+                $"探索{SecF(tFirst1 - tFirst0)}s + 連鎖{SecF(tChain1 - tFirst1)}s + 統合{SecF(tIntegration1 - tChain1)}s + " +
+                $"後処理{SecF(tPost1 - tIntegration1)}s + 追加精製{SecF(tExtra1 - tPost1)}s + 上限0の日の救済{SecF(tRelief1 - tRelief0)}s " +
+                $"/ workers設定{effWorkers} " +
+                (opts.Algorithm == V6Algorithm.V5
+                    ? $"SAチェーン{effWorkers}本"
+                    : $"実効仮説{effHypotheses}{(effHypotheses < plannedHypotheses ? $"（設定{plannedHypotheses}をコア数まで縮小）" : "")}"));
+        var timeSummary = new TimeSummary(tRelief1 - startMs,
+            new[] { ("探索", tFirst1 - tFirst0), ("連鎖", tChain1 - tFirst1), ("統合", tIntegration1 - tChain1),
+                ("後処理", tPost1 - tIntegration1), ("追加精製", tExtra1 - tPost1), ("上限0の日の救済", tRelief1 - tRelief0) },
+            (post.PassMs ?? new Dictionary<string, long>()).OrderByDescending(kv => kv.Value).Take(TimePostTopN)
+                .Where(kv => kv.Value >= 1000L).Select(kv => (kv.Key, kv.Value)).ToList(),
+            overBudget);
+        // CP-SAT が無い＝必須の件数も置いた数も最少とは証明できない（Android の CP-SAT の無いビルドと同じ文）。
+        var reliefLog = new[]
+        {
+            DayCapHardRelief.LogLine(state, bestStage.Sched, bestStage.Report.Hard, finalSched, finalReport.Hard, leastPlaced: false, leastHard: false),
+            relief.PinHold is { } held ? DayCapHardRelief.PinHoldLine(finalReport.Hard, held) : null,
+        }.Where(m => m is not null).Select(m => new MirrorLog(level: "W", tag: "上限0の日", message: m!)).ToList();
         // [レビュー修正/3.575.0, Kotlin原本] 全段が同値（無改善）のときも Aggregate は最初の候補（入力）を
         //   残す＝label が「後処理」でなくなるが、これは退化ではないので警告しない。実際に refReport
         //   （後処理の最終値）が bestStage より悪いとき（= CheckResultWorse が非null）だけ多重防御ログを出す。
@@ -873,9 +878,10 @@ public static partial class V6FinalPort
             // HF63 の推定は探索中の履歴（解除済みも含む）で、最終盤面がいま直せないことの根拠ではない。
             var learnedNote = infeasLearned.Count == 0 ? ""
                 : $" ／ 探索中に充足困難と推定した履歴: {string.Join(",", infeasLearned.OrderBy(x => x, StringComparer.Ordinal))}";
+            var pinHoldNote = relief.PinHold is { } ph ? $" ／ 回数固定をゆるめれば必須 {finalReport.Hard}→{ph.HardIf}（「上限0の日」の行）" : "";
             return new List<MirrorLog>
             {
-                new(level: "I", tag: "残存分析", message: $"もう直せない: {wallTxt} ／ まだ狙える: {openTxt}" + learnedNote),
+                new(level: "I", tag: "残存分析", message: $"もう直せない: {wallTxt} ／ まだ狙える: {openTxt}" + learnedNote + pinHoldNote),
                 new(level: "I", tag: "必須内訳", message: $"必須 {finalReport.Hard}件 = 希望どうしのぶつかり {hardWishFloor}件 + それ以外 {finalReport.Hard - hardWishFloor}件"),
             }.Concat(TierKeyLog()).ToList();
         }
@@ -971,9 +977,7 @@ public static partial class V6FinalPort
 
         // post.report.logs = [HF80/67/66/70 logs + POST timing + UnifiedViolationChecker logs]。
         // post.logs は post.report.logs の部分集合なので両方足すと重複する → post.report.logs のみ使う。
-        // 終わり方の要約（画面の説明用）。種別の条件と順序は Watchdog 行の「実効閾値の種別」と同じ（plateau → 希望衝突の床 →
-        //   c3n 壁 → 通常）。壁は最終盤面の診断で証明相当（全セル希望固定）と経験的に分ける。採否・探索には使わない。
-        //   ログにも同じ値を 1 行出す＝画面の説明を後から照合できる。
+        // 終わり方の要約（画面の説明用）。種別は StopKindOf。採否・探索には使わない。ログにも同じ値を 1 行出す＝画面の説明を後から照合できる。
         var stopSummary = BuildStopSummary();
         StopSummary BuildStopSummary()
         {
@@ -987,16 +991,14 @@ public static partial class V6FinalPort
                 try { return V6PortAnalyzer.DiagnoseForbiddenRuns(state, finalSched).AllBlockedCertified; }
                 catch (Exception) { return false; }
             }
-            var kind = !fired ? StopKind.Deadline
-                : PolishGate.FloorShortStall && wd.BestHard <= hardFloor && nonCovU == 0 ? StopKind.PlateauFloor
-                : wishOn && wishReachedEnd ? StopKind.WishFloor
-                : wd.StagnationWall && wd.BestNonCovUAllC3n ? (WallCertified() ? StopKind.C3nWallCertified : StopKind.C3nWallEmpirical)
-                : StopKind.NormalStall;
+            var kind = StopKindOf(fired, reliefCut: finalReport.Hard < bestStage.Report.Hard,
+                covUFloor: PolishGate.FloorShortStall && wd.BestHard <= hardFloor && nonCovU == 0,
+                wishFloor: wishOn && wishReachedEnd, wall: wd.StagnationWall && wd.BestNonCovUAllC3n, WallCertified);
             return new StopSummary(fired, kind, (int)((NowMs() - startMs) / 1000), seconds,
-                (int)(Math.Max(0L, tChain1 - lastImpAtSearchEnd) / 1000), finalReport.Hard);
+                (int)(Math.Max(0L, tChain1 - lastImpAtSearchEnd) / 1000), finalReport.Hard, PinHold: relief.PinHold);
         }
         var stopLog = new MirrorLog(level: "I", tag: "StopSummary",
-            message: $"終わり方: {KotlinName(stopSummary.Kind)}（停滞で早期終了={(stopSummary.EarlyStop ? "あり" : "なし")}）・使用{stopSummary.UsedSec}s／予算{stopSummary.BudgetSec}s" +
+            message: $"終わり方: {KotlinName(stopSummary.Kind)}（早期終了={(stopSummary.EarlyStop ? "あり・停滞" : "なし")}）・使用{stopSummary.UsedSec}s／予算{stopSummary.BudgetSec}s" +
                 $"・探索終了時の無改善{stopSummary.StalledSec}s・必須{stopSummary.RemainingHard}件");
         static string KotlinName(StopKind k) => k switch
         {
@@ -1025,9 +1027,7 @@ public static partial class V6FinalPort
         logs.AddRange(gate.Logs);
         logs.AddRange(first.PhaseLogs);
         if (!ReferenceEquals(chained, first)) logs.AddRange(chained.PhaseLogs);
-        logs.AddRange(staleWithoutRegression
-            ? post.Report.Logs.Select(l => l with { Message = "[棄却盤面の観測] " + l.Message })
-            : post.Report.Logs);
+        logs.AddRange(AnnotateStaleLogsIfRegressed(post.Report.Logs, regression ?? (staleWithoutRegression ? "" : null)));
 
         // [3.327.0/外部レビュー High1] post の診断（C1頭打ち・回数固定の却下記録）は post.schedule を
         //   観測した結果。finalSched はこのあと ExtraRefine で差し替わる（refSched）か、最終番兵で入力へ
@@ -1048,6 +1048,6 @@ public static partial class V6FinalPort
             // 交換の候補を先に、空いた枠（最大 3）を探索の他の案で埋める（Android 3.727.43）。
             Alternatives: finalTradeoffs.Count == 0 ? chained.Alternatives
                 : finalTradeoffs.Concat(chained.Alternatives).Where(a => !a.ContentDeepEquals(finalSched)).DistinctBy(a => new BoardKey(a)).Take(SeesawRelink.MaxTradeoffs).ToList(),
-            CapZero: capZero, Stop: stopSummary, Time: timeSummary);
+            CapZero: capZero, Stop: stopSummary, Time: timeSummary, PinBlocks: MergedPinBlocks(postForResult?.PinBlocks, relief.PinBlocks));
     }
 }

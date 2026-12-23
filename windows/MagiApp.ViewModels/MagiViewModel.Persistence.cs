@@ -255,6 +255,7 @@ public sealed partial class MagiViewModel
         if (OptimizeInFlight()) return;
         var lastNode = _undoStack.Last;
         if (lastNode is null) return;
+        if (RestoreDisplayOnly(redo: false)) return;
         DropCsvPartial();
         _pendingGuided = null;   // 案内で入れた結果の行は、戻した盤面には結ばない
         _undoStack.RemoveLast();
@@ -294,6 +295,7 @@ public sealed partial class MagiViewModel
         if (OptimizeInFlight()) return; // 上記 Undo() と同じ簡略化の根拠。
         var lastNode = _redoStack.Last;
         if (lastNode is null) return;
+        if (RestoreDisplayOnly(redo: true)) return;
         DropCsvPartial();
         _pendingGuided = null;
         _redoStack.RemoveLast();
@@ -325,6 +327,27 @@ public sealed partial class MagiViewModel
         LogOp("I", "やり直し");
         RefreshCheck();
         AutoSave();
+    }
+
+    /// <summary>表示色だけの段を戻す軽い経路（Kotlin <c>restoreDisplayOnly</c>）。結果・他の案・直し方・完了の要約を残し、検査も回さない。
+    /// 差が表示色だけでなければ false＝通常の元に戻す／やり直すへ。</summary>
+    private bool RestoreDisplayOnly(bool redo)
+    {
+        var (from, to) = redo ? (_redoStack, _undoStack) : (_undoStack, _redoStack);
+        if (from.Last?.Value is not { ColorKey: { } key } snap || _state is not { } st || _currentSchedule is not { } sc ||
+            !DisplayOnlyUndo.DiffersOnlyInColors(snap.State, snap.Schedule, st, sc)) return false;
+        from.RemoveLast();
+        if (SnapNow() is { } cur) to.AddLast(cur with { ColorKey = key });
+        _state = snap.State;
+        Ui.MessageIsError = false;
+        Ui.StructureEdited = true;
+        Ui.CanUndo = _undoStack.Count > 0;
+        Ui.CanRedo = _redoStack.Count > 0;
+        ApplyShiftColorsToUi(snap.State);
+        PostOpNotice(redo ? "やり直しました" : "1つ前に戻しました", undoable: false);
+        LogOp("I", redo ? "やり直し" : "元に戻す");
+        AutoSave();
+        return true;
     }
 
     // ===== 読込/復元 =====
@@ -504,6 +527,8 @@ public sealed partial class MagiViewModel
                 ui.Message = $"読込完了: {lp.State.StaffCount}名 / {DayText.Range(lp.State.StartDate, 0, lp.State.DayCount - 1)}（{lp.State.DayCount}日） / {lp.State.ShiftCount}シフト{note}{MagiConstraintsView.PeriodOverflowNote(lp.State)}";
             }, ct: ct);
             rollback = null;
+            DropPreDraft();
+            _lastRunKeys = null;   // [Android 3.716.0] 次の実行を前のデータの結果と比べない
             // 退避は差し替えの確定後に書く（中止で読込前へ戻しても「開く前のデータ」を失わない）。
             var prevSaved = false;
             var prevNonAtomic = false;
@@ -533,6 +558,7 @@ public sealed partial class MagiViewModel
             _lastResultHard = -1L;
             _lastTopHardFamily = null;
             _initBaseKey = null;
+            _bgHadResult = false;
             // [3.694.0] 期間・指紋・取得元（起動時の復元か利用者の読込か。ファイル名は記録しない方針のまま）。
             LogOp("I", $"読込 {lp.State.StaffCount}名/{lp.State.DayCount}日/{lp.State.ShiftCount}シフト" +
                 $" ・ 期間={OpLogText.Period(lp.State.StartDate, lp.State.EndDate, lp.State.DayCount)} ・ {OpLogText.Keys(StateKey(lp.State), BoardKey(lp.Schedule))}" +

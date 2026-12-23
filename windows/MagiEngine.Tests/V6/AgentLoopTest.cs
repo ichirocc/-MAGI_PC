@@ -41,6 +41,8 @@ public class AgentLoopTest
         Assert.Equal(REST, s[0][0]); Assert.Equal(A, s[0][1]);
         for (var k = 1; k < r.Steps.Count; k++) Assert.Equal(r.Steps[k - 1].HardAfter, r.Steps[k].HardBefore);
         Assert.Equal(r.After.Total, UnifiedViolationChecker.Check(st, r.Schedule).Total);
+        Assert.Equal((long)r.Before.WeightedScore, r.Steps[0].WeightedBefore);
+        Assert.Equal((long)r.After.WeightedScore, r.Steps[^1].WeightedAfter);
     }
 
     [Fact]

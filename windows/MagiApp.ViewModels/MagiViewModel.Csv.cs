@@ -301,6 +301,15 @@ public sealed partial class MagiViewModel
     private static string PeriodNote(string startDate) =>
         $"｜期間の開始を「{startDate}」として取り込みました（CSVに年月が無い場合は推定です。編集タブの「月次条件」で直せます）";
 
+    /// <summary>テンプレCSVの凡例に無い記号を名指しする（Kotlin <c>rosterUnknownNote</c>、Android 3.475.0）。</summary>
+    private string RosterUnknownNote(IReadOnlyList<string> unknown)
+    {
+        if (unknown.Count == 0) return "";
+        var top = string.Join("・", unknown.GroupBy(s => s).OrderByDescending(g => g.Count()).Take(5).Select(g => $"{g.Key}({g.Count()})"));
+        LogOp("W", $"勤務表CSV取込 凡例に無い記号 {unknown.Count}セル: {top}（休として取り込みました）");
+        return $"｜⚠ 凡例に無い記号 {unknown.Count}セル（{top}）は休として取り込みました（CSVの凡例に記号を足して取り込み直すと、そのシフトで入ります）";
+    }
+
     /// <summary>
     /// CSV取込の振り分け。病院などの「勤務表テンプレCSV」(ユニット/スタッフ/凡例を含む完全な1ヶ月表) は
     /// 新規データセットとして丸ごと取り込む（<see cref="RosterCsvImport"/>）。それ以外は、既存データへ
@@ -312,7 +321,8 @@ public sealed partial class MagiViewModel
         if (RosterCsvImport.Detect(text))
         {
             MagiState? st;
-            try { st = RosterCsvImport.Parse(text); } catch { st = null; }
+            var unknownSym = new List<string>();
+            try { st = RosterCsvImport.Parse(text, unknownOut: unknownSym); } catch { st = null; }
             if (st is not null)
             {
                 // 凡例(記号一覧)が無いとシフトが「休」1種のみになり全セルが公休化する。
@@ -325,7 +335,7 @@ public sealed partial class MagiViewModel
                     return;
                 }
                 LogOp("I", $"勤務表CSVを新規取込: {st.StaffCount}名 / {st.DayCount}日 / {st.ShiftCount}シフト / {st.GroupCount}ユニット / 期間{st.StartDate}〜{st.EndDate}");
-                Load(StateJsonSerializer.Serialize(st, st.Schedule.ToIntArray2D()), PeriodNote(st.StartDate));
+                Load(StateJsonSerializer.Serialize(st, st.Schedule.ToIntArray2D()), PeriodNote(st.StartDate) + RosterUnknownNote(unknownSym));
                 return;
             }
             // テンプレらしいが解析不能 → 既存取込にフォールバック（または案内）。
@@ -368,11 +378,13 @@ public sealed partial class MagiViewModel
     {
         var text = MojibakeRepair.Repair(rawText);
         MagiState? st;
-        try { st = RosterCsvImport.Parse(text, asWishes); } catch { st = null; }
+        var unknownSym = new List<string>();
+        try { st = RosterCsvImport.Parse(text, asWishes, unknownSym); } catch { st = null; }
         if (st is null)
         {
             Ui.MessageIsError = true;
-            Ui.Message = $"{(asWishes ? "希望シフト" : "勤務表")}としてCSVを取り込めませんでした（形式を読めません）。病院の勤務表の書式（テンプレート）のCSVか、形式をご確認ください。";
+            var quote = CsvUtil.ParseCsvFull(text).UnclosedQuote ? "引用符（\"）が閉じていない行があります。" : "";
+            Ui.Message = $"{(asWishes ? "希望シフト" : "勤務表")}としてCSVを取り込めませんでした（形式を読めません）。{quote}病院の勤務表の書式（テンプレート）のCSVか、形式をご確認ください。";
             return;
         }
         if (st.ShiftCount <= 1)
@@ -385,7 +397,7 @@ public sealed partial class MagiViewModel
         var kind = asWishes ? "希望シフト" : "勤務表";
         LogOp("I", $"{kind}として新規取込: {st.StaffCount}名 / {st.DayCount}日 / {st.ShiftCount}シフト / {st.GroupCount}ユニット / 期間{st.StartDate}〜{st.EndDate}" +
             (asWishes ? $"（希望{st.Wishes.Count}件）" : ""));
-        Load(StateJsonSerializer.Serialize(st, st.Schedule.ToIntArray2D()), PeriodNote(st.StartDate));
+        Load(StateJsonSerializer.Serialize(st, st.Schedule.ToIntArray2D()), PeriodNote(st.StartDate) + RosterUnknownNote(unknownSym));
     }
 
     /// <summary>[テスト可視性のための追加] 直近の <see cref="ImportCsv"/> 呼出しが背後で走らせる Task。</summary>
@@ -475,7 +487,7 @@ public sealed partial class MagiViewModel
         {
             LogOp("W", "文字化け（二重エンコード）を自動修復してCSVを取り込みました。元のファイル自体は修復されません");
         }
-        switch (await Task.Run(() => CsvPartialImport.Judge(text, st, sched), ct))
+        switch (await OffUi(() => CsvPartialImport.Judge(text, st, sched), ct))
         {
             case CsvPartialImport.Verdict.Ask ask:
                 _csvPartialPending = new CsvPartialImport.Pending(ask, StateKey(st), BoardKey(sched));
@@ -492,7 +504,18 @@ public sealed partial class MagiViewModel
                 LogOp("W", "CSV取込 失敗: 引用符が閉じていなくて読めた職員の行がないため取込を中止しました");
                 return null;
         }
-        return await Task.Run(() => ScheduleCsvBridge.Parse(text, st, sched), ct);
+        return await OffUi(() => ScheduleCsvBridge.Parse(text, st, sched), ct);
+    }
+
+    /// <summary>
+    /// 裏で計算し、その間に止められていたら投げる＝確認も断りも画面に出さない。<c>Task.Run(…, ct)</c> だけでは、始まったあとの中止は見られない
+    /// （Kotlin の <c>withContext</c> は戻るときに見る）。
+    /// </summary>
+    private static async Task<T> OffUi<T>(Func<T> work, CancellationToken ct)
+    {
+        var result = await Task.Run(work, ct);
+        ct.ThrowIfCancellationRequested();
+        return result;
     }
 
     /// <summary>取込の適用本体。<paramref name="produce"/> が null なら適用しない。<paramref name="partial"/>＝確認済みの部分取込（結果メッセージに注意を残す）。</summary>
@@ -501,17 +524,21 @@ public sealed partial class MagiViewModel
         Ui.MessageIsError = false;
         Ui.Running = true;
         Ui.Message = "CSV取込中…";
+        // 取り込まずに終わったとき（確認待ち・氏名の不一致・中止・失敗）は盤面が変わらない＝始めに外す代行の記録を戻す
+        var record = Ui.AgentRecord;
         var boardToken = BeginBoardJob("CSV取込");
         var cts = new CancellationTokenSource();
         _job = cts;
-        LastImportCsvTask = ImportCsvCoreAsync(st, sched, partial, produce, boardToken, cts.Token, confirmed);
+        LastImportCsvTask = ImportCsvCoreAsync(st, sched, partial, produce, boardToken, cts.Token, confirmed, record);
     }
 
     private async Task ImportCsvCoreAsync(
         MagiState st, int[][] sched, bool partial, Func<CancellationToken, Task<ScheduleRunResult?>> produce,
-        int boardToken, CancellationToken ct, bool confirmed = false)
+        int boardToken, CancellationToken ct, bool confirmed = false, AgentRecord? record = null)
     {
         var pushedUndo = false;
+        var applied = false;
+        var ui0 = KeepUi(); var result0 = _resultSchedule;
         try
         {
             var res = await produce(ct);
@@ -530,7 +557,7 @@ public sealed partial class MagiViewModel
             // [Android 3.727.1] 反映の前に件数と注意を見せる（部分取込は引用符の確認で既に 1 度聞いた＝重ねて聞かない）。
             if (!partial && !confirmed)
             {
-                var hardNow = await Task.Run(() => UnifiedViolationChecker.Check(st, sched.Copy2D()).Hard, ct);
+                var hardNow = await OffUi(() => UnifiedViolationChecker.Check(st, sched.Copy2D()).Hard, ct);
                 _csvImportPending = new CsvImportPending(res, StateKey(st), BoardKey(sched));
                 Ui.Running = false;
                 Ui.MessageIsError = false;
@@ -539,6 +566,7 @@ public sealed partial class MagiViewModel
                 LogOp("I", $"CSV取込 確認待ち: {res.Matched}/{st.StaffCount}名一致 必須={res.Report.Hard}");
                 return;
             }
+            ui0 = KeepUi(); result0 = _resultSchedule;
             PushUndo();
             pushedUndo = true;
             _boardReplaceRev++;
@@ -562,12 +590,11 @@ public sealed partial class MagiViewModel
                 ? $"｜⚠ CSVヘッダの日付が今の期間と{res.HeaderDateMismatches}列ズレています（列の位置で取り込みました）" : "";
             var dupWarn = (res.AmbiguousNames.Count > 0 ? $"｜⚠ {ScheduleCsvBridge.AmbiguousText(res.AmbiguousNames)}" : "") +
                 (res.DuplicateRowNames.Count > 0 ? $"｜⚠ 同じ職員の行が複数あり、後の行で上書きしました: {string.Join("・", res.DuplicateRowNames)}" : "");
-            var msg = res.Matched >= 1 && res.Matched < total
-                ? $"CSV取込完了: {res.Matched}/{total}名を更新（{total - res.Matched}名は氏名不一致でスキップ）｜必須={res.Report.Hard} 合計={res.Report.Total}{unk}{quoteWarn}{dateWarn}{dupWarn}{pinNote}"
-                : $"CSV取込完了: {res.Matched}名を更新｜必須={res.Report.Hard} 合計={res.Report.Total}{unk}{quoteWarn}{dateWarn}{dupWarn}{pinNote}";
+            var lost = CsvImportPreview.CsvLostNotes(res, "取り込みませんでした");
+            var msg = $"{CsvImportPreview.CsvImportDoneHead(res, total)}｜必須={res.Report.Hard} 合計={res.Report.Total}{string.Concat(lost.Select(n => $"｜⚠ {n}"))}{unk}{quoteWarn}{dateWarn}{dupWarn}{pinNote}";
             await PushReportAsync(_state ?? st, res.Schedule, res.Report, transform: ui =>
             {
-                ui.MessageIsError = res.UnknownCells > 0 || partial || res.HeaderDateMismatches > 0 || dupWarn.Length > 0;
+                ui.MessageIsError = res.UnknownCells > 0 || partial || res.HeaderDateMismatches > 0 || dupWarn.Length > 0 || lost.Count > 0;
                 ui.Running = false;
                 ui.HasResult = true;
                 ui.EngineRan = false;
@@ -576,10 +603,13 @@ public sealed partial class MagiViewModel
                 ui.KeptPrevious = false;
                 ui.Message = msg;
             }, ct: ct);
+            applied = true;
+            DropPreDraft();
             if (res.Matched >= 1 && res.Matched < total)
             {
-                LogOp("W", $"CSV取込 一部のみ反映: {res.Matched}/{total}名一致（{total - res.Matched}名は氏名不一致）");
+                LogOp("W", $"CSV取込 一部のみ反映: {res.Matched}/{total}名一致" + (CsvImportPreview.CsvSkipNote(res, total) is { } skip ? $"（{skip}）" : ""));
             }
+            if (lost.Count > 0) LogOp("W", "CSV取込 " + string.Join(" / ", lost));
             if (partial) LogOp("W", "CSV取込 引用符が閉じていないため、読めた部分だけを取り込みました");
             if (res.UnknownCells > 0)
             {
@@ -592,7 +622,7 @@ public sealed partial class MagiViewModel
         {
             // [Android 3.592.0] PushUndo 済み（＝盤面を既に書き換え済み）なら取込前へ戻す。旧 C#: 診断の中止・例外を
             //   捕まえても内部盤面・自動保存は書き換えたままだった。
-            if (pushedUndo) RollbackBoardCommit(st, sched);
+            if (pushedUndo) RollbackBoardCommit(st, sched, result0, ui0);
             Ui.MessageIsError = false;
             Ui.Running = false;
             Ui.Message = "CSV取込を中止しました";   // [3.404.0相当]
@@ -600,28 +630,51 @@ public sealed partial class MagiViewModel
         }
         catch (Exception e)
         {
-            if (pushedUndo) RollbackBoardCommit(st, sched);
+            if (pushedUndo) RollbackBoardCommit(st, sched, result0, ui0);
             Ui.Running = false;
             Ui.Message = $"CSVを取り込めませんでした（{FailureWords.Of(e, FailureKind.Load)}）。ファイルの中身を確認して、もう一度お試しください";
             Ui.MessageIsError = true;
         }
         finally
         {
-            EndBoardJob(boardToken);
+            if (EndBoardJob(boardToken) && !applied) Ui.AgentRecord = record;
         }
     }
 
-    /// <summary>[Android 3.592.0] CSV取込・下書きづくりの診断失敗時、PushUndo 直後の状態（st/sched）へ戻す。PushUndo が積んだ段も外す。</summary>
-    private void RollbackBoardCommit(MagiState st, int[][] sched, int[][]? result = null)
+    /// <summary><see cref="PushUndo"/> と開始時の書き込みが外す画面の表示の控え（Kotlin は <c>UiState</c> の写し <c>ui0</c> をそのまま渡す。C# の UiState は書き換える作りなので、戻す項目だけを控える）。</summary>
+    private sealed record UiBefore(bool HasResult, bool EngineRan, bool RanBeforeEdit, bool RelaxedBoard, ChangeSummary? RunSummary, string? RunDelta,
+        IReadOnlyList<FixSuggestion> FixSuggestions, FixTierView? FixTiers, bool FixSearched, string FixFocusName, string FixDoneKey, string FixFailedKey,
+        IReadOnlyList<string> StalledHardFamilies, V6FinalPort.StopSummary? StopSummary, AgentRecord? AgentRecord, string? PreDraftNotice, bool KeptPrevious);
+
+    private UiBefore KeepUi() => new(Ui.HasResult, Ui.EngineRan, Ui.RanBeforeEdit, Ui.RelaxedBoard, Ui.RunSummary, Ui.RunDelta,
+        Ui.FixSuggestions, Ui.FixTiers, Ui.FixSearched, Ui.FixFocusName, Ui.FixDoneKey, Ui.FixFailedKey,
+        Ui.StalledHardFamilies, Ui.StopSummary, Ui.AgentRecord, Ui.PreDraftNotice, Ui.KeptPrevious);
+
+    /// <summary>[Android 3.592.0] CSV取込・下書きづくりの中止や失敗のとき、PushUndo 直後の状態（st/sched）へ戻す。PushUndo が積んだ段も外し、消えたやり直しの段と画面の表示 <paramref name="ui0"/> を戻す。
+    /// 置き換え前の勤務表のカードは、控え（<see cref="_preDraft"/>）が残っているときだけ（取込は、入れ終えてから控えを捨てる）。</summary>
+    private void RollbackBoardCommit(MagiState st, int[][] sched, int[][]? result, UiBefore ui0)
     {
         _currentSchedule = sched;
         _state = st;
         _resultSchedule = result;
         // 外した段の盤面へ戻る＝元に戻すと同じく、その段に退避した「他の案」も戻す。
-        AltSnap? alts = null;
-        if (_undoStack.Last is { } last) { alts = last.Value.Alts; _undoStack.RemoveLast(); }
-        RestoreAlts(alts);
+        var own = _undoStack.Last?.Value;
+        if (own is not null) _undoStack.RemoveLast();
+        if (_pushLoss is { } loss && loss.Serial == own?.Serial)
+        {
+            foreach (var old in loss.Oldest.Reverse()) _undoStack.AddFirst(old);
+            _redoStack.Clear();
+            foreach (var redo in loss.Redo) _redoStack.AddLast(redo);
+        }
+        _pushLoss = null;
+        RestoreAlts(own?.Alts);
         Ui.CanUndo = _undoStack.Count > 0;
+        Ui.CanRedo = _redoStack.Count > 0;
+        Ui.HasResult = ui0.HasResult; Ui.EngineRan = ui0.EngineRan; Ui.RanBeforeEdit = ui0.RanBeforeEdit; Ui.RelaxedBoard = ui0.RelaxedBoard; Ui.KeptPrevious = ui0.KeptPrevious;
+        Ui.RunSummary = ui0.RunSummary; Ui.RunDelta = ui0.RunDelta; Ui.StopSummary = ui0.StopSummary; Ui.StalledHardFamilies = ui0.StalledHardFamilies;
+        Ui.FixSuggestions = ui0.FixSuggestions; Ui.FixTiers = ui0.FixTiers; Ui.FixSearched = ui0.FixSearched;
+        Ui.FixFocusName = ui0.FixFocusName; Ui.FixDoneKey = ui0.FixDoneKey; Ui.FixFailedKey = ui0.FixFailedKey;
+        Ui.AgentRecord = ui0.AgentRecord; Ui.PreDraftNotice = _preDraft is null ? null : ui0.PreDraftNotice;
         AutoSave();
     }
 
@@ -640,6 +693,9 @@ public sealed partial class MagiViewModel
     /// 案内先はこのアプリの設定タブにあるボタン名（Android の取込種別・出力タブの語は C# の画面に無い）。</summary>
     private static string ComponentImportMismatchHint(string repairedText, string what = "希望・制約", string buttons = "『希望シフトCSVを書き出す』『各制約CSVを書き出す』")
     {
+        // 未閉引用符は「取り込める行が0件」ではなく書式の誤り（Android 3.475.0）。
+        if (CsvUtil.ParseCsvFull(repairedText).UnclosedQuote)
+            return "引用符（\"）が閉じていない行があります。開いた引用符から後ろが1つのセルにまとめて入ってしまうため、書式を直してから取り込んでください。";
         if (RosterCsvImport.Detect(repairedText) || FlatRosterCsvImport.Detect(repairedText))
             return "これは勤務表全体（病院の勤務表の書式）のCSVのようです。設定タブの『名簿CSVを新規データとして取り込む』で取り込んでください。";
         if (LooksLikeScheduleCsv(repairedText))

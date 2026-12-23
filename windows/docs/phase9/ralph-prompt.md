@@ -9,7 +9,7 @@
 - 行の「Android 原本」に書かれた Kotlin ファイル・関数を**直接読む**（`/home/user/magi7ichiro-fork/app/src/main/java/com/magi/app/ui/`）。
   `docs/screen_port_map.md` は下調べ資料であって正ではない。
 - 表示する情報・操作・状態（ロード前／実行中／結果あり）・文言を 3〜8 行にまとめ、`specs/<#>.md` に書く。
-  `docs/history/INDEX.md`（Android）で版数を引き、決定記録（D7 読取モード撤去・D8 UD 固定・E5 月俯瞰は保留）に反する機能は移植しない。
+  `docs/history/INDEX.md`（Android）で版数を引き、決定記録（D7 読取モード撤去・E5 月俯瞰は保留）に反する機能は移植しない。
 
 ## 3. 既存を突き合わせる
 WinUI 側（`MagiApp.WinUI/Views/*.xaml(.cs)`・`MainWindow.xaml.cs`）を grep し、同等の導線が既にあれば

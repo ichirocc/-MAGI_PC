@@ -1,3 +1,5 @@
+using MagiApp.ViewModels.Services;
+using MagiApp.ViewModels.Tests.TestSupport;
 using MagiApp.ViewModels.Work;
 using MagiEngine.Model;
 using MagiEngine.V6;
@@ -43,13 +45,13 @@ public class MagiViewModelAgentTest : IDisposable
         SkillGroups: new List<Group>(), Cons41s: new List<C41Row>(), Cons42s: new List<C42Row>(),
         ShiftColors: new Dictionary<string, string>(), Extras: new Dictionary<string, System.Text.Json.JsonElement>());
 
-    private MagiViewModel NewVm()
+    private MagiViewModel NewVm(IOptimizationService? service = null)
     {
         var dir = Path.Combine(Path.GetTempPath(), "magi-vm-agent-test-" + Guid.NewGuid());
         Directory.CreateDirectory(dir);
         _dirs.Add(dir);
         var st = State();
-        var vm = new MagiViewModel { DataDir = dir, _state = st, _currentSchedule = st.Schedule.Select(r => r.ToArray()).ToArray() };
+        var vm = new MagiViewModel(service ?? new EngineOptimizationService()) { DataDir = dir, _state = st, _currentSchedule = st.Schedule.Select(r => r.ToArray()).ToArray() };
         vm._hydrated = true;
         vm.Ui.HasResult = true;
         vm.Ui.EngineRan = true;
@@ -99,6 +101,72 @@ public class MagiViewModelAgentTest : IDisposable
         notRan.AgentDecisionApproved();   // 承認のあとは作成を待たずに回る
         notRan.MaybeRunAgent();
         Assert.NotNull(notRan.LastAgentTask);
+    }
+
+    /// <summary>下書きは作成の出発点なので、代行は始めない（Android 2026-10-25・版なし）。承認のあとの再開は止めない。</summary>
+    [Fact]
+    public void DoesNotRunOnADraft()
+    {
+        var vm = NewVm();
+        vm.Ui.DraftStage = true;
+        vm.MaybeRunAgent();
+        Assert.Null(vm.LastAgentTask);
+        vm.AgentDecisionApproved();
+        vm.MaybeRunAgent();
+        Assert.NotNull(vm.LastAgentTask);
+    }
+
+    /// <summary>渡された盤面をそのまま返す計算（必須違反を残して終わった回を作る）。</summary>
+    private sealed class SameBoardService : IOptimizationService
+    {
+        public Task<V6FinalPort.ActionResult> OptimizeAsync(
+            MagiState state, int[][] schedule, int secondsRaw, int? workers, bool softPolish,
+            V6Algorithm requestedAlgorithm, bool allowImpossible,
+            Action<string, ViolationReport?, long, long>? onProgress, CancellationToken cancellationToken) =>
+            Task.FromResult(new V6FinalPort.ActionResult(
+                Schedule: schedule, Report: UnifiedViolationChecker.Check(state, schedule), Phase: "test:Fake",
+                BusyDetail: new V6FinalPort.BusyDetail("Fake", "2名 x 2日", "HARD 1件"), Logs: Array.Empty<MirrorLog>()));
+
+        public Task<int[][]> SoftPolishAsync(MagiState state, int[][] schedule, int seconds, CancellationToken cancellationToken) => Task.FromResult(schedule);
+    }
+
+    /// <summary>画面（MainWindow）と同じ呼び方: この 4 つのどれかが変わった瞬間に呼ぶ。</summary>
+    private static void Wire(MagiViewModel vm) => vm.Ui.PropertyChanged += (_, e) =>
+    {
+        if (e.PropertyName is nameof(UiState.Running) or nameof(UiState.EngineRan) or nameof(UiState.BestHard) or nameof(UiState.CheckRev)) vm.MaybeRunAgent();
+    };
+
+    /// <summary>どの作り方のあとでも、必須違反が残れば始まる（Running は編集のガードが開いてから下ろす）。</summary>
+    [Theory]
+    [InlineData("作成")]
+    [InlineData("仕上げ")]
+    [InlineData("バックグラウンド")]
+    public async Task StartsAfterEveryKindOfRun(string kind)
+    {
+        var vm = NewVm(new SameBoardService());
+        Wire(vm);
+        switch (kind)
+        {
+            case "作成": vm.RunV6FullOptimizeThroughSheet(); await vm.LastRunOptimizeTask!; break;
+            case "仕上げ": vm.RunSoftPolish(); await vm.LastRunSoftPolishTask!; break;
+            default: vm.RunInBackground(); await vm.LastRunInBackgroundTask!; break;
+        }
+        Assert.NotNull(vm.LastAgentTask);
+        await vm.LastAgentTask!;
+        Assert.Equal(0, UnifiedViolationChecker.Check(vm._state!, vm._currentSchedule!).Hard);
+    }
+
+    /// <summary>設定を変えて必須違反が無くなったら始めない（検査の終わりに、前の件数で判断しない）。</summary>
+    [Fact]
+    public async Task DoesNotStartWhenTheSettingChangeRemovedTheLastHardViolation()
+    {
+        var vm = NewVm();
+        Wire(vm);
+        vm.SetNeedDay(A, 0, "0", "");
+        await vm.LastRefreshCheckTask!;
+        Assert.Equal(0, vm.Ui.BestHard);
+        Assert.True(vm.Ui.EngineRan);
+        Assert.Null(vm.LastAgentTask);
     }
 
     [Fact]

@@ -1897,6 +1897,11 @@ public static class CellSheetLogic
     public const string GroupEqualizeButton = "グループ内の回数をそろえる";
     public const string GroupEqualizeNote = "グループ内の回数（同じグループの人どうし・シフトごと）を、同じ日の入れ替え（別のグループの人も使います）でそろえます。個人の範囲や適切回数の目標がある人は、その範囲の中の位置でそろえます（範囲が少なめの人は少なめのまま）。個人の下限・上限は外さず、必須違反は増やしません。要調整は増えることがあります。元に戻せます";
     public const string GroupEqualizeNone = "グループ内の回数はこれ以上そろえられません（希望・固定・個人の上下限・必須違反の増加で入れ替えられません）";
+    /// <summary>そろえる対象なし（選んだシフトに 2 人以上で比べるグループが無い、Android 3.727.165）。<see cref="GroupEqualizeNone"/> の理由（希望・固定…）は当たらないので別の文。</summary>
+    public const string GroupEqualizeNoTarget = "選んだシフトには、回数をそろえるグループ（2人以上が担当）がありません";
+    /// <summary>計算の開始と、計算中にもう一度押したときの知らせ（Android 3.727.165）。</summary>
+    public const string GroupEqualizeComputing = "グループ内の回数をそろえています…";
+    public const string GroupEqualizeBusy = "グループ内の回数をそろえている途中です。終わるまでお待ちください";
     public const string GroupEqualizeStale = "計算中に勤務表が変わったか作成が始まったので、回数はそろえませんでした。もう一度押してください";
     public static string GroupEqualizeDoneText(int swaps) => $"グループ内の回数をそろえました: 入れ替え {swaps}件";
     // [Android 3.727.116] そろえるシフトを選ぶ
@@ -2430,9 +2435,13 @@ public static class CellSheetLogic
         }
         else parts.Add("要調整 –");
         var secLeft = Math.Max(0L, (ui.BudgetSec + V6FinalPort.PostReserveSec + V6FinalPort.ChainReserveSec) * 1000L - ui.ElapsedMs) / 1000L;
-        parts.Add($"残り {secLeft / 60}:{secLeft % 60:00}");
+        // 枠を使い切ったあとも、上限 0 の日の救済などで続くことがある。「残り 0:00」のままだと、終わったように見えて止めてしまう（止めると結果は残らない）。
+        parts.Add(secLeft > 0L ? $"残り {secLeft / 60}:{secLeft % 60:00}" : RunFinishing);
         return string.Join("  ・  ", parts);
     }
+
+    /// <summary>作成の枠（予算＋仕上げと玉突き）を使い切ったあとの「残り」の代わり（Kotlin <c>RUN_FINISHING</c>）。</summary>
+    public const string RunFinishing = "仕上げ中";
 }
 
 /// <summary>[operator_ux §5] 不足枠の候補職員 1 人。</summary>

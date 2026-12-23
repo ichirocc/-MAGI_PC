@@ -350,9 +350,9 @@
 - **意味色（ライト）**: background `#F5F5F7`／surface `#FFFFFF`／surfaceVariant `#F0F1F4`／outline `#D9DCE3`／onSurface `#111318`／onSurfaceVariant `#6B7280`／**primary（CTA・実行中＝青）`#3B82F6`**／**tertiary（成功・配布可＝緑）`#22C55E`**／**error（重大違反＝赤）`#EF4444`**。
 - **意味色（ダーク）**: background `#111318`／surface `#1B1D22`／primary `#60A5FA`／tertiary `#4ADE80`／error `#F87171`。**UD（高コントラスト, mode=3）**＝白地＋`#000`境界の独立スキーム。
 - **アクセント／シフト既定色**: blue `#3B82F6`(早番)／green `#22C55E`(日勤)／orange `#F59E0B`(夜勤)／purple `#A855F7`(遅番)／**pink `#EC4899`(希望・未反映バッジ)**／red `#EF4444`(違反)／gray `#9CA3AF`(休)。シフト色は未設定時この既定、`shiftColors[kigou]→"#rrggbb"` で上書き可。
-- **角丸(dp)**: extraSmall12／small16／**medium20＝カード**／**large24＝タイル**／extraLarge28／チップ・ピル＝円形。
+- **角丸(dp)**: extraSmall10／small10／**medium26＝カード**／large18／extraLarge28＝シート／チップ・札＝カプセル。
 - **余白(dp・4グリッド)**: xs4／sm8／md12／**lg16＝カード内標準**／xl20／**section20＝カード間**／**screenH16＝画面左右**。
-- **タイポ(sp)**: headlineSmall 24Bold(画面タイトル)／titleLarge 20SemiBold(節)／**titleMedium 17SemiBold(カード見出し)**／bodyLarge16・Medium15・Small13／labelLarge15・Medium13／**大数値 displaySmall 34**(特に強調は `fontSize=44.sp`)。
+- **タイポ(sp)**: headlineMedium 28Bold(画面名)／headlineSmall 24Bold(画面タイトル・主数値)／titleLarge 22SemiBold(節・ダイアログの題)／**titleMedium 18SemiBold(カード見出し)**／bodyLarge17・Medium16・Small14／labelLarge16・Medium14・Small14／**大数値 displaySmall 40(等幅数字)**。
 - **寸法**: タップ最小**48dp**・リスト行**56dp**・シフトタイル**56dp**・カレンダー日セル**64dp**。主操作は下部固定・横スクロール禁止・色＋形の二重符号化。
 - **共通部品API**: `MagiSegmentedControl`／`MagiTagChip`／`MagiListRow`／`CollapsibleSection`／`SectionNote`／**`DialogHeader`＋3ダイアログボタン（§4.14：確定=右/取消=左/危険⚠・48dp）**（詳細は design_system §4）。
 

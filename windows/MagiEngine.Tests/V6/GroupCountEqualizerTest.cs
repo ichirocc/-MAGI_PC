@@ -40,6 +40,100 @@ public class GroupCountEqualizerTest
         // 1 人だけのグループ（s3）は目標を持たないが、別のグループとの入れ替えの相手にはなる＝日ごとの人数だけ確かめる
     }
 
+    /// <summary>1 組ずつでは進めない盤面（<see cref="monthWideChainWhenSingleSwapsAreBlocked"/> と同じ＝焼きなましだけが進める）。</summary>
+    private static (MagiState St, int[][] B) BlockedBoard()
+    {
+        var sched = new List<IReadOnlyList<int>>
+        {
+            Enumerable.Range(0, 14).Select(j => j % 2 == 0 ? 1 : 0).ToList(),
+            Enumerable.Range(0, 14).Select(j => j % 2 == 0 ? 0 : 2).ToList(),
+            Enumerable.Repeat(2, 14).ToList(),
+        };
+        var range = new Dictionary<string, MagiEngine.Model.Range>
+        {
+            ["0,0"] = new("7", "7"), ["1,0"] = new("7", "7"), ["2,1"] = new("0", "0"), ["2,2"] = new("14", "14"),
+        };
+        return (State(sched, range), sched.Select(r => r.ToArray()).ToArray());
+    }
+
+    /// <summary>［ブースト］は既定の走りに長い走りを足す＝同じ種の既定よりそろいが悪くならない（構造の保証、Android 3.727.165）。必須・個人の範囲・日ごとの人数も守る。
+    /// 既定の手数を小さくして（焼きなましが届かないことがある）、種を変えて確かめる。</summary>
+    [Fact]
+    public void boostNeverEndsWorseThanDefault()
+    {
+        var (st, b) = BlockedBoard();
+        var hard0 = UnifiedViolationChecker.Check(st, b).Hard;
+        var annealed = false; var better = 0;
+        foreach (var iters in new[] { 30, 3_000 })
+            for (var seed = 1L; seed <= 3L; seed++)
+            {
+                var plain = GroupCountEqualizer.Apply(st, b, new HashSet<int> { 1 }, annealIters: iters, seed: seed);
+                var boosted = GroupCountEqualizer.Apply(st, b, new HashSet<int> { 1 }, annealIters: iters, seed: seed, boost: true);
+                var tag = $"iters={iters} seed={seed}";
+                Assert.True(boosted.SpreadAfter <= plain.SpreadAfter, $"{tag} {boosted.SpreadAfter} <= {plain.SpreadAfter}");
+                Assert.True(boosted.SpreadAfter < boosted.SpreadBefore, tag);   // 長い走りは焼きなましでそろえる（1 組ずつでは 0 件の盤面）
+                if (boosted.Swaps > 0) annealed = true;
+                if (boosted.SpreadAfter < plain.SpreadAfter) better++;
+                Assert.True(UnifiedViolationChecker.Check(st, boosted.Schedule).Hard <= hard0, tag);
+                Assert.Equal(new[] { 7, 7 }, Enumerable.Range(0, 2).Select(i => boosted.Schedule[i].Count(x => x == 0)).ToArray());
+                Assert.Equal(14, boosted.Schedule[2].Count(x => x == 2));
+                Assert.Equal(DayCounts(b, 14), DayCounts(boosted.Schedule, 14));
+                // boost ありは既定の結果を候補に含む＝既定と同じ盤面か、それより厳密にそろった盤面（同点で別の盤面へは替えない）
+                Assert.True(boosted.SpreadAfter < plain.SpreadAfter || Same(boosted.Schedule, plain.Schedule), $"{tag} 既定と同じ盤面か厳密にそろう");
+                // boost なしは種が同じなら何度でも同じ盤面（決定的）
+                Assert.True(Same(plain.Schedule, GroupCountEqualizer.Apply(st, b, new HashSet<int> { 1 }, annealIters: iters, seed: seed).Schedule), tag);
+            }
+        Assert.True(annealed);
+        Assert.True(better > 0, "長い走りを足しているなら、既定では届かない組のどれかで厳密によくなる");
+    }
+
+    private static bool Same(int[][] a, int[][] b) => a.Length == b.Length && a.Zip(b).All(x => x.First.SequenceEqual(x.Second));
+
+    /// <summary>そろえる対象なし（選んだシフトに 2 人以上で比べる組が無い）は印 NoTarget で見分けられる（Android 3.727.165）。</summary>
+    [Fact]
+    public void noTargetIsFlagged()
+    {
+        var sched = new List<IReadOnlyList<int>>
+        {
+            Enumerable.Repeat(1, 14).ToList(), Enumerable.Range(0, 14).Select(j => j % 2 == 0 ? 1 : 0).ToList(),
+            Enumerable.Repeat(0, 14).ToList(), Enumerable.Repeat(2, 14).ToList(),
+        };
+        var st = State(sched);
+        var b = sched.Select(r => r.ToArray()).ToArray();
+        var none = GroupCountEqualizer.Apply(st, b, new HashSet<int>());
+        Assert.True(none.NoTarget);
+        Assert.Equal(0, none.Swaps);
+        Assert.True(Same(b, none.Schedule));
+        Assert.False(GroupCountEqualizer.Apply(st, b).NoTarget);
+        // 対象はあるが動かせない（1 組ずつでは進めず、焼きなましもしない）＝対象なしではない
+        var (st2, b2) = BlockedBoard();
+        var stuck = GroupCountEqualizer.Apply(st2, b2, new HashSet<int> { 1 }, annealIters: 0);
+        Assert.Equal(0, stuck.Swaps);
+        Assert.False(stuck.NoTarget);
+    }
+
+    /// <summary>ずれがすでに 0（全員同じ回数）なら探さない＝盤面は変わらない（ブーストでも）。</summary>
+    [Fact]
+    public void zeroSpreadLeavesTheBoardAlone()
+    {
+        // 12 日は 3 人で回し、残り 2 日は全員休＝3 人とも 休 6・D 4・A 4
+        var sched = Enumerable.Range(0, 3).Select(i => (IReadOnlyList<int>)Enumerable.Range(0, 14).Select(j => j < 12 ? (j + i) % 3 : 0).ToList())
+            .Append(Enumerable.Range(0, 14).Select(j => j < 12 ? 2 : 0).ToList()).ToList();
+        var st = State(sched);
+        var b = sched.Select(r => r.ToArray()).ToArray();
+        foreach (var boost in new[] { false, true })
+        {
+            // 探さない＝焼きなましの走りに入らない: 停止の合図を見るのは 1 組ずつの段の 1 回だけ（走りに入れば走りごとに見る）
+            var asked = 0;
+            var r = GroupCountEqualizer.Apply(st, b, boost: boost, shouldStop: () => { asked++; return false; });
+            Assert.True(asked <= 2, $"boost={boost} 停止の合図を見た回数 {asked}");
+            Assert.Equal(0L, r.SpreadBefore); Assert.Equal(0L, r.SpreadAfter);
+            Assert.Equal(0, r.Swaps);
+            Assert.False(r.NoTarget);
+            Assert.True(Same(b, r.Schedule));
+        }
+    }
+
     [Fact]
     public void onlyPickedShiftsAreTargeted()
     {
@@ -56,6 +150,66 @@ public class GroupCountEqualizerTest
         var a = Enumerable.Range(0, 3).Select(i => onlyA.Schedule[i].Count(x => x == 2)).ToList();
         Assert.True(a.Max() - a.Min() <= 1);
         Assert.Equal(0, GroupCountEqualizer.Apply(st, b, new HashSet<int>()).Swaps);
+    }
+
+    /// <summary>そろえる対象に効いていない入れ替えは押す前へ戻す（<see cref="GroupCountEqualizer.DropIdleSwaps"/>、Android 3.727.167）。D だけをそろえる盤面で、
+    /// 効いている入れ替え（0 日目の D）は残し、D に無関係な入れ替え（1 日目）と、1 つずつでは s3 の休の範囲（4 回固定）を外れるので
+    /// 2 つまとめてしか戻せない入れ替え（2・3 日目）は戻す。</summary>
+    [Fact]
+    public void idleSwapsAreRevertedAndUsefulOnesKept()
+    {
+        var sched = new List<IReadOnlyList<int>>
+        {
+            new List<int> { 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0 },
+            new List<int> { 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2 },
+            new List<int> { 2, 0, 2, 0, 1, 1, 1, 1, 2, 0, 2, 0, 2, 0 },
+            new List<int> { 2, 2, 0, 2, 2, 0, 2, 2, 0, 2, 2, 0, 2, 2 },
+        };
+        var p = new Problem(State(sched, new Dictionary<string, MagiEngine.Model.Range> { ["3,0"] = new("4", "4") }));
+        var basis = sched.Select(r => r.ToArray()).ToArray();
+        var bb = basis.Copy2D();
+        bb[0][0] = 0; bb[1][0] = 1;   // 効いている: s0 の D を s1 へ
+        bb[1][1] = 0; bb[2][1] = 2;   // 無関係: s1 の A と s2 の休
+        bb[2][2] = 0; bb[3][2] = 2;   // s3 の休が 1 つ減る
+        bb[2][3] = 2; bb[3][3] = 0;   // s3 の休が 1 つ戻る
+        var elig = GroupCountEqualizer.Eligible(p, new HashSet<int> { 1 },
+            Enumerable.Range(0, 4).Select(i => Enumerable.Range(0, K).Select(x => bb[i].Count(v => v == x)).ToArray()).ToArray());
+        Assert.Equal(6, GroupCountEqualizer.DropIdleSwaps(p, basis, bb, elig));
+        var want = basis.Copy2D(); want[0][0] = 0; want[1][0] = 1;
+        Assert.True(Same(want, bb));
+    }
+
+    /// <summary>D だけをそろえると、D の動かない日は押す前のまま（範囲も必須も無い盤面＝D を含まない入れ替えはすべて戻せる）。
+    /// ずれは小さくなり、日ごとの人数は不変、同じ種なら同じ盤面（決定的）。boost あり・なしの両方。</summary>
+    [Fact]
+    public void daysWithoutAPickedShiftMoveStayAsTheyWere()
+    {
+        var rng = new JavaRandom(7);   // 盤面を Kotlin のテストと同じにする
+        var annealed = 0;
+        for (var n = 0; n < 6; n++)
+        {
+            var sched = Enumerable.Range(0, 6).Select(_ => (IReadOnlyList<int>)Enumerable.Range(0, 14).Select(_ => rng.NextInt(K)).ToList()).ToList();
+            var st = State(sched);
+            var b = sched.Select(r => r.ToArray()).ToArray();
+            foreach (var boost in new[] { false, true })
+            {
+                var greedy = GroupCountEqualizer.Apply(st, b, new HashSet<int> { 1 }, annealIters: 0);
+                var r = GroupCountEqualizer.Apply(st, b, new HashSet<int> { 1 }, annealIters: 20_000, seed: n + 1L, boost: boost);
+                var tag = $"盤面 {n} boost={boost}";
+                Assert.True(r.SpreadAfter <= greedy.SpreadAfter, tag);
+                if (r.SpreadAfter < greedy.SpreadAfter) annealed++;
+                Assert.Equal(DayCounts(b, 14), DayCounts(r.Schedule, 14));
+                for (var j = 0; j < 14; j++)
+                {
+                    var moved = Enumerable.Range(0, 6).Where(i => r.Schedule[i][j] != b[i][j]).ToList();
+                    Assert.True(moved.Count == 0 || moved.Any(i => b[i][j] == 1 || r.Schedule[i][j] == 1), $"{tag} {j}日目: D の動かない入れ替えが残った");
+                }
+                Assert.Equal((Enumerable.Range(0, 6).Sum(i => Enumerable.Range(0, 14).Count(j => r.Schedule[i][j] != b[i][j])) + 1) / 2, r.Swaps);
+                if (n == 0)   // 決定性は 1 盤面で足りる
+                    Assert.True(Same(r.Schedule, GroupCountEqualizer.Apply(st, b, new HashSet<int> { 1 }, annealIters: 20_000, seed: n + 1L, boost: boost).Schedule), tag);
+            }
+        }
+        Assert.True(annealed > 0, "焼きなましが効く盤面が 1 つも無い");
     }
 
     [Fact]

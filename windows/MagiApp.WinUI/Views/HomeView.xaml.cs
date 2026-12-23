@@ -7,6 +7,7 @@ using MagiEngine.V6;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 
 namespace MagiApp.WinUI.Views;
@@ -92,11 +93,15 @@ public sealed partial class HomeView : UserControl
 
     private void OnDiagFoldClick(object sender, RoutedEventArgs e) { _diagOpen = !_diagOpen; Render(); }
 
+    /// <summary>主カードの字の色（<see cref="RenderNextAction"/> が決める）。代行の記録も同じカードの中に出る。</summary>
+    private Brush? _cardFg;
+
     /// <summary>代行役（AX）の記録（Kotlin <c>AgentCard</c>、主カードの先頭）。実行中の 1 行、終われば当てた手の数と前後・判断待ち・手の一覧（畳む）・元に戻す。
     /// 1 手も当てなかった輪は出さない（次の判断は主カードが言う）。</summary>
     private void RenderAgent(UiState ui)
     {
         AgentHost.Children.Clear();
+        var fg = _cardFg ?? BrushOf("MagiOnBackgroundBrush");
         var rec = ui.AgentRecord;
         var head = rec is null ? null : AgentText.Headline(rec);
         if (!ReferenceEquals(rec, _agentRecShown)) { _agentStepsOpen = false; _agentRecShown = rec; }
@@ -104,34 +109,37 @@ public sealed partial class HomeView : UserControl
         if (ui.AgentRunning)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-            row.Children.Add(new ProgressRing { Width = 22, Height = 22, IsActive = true });
-            var line = new TextBlock { Text = AgentText.RunningLine, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+            row.Children.Add(new ProgressRing { Width = 22, Height = 22, IsActive = true, Foreground = fg });
+            var line = new TextBlock { Text = AgentText.RunningLine, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Foreground = fg };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(line, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
             row.Children.Add(line);
             AgentHost.Children.Add(row);
             return;
         }
         if (rec is null || head is null) return;
-        AgentHost.Children.Add(new TextBlock { Text = head, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["MagiTitleMediumTextStyle"] });
+        var agentHead = new TextBlock { Text = head, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["MagiTitleMediumTextStyle"] };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(agentHead, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
+        AgentHost.Children.Add(agentHead);
         // 判断待ちは数だけ（承認のボタンはそれぞれのカードに 1 つ＝同じボタンを 2 か所に置かない）。
         if (AgentText.PendingLineFor(ui, _vm.RelaxTrialFor() is not null) is { } pending)
         {
             AgentHost.Children.Add(new TextBlock { Text = pending, TextWrapping = TextWrapping.Wrap, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            AgentHost.Children.Add(new TextBlock { Text = AgentText.ResumeNote, TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.8 });
+            AgentHost.Children.Add(new TextBlock { Text = AgentText.ResumeNote, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
         }
         if (_agentStepsOpen)
             AgentHost.Children.Add(new TextBlock { Text = AgentText.SoftDetail(rec), TextWrapping = TextWrapping.Wrap, FontSize = 12 });
         if (_agentStepsOpen)
             for (var k = 0; k < rec.Steps.Count; k++) AgentHost.Children.Add(new TextBlock { Text = $"{k + 1}. {rec.Steps[k]}", TextWrapping = TextWrapping.Wrap, FontSize = 12 });
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var steps = new HyperlinkButton { MinHeight = 48 };
+        var steps = SurfaceText.On(new HyperlinkButton { MinHeight = 48 }, fg);
         Disclosure.Set(steps, "当てた手", _agentStepsOpen);
         steps.Click += (_, _) => { _agentStepsOpen = !_agentStepsOpen; Render(); };
         actions.Children.Add(steps);
-        var undo = new HyperlinkButton { Content = "代行の分を元に戻す", MinHeight = 48, IsEnabled = !ui.Running };
+        var undo = SurfaceText.On(new HyperlinkButton { Content = "代行の分を元に戻す", MinHeight = 48, IsEnabled = !ui.Running }, fg);
         undo.Click += (_, _) => _vm.UndoAgent();
         actions.Children.Add(undo);
         AgentHost.Children.Add(actions);
+        foreach (var t in AgentHost.Children.OfType<TextBlock>()) t.Foreground = fg;
     }
 
 
@@ -277,7 +285,7 @@ public sealed partial class HomeView : UserControl
         foreach (var it in items)
         {
             var tagColor = it.Tag == CellSheetLogic.NextTagFixable ? BrushOf("MagiPrimaryBrush") : it.Tag == NextActionGuide.WishOnlyTag
-                ? new SolidColorBrush(ColorHex.Parse(MagiAccent.Orange, Colors.Gray)) : BrushOf("MagiOnSurfaceVariantBrush");
+                ? BrushOf("MagiOnWarnContainerBrush") : BrushOf("MagiOnSurfaceVariantBrush");
             var rank = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(16), Background = BrushOf("MagiPrimaryContainerBrush"),
                 Child = new TextBlock { Text = $"{it.Rank}", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                     FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = BrushOf("MagiOnPrimaryContainerBrush") } };
@@ -501,7 +509,7 @@ public sealed partial class HomeView : UserControl
         }
 
         NextActionCard.Background = BrushOf(bg);
-        var fgBrush = BrushOf(fg);
+        var fgBrush = _cardFg = BrushOf(fg);
         var sections = CellSheetLogic.HomeCardSectionsOf(hp, ui);
         bool Has(HomeSection sec) => sections.Contains(sec);
         static Visibility Vis(bool v) => v ? Visibility.Visible : Visibility.Collapsed;
@@ -584,22 +592,22 @@ public sealed partial class HomeView : UserControl
         RunningConsultRow.Visibility = Vis(Has(HomeSection.Progress) && consultLine is not null);
         RunningConsultText.Text = consultLine ?? "";
         RunningConsultText.Foreground = fgBrush;
-        RunningConsultOpen.Content = ConsultList.ListOpen;
+        SurfaceText.Set(RunningConsultOpen, ConsultList.ListOpen, fgBrush);
 
         BigButton.Visibility = Vis(Has(HomeSection.Primary) && bigEnabled);
         BigButton.Content = new TextBlock { Text = bigLabel, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 };
         var sameNotice = Has(HomeSection.Primary) ? _vm.SameResultNoticeNow() : null;
         SameResultText.Text = sameNotice ?? "";
+        SameResultText.Foreground = fgBrush;
         SameResultText.Visibility = Vis(sameNotice is not null);
         BigButton.IsEnabled = editable;
         // HELPER: 段に補助が無ければ「表で全体を見る」。
         HelperButton.Visibility = Vis(Has(HomeSection.Helper));
-        HelperButton.Content = helperLabel ?? CellSheetLogic.HomeScheduleHelper;
+        SurfaceText.Set(HelperButton, helperLabel ?? CellSheetLogic.HomeScheduleHelper, fgBrush);
         if (helperLabel is null) _helperAction = () => _window.SelectTab("schedule");
         HelperButton.IsEnabled = editable;
         OthersButton.Visibility = Vis(Has(HomeSection.Others));
-        OthersButton.Content = CellSheetLogic.HomeOthersButton;
-        OthersButton.Foreground = fgBrush;
+        SurfaceText.Set(OthersButton, CellSheetLogic.HomeOthersButton, fgBrush);
 
         BodyText.Visibility = Vis(body is not null);
         BodyText.Text = body ?? "";
@@ -626,13 +634,23 @@ public sealed partial class HomeView : UserControl
         var relaxStopped = relaxFailed || (!ui.RelaxSearching && ui.BestHard > 0 && _vm.RelaxStopped());
         RelaxSearchRow.Visibility = Vis(!ui.Running && (ui.RelaxSearching || relaxStopped));
         RelaxSearchText.Text = relaxFailed ? NextActionGuide.RelaxFailedText : relaxStopped ? NextActionGuide.RelaxStoppedText : NextActionGuide.RelaxSearchingText;
-        RelaxStopButton.Content = relaxStopped ? NextActionGuide.RelaxRetryLabel : "やめる";
+        SurfaceText.Set(RelaxStopButton, relaxStopped ? NextActionGuide.RelaxRetryLabel : "やめる", fgBrush);
         RelaxSearchText.Foreground = fgBrush;
         DetailHost.Visibility = Vis(Has(HomeSection.Detail) && (body is not null || note is not null || outcomeLine is not null || showSaved || stopLine is not null || RelaxSearchRow.Visibility == Visibility.Visible));
 
         // SATISFACTION: [3.480.0] 文言（正直さ）は変えず「でき具合：N%（残りM件）」＋バー。[3.483.0 H-2] 必須0のときは残りの単位を調整件数へ。
         SatisfactionHost.Visibility = Vis(Has(HomeSection.Satisfaction));
-        ResolveText.Text = $"でき具合：{ui.Satisfaction}%（{AnalysisTriage.HomeRemainingLabel(ui.BestHard, shortDays, ui.Breakdown, ui.HardWishConflict)}）";
+        // [Android 3.727.162] 同じ 1 文を「語・大きい数字・単位」に分けて描く（文言と数は同じ。読み上げは 1 文のまま）。残りの括弧は次の行。
+        var remainingLabel = AnalysisTriage.HomeRemainingLabel(ui.BestHard, shortDays, ui.Breakdown, ui.HardWishConflict);
+        ResolveText.Inlines.Clear();
+        ResolveText.Inlines.Add(new Run { Text = "でき具合：" });
+        var satNumber = new Run { Text = $"{ui.Satisfaction}", FontSize = 40 };
+        Typography.SetNumeralAlignment(satNumber, FontNumeralAlignment.Tabular);
+        ResolveText.Inlines.Add(satNumber);
+        ResolveText.Inlines.Add(new Run { Text = "%", FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        ResolveText.Inlines.Add(new LineBreak());
+        ResolveText.Inlines.Add(new Run { Text = $"（{remainingLabel}）" });
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ResolveText, $"でき具合：{ui.Satisfaction}%（{remainingLabel}）");
         ResolveText.Foreground = fgBrush;
         ResolveBar.Value = System.Math.Clamp(ui.Satisfaction, 0, 100);
         ResolveBar.Foreground = fgBrush;

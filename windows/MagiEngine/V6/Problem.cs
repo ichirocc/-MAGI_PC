@@ -476,7 +476,7 @@ public sealed class Problem
             }
             else
             {
-                _unresolvedRows.Add(("窓の要件", $"{Mark(it.ShiftKigou, si >= 0)} を{it.Day1}日で{it.Day2}回以上"));
+                _unresolvedRows.Add(("期間の制約", $"{Mark(it.ShiftKigou, si >= 0)} を{it.Day1}日で{it.Day2}回以上"));
             }
         }
         Cons1 = cons1List;

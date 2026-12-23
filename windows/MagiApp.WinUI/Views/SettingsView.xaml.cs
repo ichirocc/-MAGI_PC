@@ -83,6 +83,7 @@ public sealed partial class SettingsView : UserControl
         {
             var ui = _vm.Ui;
             WorkersSlider.Value = ui.Workers;
+            WorkersSlider.IsEnabled = !ui.Running;
             WorkersLabel.Text = $"同時に計算する数 {ui.Workers}";
             BudgetLabel.Text = CellSheetLogic.BudgetShortLine(ui.BudgetSec);
             ToolTipService.SetToolTip(BudgetLabel, CellSheetLogic.BudgetStatusLine(ui.BudgetSec, MagiEngine.V6.V6FinalPort.PostReserveSec + MagiEngine.V6.V6FinalPort.ChainReserveSec));
@@ -90,6 +91,7 @@ public sealed partial class SettingsView : UserControl
             SaveFailedBanner.Visibility = saveFailed ? Visibility.Visible : Visibility.Collapsed;
             SaveFailedBannerText.Text = CellSheetLogic.HomeSaveFailedLine;
             ChangeBudgetButton.Style = saveFailed ? null : (Style)Application.Current.Resources["AccentButtonStyle"];
+            ChangeBudgetButton.IsEnabled = !ui.Running;
             AgentAutoToggle.IsOn = ui.AgentAuto;
             AgentAutoToggle.Header = AgentText.ToggleLabel;
             AgentAutoNote.Text = AgentText.ToggleNote;
@@ -124,6 +126,7 @@ public sealed partial class SettingsView : UserControl
             var tag = ui.V6Algorithm.ToString();
             var match = AlgorithmCombo.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string?)i.Tag == tag);
             if (match is not null) AlgorithmCombo.SelectedItem = match;
+            AlgorithmCombo.IsEnabled = !ui.Running;
 
             SaveStateText.Visibility = ui.SaveState is SaveState.Dirty or SaveState.Saving ? Visibility.Visible : Visibility.Collapsed;
             SaveStateText.Text = ui.SaveState switch
