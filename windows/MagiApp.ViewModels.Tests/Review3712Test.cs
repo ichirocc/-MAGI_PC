@@ -25,8 +25,9 @@ public class Review3712Test
     public void SurplusAndForbiddenRowsDropTheBreakdown()
     {
         Assert.Equal("移動先はどこも定員一杯", CellSheetLogic.SurplusShortReason("移動先はどこも定員一杯。内訳: Aの3人のうち 動かせる0人・玉突き必要3人・本人の希望0人・禁止の並び0人"));
-        Assert.Equal("崩せる", CellSheetLogic.ForbiddenRunTag(true));
-        Assert.Equal("崩せない", CellSheetLogic.ForbiddenRunTag(false));
+        Assert.Equal("崩せる", CellSheetLogic.ForbiddenRunTag(escapable: true, certified: false));
+        Assert.Equal("崩せない", CellSheetLogic.ForbiddenRunTag(escapable: false, certified: true));
+        Assert.Equal("試した手では崩せない", CellSheetLogic.ForbiddenRunTag(escapable: false, certified: false));
         Assert.Equal("10/9 Dﾃ · 10/10 Aｱ", CellSheetLogic.ForbiddenRunCellsLine(new[] { ("10/9", "Dﾃ"), ("10/10", "Aｱ") }));
         Assert.Equal("福澤俊陽 · 10/1", CellSheetLogic.WishRowHead("福澤俊陽", "10/1"));
     }
@@ -39,7 +40,7 @@ public class Review3712Test
         {
             CellSheetLogic.ShortageRowLine("10/10(土)", "Cｵ", 1), CellSheetLogic.ShortageRowTag(true, false), CellSheetLogic.ShortageRowTag(false, true),
             CellSheetLogic.ShortageRowTag(false, false), CellSheetLogic.ShortageRowNote(false, false) ?? "", CellSheetLogic.ShortageCardLine(2, true),
-            CellSheetLogic.ForbiddenRunTag(true), CellSheetLogic.ForbiddenRunTag(false), CellSheetLogic.ForbiddenRunCellsLine(new[] { ("10/9", "Dﾃ") }),
+            CellSheetLogic.ForbiddenRunTag(true, false), CellSheetLogic.ForbiddenRunTag(false, true), CellSheetLogic.ForbiddenRunTag(false, false), CellSheetLogic.ForbiddenRunCellsLine(new[] { ("10/9", "Dﾃ") }),
             CellSheetLogic.WishRowHead("福澤", "10/1"), CellSheetLogic.SurplusShortReason("理由。内訳: Aの1人のうち 動かせる1人"),
         };
         foreach (var r in rows)

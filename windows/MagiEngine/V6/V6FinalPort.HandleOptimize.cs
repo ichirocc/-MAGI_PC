@@ -252,8 +252,6 @@ public static partial class V6FinalPort
         // [3.592.0] 診断の鍵は盤面の内容（BoardKeyedFlag）。世代と結果を別々に持つと、並行する診断の間で旧盤面の結果が
         //   新しい盤面に結び付いた。鍵を盤面にして、結果は必ずその盤面のものにする。
         // 壁の証明は C3nWallProof に集約する（生存盤面の対応・持ち越し・測定の基準腕）。
-        var deepRefuted = 0;
-        var deepConfirmed = 0;
         var wallProof = new C3nWallProof(
             bestVersion: () => wd.BestVersion,
             bestReport: () => wd.BestReport,
@@ -268,14 +266,7 @@ public static partial class V6FinalPort
                         arr[r] = new int[b[r].Count];
                         for (var c = 0; c < b[r].Count; c++) arr[r][c] = b[r][c];
                     }
-                    var diag = V6PortAnalyzer.DiagnoseForbiddenRuns(state, arr);
-                    if (!(diag.HasRuns && diag.AllBlocked)) return false;
-                    // 根拠の段階化（[PolishGate.C3nWallDeepCheck]）: 希望固定だけの壁は証明相当。探索手の全滅だけの壁は、
-                    //   1 手探索（上限 2 s）でも必須を減らす手が無いときだけ壁とみなす。
-                    if (!PolishGate.C3nWallDeepCheck || diag.AllBlockedCertified) return true;
-                    if (V6PortAnalyzer.C3nWallRefutedByOneMove(state, arr)) { Interlocked.Increment(ref deepRefuted); return false; }
-                    Interlocked.Increment(ref deepConfirmed);
-                    return true;
+                    return V6PortAnalyzer.DiagnoseForbiddenRuns(state, arr).AllBlocked;
                 }
                 catch (Exception) { return false; }
             });
@@ -486,9 +477,11 @@ public static partial class V6FinalPort
             if (UnifiedViolationChecker.BetterReport(sr.Report, refReport) && !V6SearchOperators.ExactPinRegression(ScheduleUtil.CachedProblem(state), refSched, sr.Schedule)) { refSched = sr.Schedule; refReport = sr.Report; }
             seesawTradeoffs = sr.Tradeoffs; seesawLog = sr.Logs;
         }
+        var tSeesaw1 = NowMs();
+        var seesawReport = refReport;   // スコア収支の行
         {
             // [監査(3e)] 上限は後処理予約枠(postReserveMs, 8〜25s)＝「未使用の予約を再利用する」設計意図に固定。
-            var extraMs = Math.Min(hardDeadlineMs - tPost1, postReserveMs);
+            var extraMs = Math.Min(hardDeadlineMs - tSeesaw1, postReserveMs);
             // [3.378.0] 予算が残っているのに走らせなかったときは理由を残す。判定は1回だけ評価して分岐と
             //   説明で共有する（isActive相当を2度読むと食い違い得るため）。
             var stopRequested = cancellationToken.IsCancellationRequested;
@@ -505,22 +498,22 @@ public static partial class V6FinalPort
             if (extraMs >= 5_000 && !canExtra)
             {
                 var why = stopRequested ? "停止要求"
-                    : structuralHardResidual ? "残るHARDが解けないと証明済み（構造的covU床のみ、またはc3n壁）"
+                    : structuralHardResidual ? "残るHARDは解けない見込み（構造的covU床のみ、または試した手で崩せないc3n）"
                     : stagnated ? "停滞検知で早期終了済み（無改善なら早く返す方針）"
                     : "違反が残っていない";
                 // [3.379.0/レビュー] extraMs は予約枠(postReserveMs)でクランプ済みなので「予算残」と呼ぶと
                 //   未使用の予算を過小に報告する（300s 予算で 150s に停滞終了すると実際は約145s 余るのに
                 //   「予算残25s」と出る）。実測の残りを主に出す。
-                var leftMs = Math.Max(hardDeadlineMs - tPost1, 0L);
+                var leftMs = Math.Max(hardDeadlineMs - tSeesaw1, 0L);
                 extraLog = new List<MirrorLog>
                 {
                     new(level: "I", tag: "ExtraRefine",
-                        message: $"締切まで残り{leftMs / 1000}s（うち探索予算{seconds}sの残り{Math.Max(0L, startMs + budgetMs - tPost1) / 1000}s・残りは後置の予約枠。追加精製に使える上限は予約枠の{extraMs / 1000}s）だが実行せず: {why}"),
+                        message: $"締切まで残り{leftMs / 1000}s（うち探索予算{seconds}sの残り{Math.Max(0L, startMs + budgetMs - tSeesaw1) / 1000}s・残りは後置の予約枠。追加精製に使える上限は予約枠の{extraMs / 1000}s）だが実行せず: {why}"),
                 };
             }
             if (extraMs >= 5_000 && canExtra)
             {
-                var extraDeadline = tPost1 + extraMs;
+                var extraDeadline = tSeesaw1 + extraMs;
                 bool ExtraStop() => NowMs() >= extraDeadline || cancellationToken.IsCancellationRequested;
                 // [3.335.0] 「他の案」は chained.Alternatives（この実行の返り値）で保持済みなので、
                 //   追加精製が static を上書きしても失われない＝旧来の退避/復元は不要になった。
@@ -579,7 +572,7 @@ public static partial class V6FinalPort
             level: "I", tag: "TimeBudget",
             message: $"予算配分: 総{(hardDeadlineMs - startMs) / 1000}s = 探索{(searchDeadlineMs - startMs) / 1000}s + 後処理予約{postReserveMs / 1000}s" +
                 $" / 早期終了の条件: 最短実行{minRunMs / 1000}s経過かつ無改善が" +
-                $"{stallMs / 1000}s(通常)〜{stallHardMs / 1000}s(頭打ち=HARD下限到達 or c3n構造壁)続いたとき" +
+                $"{stallMs / 1000}s(通常)〜{stallHardMs / 1000}s(頭打ち=HARD下限到達)続いたとき" +
                 $"（現フェーズの開始から{phaseGraceMs / 1000}sは待つ。無改善が閾値の{StallOverrideFactor}倍を超えたら待たない）" +
                 $" / 構造的HARD下限={hardFloor} / 希望衝突の床={wishFloorLogged}(衝突{wishParts.Conflict}+日の証明{wishParts.Days}・" +
                 (wishOn ? $"到達で頭打ち={(floorUp0 ? "上限0込み" : WishFloorModeName(wishFloorMode))}" : "記録のみ") + $"・上限0を拘束とみなすと{wishFloorMp}・covU の床とは別)");
@@ -624,12 +617,9 @@ public static partial class V6FinalPort
             var afterNote = wd.LastBestImproveMs > tChain1
                 ? $"・探索後も改善あり(経過{(wd.LastBestImproveMs - startMs) / 1000}s＝後処理/追加精製)"
                 : "";
-            var deepR = Volatile.Read(ref deepRefuted);
-            var deepC = Volatile.Read(ref deepConfirmed);
-            var wallNote = (wallProof.Checks > 0
+            var wallNote = wallProof.Checks > 0
                 ? $"・c3n壁の確認{wallProof.Checks}回（生存盤面の更新のうち最良の報告と対応しないのは{wallProof.Mismatch}回）"
-                : "") +
-                (deepR + deepC > 0 ? $"・1手探索の反証{deepR}回／確認{deepC}回" : "");
+                : "";
             return new List<MirrorLog>
             {
                 new(level: "I", tag: "Watchdog",
@@ -713,14 +703,14 @@ public static partial class V6FinalPort
             tag: "TIME",
             message: $"総{SecF(tRelief1 - startMs)}s (予算{seconds}s＋後処理{PostReserveSec}s＋玉突き{ChainReserveSec}s{(overBudget ? " 超過" : "")}): " +
                 $"探索{SecF(tFirst1 - tFirst0)}s + 連鎖{SecF(tChain1 - tFirst1)}s + 統合{SecF(tIntegration1 - tChain1)}s + " +
-                $"後処理{SecF(tPost1 - tIntegration1)}s + 追加精製{SecF(tExtra1 - tPost1)}s + 上限0の日の救済{SecF(tRelief1 - tRelief0)}s " +
+                $"後処理{SecF(tPost1 - tIntegration1)}s + 他の案からの仕上げ{SecF(tSeesaw1 - tPost1)}s + 追加精製{SecF(tExtra1 - tSeesaw1)}s + 上限0の日の救済{SecF(tRelief1 - tRelief0)}s " +
                 $"/ workers設定{effWorkers} " +
                 (opts.Algorithm == V6Algorithm.V5
                     ? $"SAチェーン{effWorkers}本"
                     : $"実効仮説{effHypotheses}{(effHypotheses < plannedHypotheses ? $"（設定{plannedHypotheses}をコア数まで縮小）" : "")}"));
         var timeSummary = new TimeSummary(tRelief1 - startMs,
             new[] { ("探索", tFirst1 - tFirst0), ("連鎖", tChain1 - tFirst1), ("統合", tIntegration1 - tChain1),
-                ("後処理", tPost1 - tIntegration1), ("追加精製", tExtra1 - tPost1), ("上限0の日の救済", tRelief1 - tRelief0) },
+                ("後処理", tPost1 - tIntegration1), ("他の案からの仕上げ", tSeesaw1 - tPost1), ("追加精製", tExtra1 - tSeesaw1), ("上限0の日の救済", tRelief1 - tRelief0) },
             (post.PassMs ?? new Dictionary<string, long>()).OrderByDescending(kv => kv.Value).Take(TimePostTopN)
                 .Where(kv => kv.Value >= 1000L).Select(kv => (kv.Key, kv.Value)).ToList(),
             overBudget);
@@ -766,14 +756,19 @@ public static partial class V6FinalPort
                 aptFairSoftTolerance: PolishGate.EffectiveAptFairSoftTolerance, countChainPolish: PolishGate.CountChainPolish));
 
         // [3.288.0/ログ強化=状態軸] 「本当に改善可能な制約が残るか」を最終盤面で1行に集約。
-        //   残った族を ①構造的な壁（もう直せない: 構造的covU下限・証明済みc3n壁）
+        //   残った族を ①壁（もう直せない: 構造的covU下限・崩せないc3n。根拠は括弧の中）
         //   ②まだ狙える（追えば減る見込み）に仕分ける。
         List<MirrorLog> BuildResidualLog()
         {
             var bd = finalReport.Breakdown;
             var infeasLearned = chained.InfeasibleFamilies;
-            var c3nWall = wd.BestNonCovUAllC3n && wallProof.DiagnoseBoard(finalSched.Select(row => (IReadOnlyList<int>)row.ToList()).ToList());
+            // 禁止の並びの壁は最終盤面を診断する（約 20 ms）。「証明済み」は全セルが希望・手動固定の並びだけ。それ以外は試した手の範囲の話で、
+            //   ほかの人や別の日と組み合わせる手まで探すのは結果を画面へ出した後（V6PortAnalyzer.ConfirmForbiddenWalls）。
+            ForbiddenRunDiagnosis? c3nDiag = null;
+            if (wd.BestNonCovUAllC3n) { try { c3nDiag = V6PortAnalyzer.DiagnoseForbiddenRuns(state, finalSched); } catch (Exception) { } }
+            var c3nWall = c3nDiag is not { AllBlocked: true } ? null : c3nDiag.AllBlockedCertified ? "証明済みの壁" : "試した手では崩せない";
             var walls = new List<string>();
+            var tried = false;   // 壁のうち、試した手の範囲でしか言えないものがある
             var open = new List<string>();
             // [3.375.0/実機ログ起因] 構造床は族ループより先に計算する。open 側から差し引くため。
             var weeklyNow = bd.GetValueOrDefault("weekly", 0);
@@ -828,11 +823,15 @@ public static partial class V6FinalPort
                 var n0 = bd.GetValueOrDefault(key, 0);
                 if (n0 <= 0) continue;
                 if (personalWall > 0 && (key == "apt" || key == "high")) continue;   // 下でまとめて出す
-                string? structural = key == "c3n" && c3nWall ? "証明済みの壁" : null;
+                var structural = key == "c3n" ? c3nWall : null;
                 var self = Math.Min(n0, selfConflict.GetValueOrDefault(key, 0));
                 if (self > 0) selfConflictShown.Add((key, self));
                 // 希望どうしの衝突は壁より先に名指しする（直し方＝希望を1件取り消す、が分かる方を優先）。
-                if (structural != null) { if (n0 - self > 0) walls.Add($"{key} {n0 - self}件({structural})"); continue; }
+                if (structural != null)
+                {
+                    if (n0 - self > 0) { walls.Add($"{key} {n0 - self}件({structural})"); tried |= !c3nDiag!.AllBlockedCertified; }
+                    continue;
+                }
                 if (key == "c3mn") avoidShown = Math.Min(n0, avoidSelf);
                 var n = key switch
                 {
@@ -856,6 +855,7 @@ public static partial class V6FinalPort
                 // 床が全部を覆うときだけ従来どおり「構造的下限」（供給不足）と名乗る。それ以外は
                 //   「担当者は居るが いまの希望では動かせない」＝データ側で希望を1件調整すれば動きうる、を明示。
                 var why = covUFloor >= covUNow ? "構造的下限" : CovUWallWhy(covUWall, covUSearchMiss);
+                tried |= covUFloor < covUNow && covUSearchMiss > 0;
                 walls.Add($"covU {covUWall}件({why})");
             }
             // [3.354.0/実機ログ起因] apt と high は「個人の担当構成」から下限が立つ。
@@ -872,7 +872,7 @@ public static partial class V6FinalPort
                 if (rest > 0) open.Add($"apt+high {rest}件");
             }
             var wallTxt = walls.Count == 0 ? "なし" : string.Join(" / ", walls);
-            var openTxt = open.Count == 0 ? "なし＝これ以上は追っても減りません" : string.Join(" / ", open);
+            var openTxt = open.Count > 0 ? string.Join(" / ", open) : tried ? "なし（試した手の範囲）" : "なし＝これ以上は追っても減りません";
             // 採用盤面の必須を「希望どうしのぶつかり（希望を1件取り消すまで消えない）」と「それ以外」に分ける（表示・計測用）。
             var hardWishFloor = V6SanityPort.WishConflictHardShare(selfConflict, bd, finalReport.Hard);
             // HF63 の推定は探索中の履歴（解除済みも含む）で、最終盤面がいま直せないことの根拠ではない。
@@ -918,7 +918,7 @@ public static partial class V6FinalPort
         //   重みも出す＝「total は同じなのに採用された」が矛盾でなく weighted の改善だと読めるようにする。
         List<MirrorLog> BuildLedgerLog()
         {
-            var stages = new (string Name, ViolationReport R)[]
+            var stages = new List<(string Name, ViolationReport R)>
             {
                 // [ローカル関数のキャプチャ由来のNRT警告対策] inputReport は Check() の非null戻り値で
                 //   再代入されない（532/534/543行と同一の値）が、ローカル関数からのキャプチャでは
@@ -930,10 +930,11 @@ public static partial class V6FinalPort
                 ("追加精製", refReport),
                 (bestStage.Label == "後処理" ? "採用" : $"採用(=" + bestStage.Label + ")", finalReport),
             };
+            if (seesawLog.Count > 0) stages.Insert(4, ("他の案からの仕上げ", seesawReport));
             var sb = new StringBuilder("スコア収支（各段の採用値・必須/合計/重み）: ");
             ViolationReport? prev = null;
             var idle = new List<string>();
-            for (var idx = 0; idx < stages.Length; idx++)
+            for (var idx = 0; idx < stages.Count; idx++)
             {
                 var st = stages[idx];
                 if (idx > 0) sb.Append(" → ");
@@ -964,7 +965,8 @@ public static partial class V6FinalPort
                 ["探索"] = tChain1 - tFirst0,
                 ["統合"] = tIntegration1 - tChain1,
                 ["後処理"] = tPost1 - tIntegration1,
-                ["追加精製"] = tExtra1 - tPost1,
+                ["他の案からの仕上げ"] = tSeesaw1 - tPost1,
+                ["追加精製"] = tExtra1 - tSeesaw1,
             };
             var wasted = idle
                 .Where(n => ms.TryGetValue(n, out var v) && v >= 1_000)
@@ -985,7 +987,7 @@ public static partial class V6FinalPort
             var wishReachedEnd = wd.BestHard == wishFloorLogged && (BestWishReached() || WishReachedOn(chained.Schedule, wd.BestHard));
             // 発火しても探索が締切まで走った（発火が締切の直前で、離脱の確認窓のあいだに締切が来た）なら時間は節約されていない＝締切どおりの終わり方（Android 3.727.129）
             var fired = wd.StagnationFired && tChain1 < searchDeadlineMs - 1_000L;
-            // 壁で止まったときだけ最終盤面を診断する（約 20 ms）。残存分析の `wallProof.DiagnoseBoard` とは別＝そちらは変えない。
+            // 壁で止まったときだけ最終盤面を診断する（約 20 ms）。
             bool WallCertified()
             {
                 try { return V6PortAnalyzer.DiagnoseForbiddenRuns(state, finalSched).AllBlockedCertified; }

@@ -444,6 +444,7 @@ public sealed partial class MagiViewModel
             (!on ? "手動固定を外しました" : pinHint.Length == 0 ? "手動固定しました（自動では変更しません）" : $"手動固定しました。{pinHint}"),
             _undoStack.Last?.Value.Serial ?? 0L);
         LogOp("I", $"{(on ? "手動固定" : "手動固定を外す")}: {OpNm(i)} {j + 1}日 {OpSy(cur)}");
+        ForbiddenDiagAfterPin(ns, sched);
     }
 
     /// <summary>[プロ一括編集] 複数セル(i,j)を1シフトへ一括設定。Undoは1回・再チェックも1回（keep-best互換）。</summary>

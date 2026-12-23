@@ -23,7 +23,7 @@ public static partial class V6NativeOptimizer
     /// <summary>
     /// [ソフト研磨専用, Kotlin原本] 現在の盤面をHARDガード付きで局所研磨し、SOFTのみ削減する公開エントリ。
     /// 破壊/多様化フェーズは行わず、<see cref="Hf80PostPolish"/> の keep-best＋退化防止により入力以上の
-    /// 盤面のみ返す（HARD=0 は壊さない）。最適化(再作成する)と違い、必須が一時的に増えることはない。
+    /// 盤面のみ返す（HARD=0 は壊さない）。最適化(再作成する)と違い、必須が一時的に増えることはない。下限＝上限の回数固定も動かさない。
     ///
     /// [C#移植上の判断] <see cref="Hf80PostPolish"/> 自体は（<see cref="RunAlnsSingle"/> と同じ理由で）
     /// 純粋な同期メソッドだが、この公開エントリは呼出側（UI/ViewModel）から素直に await できる必要が
@@ -43,7 +43,7 @@ public static partial class V6NativeOptimizer
         Func<bool>? shouldStop = null,
         CancellationToken cancellationToken = default,
         bool quantitativeRangeEval = false) =>
-        Task.Run(() => Hf80PostPolish(state, ScheduleUtil.CachedProblem(state, quantitativeRangeEval).WithManualPins(schedule), Math.Max(1, seconds), seed, shouldStop, cancellationToken, quantitativeRangeEval).Schedule);
+        Task.Run(() => Hf80PostPolish(state, ScheduleUtil.CachedProblem(state, quantitativeRangeEval).WithManualPins(schedule), Math.Max(1, seconds), seed, shouldStop, cancellationToken, quantitativeRangeEval, keepPins: true).Schedule);
 
     /// <summary>
     /// [差分化移植, Kotlin原本] 最終研磨フェーズ。DeltaEvaluator を生スコア源にして直接評価で回す
@@ -68,7 +68,9 @@ public static partial class V6NativeOptimizer
         Func<bool>? shouldStop = null,
         CancellationToken cancellationToken = default,
         bool quantitativeRangeEval = false,
-        ViolationReport? initialReport = null)
+        ViolationReport? initialReport = null,
+        /* true＝下限＝上限の回数固定を initial より目標から遠ざける手を採らない。 */
+        bool keepPins = false)
     {
         var stop = shouldStop ?? (() => false);
         bool TimeUp() => stop() || cancellationToken.IsCancellationRequested;
@@ -93,6 +95,8 @@ public static partial class V6NativeOptimizer
         var cur = best.Copy2D();
         var eval = new DeltaEvaluator(p);
         eval.Reset(cur);
+        var guard = keepPins ? new PinGuard(p, baseSched) : null;
+        bool PinsOk(int i) => guard is null || guard.Holds(i, eval);
         var curScore = eval.Score();
         var bestScore = curScore;
         var diffBuf = new int[p.S * p.T];
@@ -132,7 +136,7 @@ public static partial class V6NativeOptimizer
                             {
                                 eval.Apply(i, j, nw);
                                 var ns = eval.Score();
-                                if (ns / Evaluator.SCORE_HARD_UNIT <= bestHard &&
+                                if (PinsOk(i) && ns / Evaluator.SCORE_HARD_UNIT <= bestHard &&
                                     (V6SearchOperators.BetterScore(ns, curScore) || V6SearchOperators.AcceptWorseScore(ns, curScore, 0.15, rng)))
                                 {
                                     cur[i][j] = nw;
@@ -196,7 +200,7 @@ public static partial class V6NativeOptimizer
                             eval.Apply(i1, j, k2);
                             eval.Apply(i2, j, k1);
                             var ns = eval.Score();
-                            if (ns / Evaluator.SCORE_HARD_UNIT <= bestHard &&
+                            if (PinsOk(i1) && PinsOk(i2) && ns / Evaluator.SCORE_HARD_UNIT <= bestHard &&
                                 (V6SearchOperators.BetterScore(ns, curScore) || V6SearchOperators.AcceptWorseScore(ns, curScore, 0.15, rng)))
                             {
                                 cur[i1][j] = k2;
@@ -221,7 +225,7 @@ public static partial class V6NativeOptimizer
                     {
                         eval.Apply(fix[0], fix[1], fix[2]);
                         var ns = eval.Score();
-                        if (ns / Evaluator.SCORE_HARD_UNIT <= bestHard &&
+                        if (PinsOk(fix[0]) && ns / Evaluator.SCORE_HARD_UNIT <= bestHard &&
                             (V6SearchOperators.BetterScore(ns, curScore) || V6SearchOperators.AcceptWorseScore(ns, curScore, 0.15, rng)))
                         {
                             cur[fix[0]][fix[1]] = fix[2];
@@ -269,7 +273,7 @@ public static partial class V6NativeOptimizer
                     eval.Apply(flat / p.T, flat % p.T, repairedCell[flat / p.T][flat % p.T]);
                 }
                 var ns2 = eval.Score();
-                if (!extBad && ns2 / Evaluator.SCORE_HARD_UNIT <= bestHard &&
+                if (!extBad && Enumerable.Range(0, p.S).All(PinsOk) && ns2 / Evaluator.SCORE_HARD_UNIT <= bestHard &&
                     (V6SearchOperators.BetterScore(ns2, curScore) || V6SearchOperators.AcceptWorseScore(ns2, curScore, 0.15, rng)))
                 {
                     cur = repairedCell;

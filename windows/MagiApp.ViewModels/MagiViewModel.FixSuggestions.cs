@@ -149,12 +149,14 @@ public sealed partial class MagiViewModel
                         ? CellSheetLogic.FixesByOthers(Search(null, 40), dd, ex).Take(8).ToList()
                         : target is not null
                         ? TieredFor(target)
+                        : focusStaff is { } fs && day is { } fd
+                        ? CellSheetLogic.CellFixesFirst(st, snap, Search(focusStaff, 40), fs, fd)
                         : Search(focusStaff, 8);
                     return found;
 
                     List<FixSuggestion> Search(int? staff, int max)
                     {
-                        var r = FixSuggester.SuggestResult(st, snap, focusStaff: staff, focusShift: focusShift, maxResults: max, deadlineMs: deadline);
+                        var r = FixSuggester.SuggestResult(st, snap, focusStaff: staff, focusShift: focusShift, maxResults: max, deadlineMs: deadline, ejectionChain: true);
                         timedOut = r.TimedOut;
                         return r.Suggestions;
                     }

@@ -1553,6 +1553,14 @@ public static class CellSheetLogic
         return b.Any(k => !after.Contains(k));
     }
 
+    /// <summary>セルのシートに出す 8 件: このセルの問題が消える案を先に、あとは勤務表全体の効き目の順のまま（並べ替えないと、消える案が 8 件に入らないことがある）。Kotlin <c>cellFixesFirst</c>。</summary>
+    public static IReadOnlyList<FixSuggestion> CellFixesFirst(MagiState state, int[][] s, IReadOnlyList<FixSuggestion> found, int i, int j)
+    {
+        var before = UnifiedViolationChecker.Check(state, s);
+        var parts = found.ToLookup(x => ResolvesAtCell(state, s, before, x.Ops, i, j, null));
+        return parts[true].Concat(parts[false]).Take(8).ToList();
+    }
+
     /// <summary>セルのシートの問題の一文（族ごと）。前日・翌日との並びは並びの族の説明。</summary>
     /// <summary>[3.714.0] セルのシートのルールの 1 行（22 字まで）。説明の文 CellProblemSentence は「詳しく見る」の中。Kotlin <c>cellRuleLine</c>。</summary>
     public static string CellRuleLine(string fam, Func<string, string> labelOf) => fam switch
@@ -2389,8 +2397,42 @@ public static class CellSheetLogic
         return i < 0 ? reason : reason[..i];
     }
 
-    /// <summary>禁止の並びの行の札。</summary>
-    public static string ForbiddenRunTag(bool escapable) => escapable ? "崩せる" : "崩せない";
+    /// <summary>禁止の並びの行の札。「崩せない」と言い切るのは、並びの全部のマスが希望か手の固定のとき（<paramref name="certified"/>）だけ。</summary>
+    public static string ForbiddenRunTag(bool escapable, bool certified) => escapable ? "崩せる" : certified ? "崩せない" : "試した手では崩せない";
+
+    /// <summary>禁止の並びの節の見出しの下の 1 文。「変えないかぎり崩せない」と言い切るのは、並びの全部のマスが希望か手の固定のときだけ。</summary>
+    public static string ForbiddenHeadline(ForbiddenRunDiagnosis diag) =>
+        diag.AllBlockedCertified ? $"残り {diag.TotalRuns} 件は全て塞がっています。希望か手の固定を変えないかぎり崩せません。"
+        : !diag.AllBlocked ? $"残り {diag.TotalRuns} 件。崩す手が残っている並びがあります。"
+        : ForbiddenMixedWalls(diag) is { } mixed ? $"残り {diag.TotalRuns} 件のうち、{mixed}"
+        : $"残り {diag.TotalRuns} 件は、試した手では崩せませんでした（崩せないと決まったわけではありません）。";
+
+    /// <summary>塞がった並びに、固定だけでできた並びと試しただけの並びが混ざっているときの文。片方だけなら null。</summary>
+    public static string? ForbiddenMixedWalls(ForbiddenRunDiagnosis diag)
+    {
+        var sure = diag.Runs.Count(r => r.Certified);
+        return sure == 0 || sure == diag.Runs.Count ? null
+            : $"{sure} 件は希望か手の固定を変えないかぎり崩せません。ほかの {diag.Runs.Count - sure} 件は、試した手では崩せませんでした。";
+    }
+
+    /// <summary>塞がっている並びをまとめた節の見出しと、ルールを外す確認の文。</summary>
+    public const string ForbiddenWallHeading = "崩す手が見つからない並び";
+    public static string ForbiddenRelaxText(string seqLabel, int n) => $"「{seqLabel}」の禁止を全員について外します（{ForbiddenWallHeading} {n}件）。元に戻せます。";
+
+    /// <summary><see cref="ForbiddenWallHeading"/> の節の説明（<paramref name="proven"/>＝並ぶ行の全部が、希望か手の固定だけでできている）。</summary>
+    public static string ForbiddenWallNote(bool proven) =>
+        (proven ? "希望と手の固定がこのままなら、この並びを禁止するかぎり必須違反は残ります。" : "試した手では、この並びの必須違反を減らせませんでした。") +
+        "ルールを外すとすぐ再チェックします（元に戻せます）。";
+
+    /// <summary>並びを崩す手を探した結果の 1 行（操作ログ）。<paramref name="before"/> のうち探していなかった並びが <paramref name="after"/> でどうなったか。</summary>
+    public static string ForbiddenWallCheckLine(ForbiddenRunDiagnosis before, ForbiddenRunDiagnosis after, long ms)
+    {
+        var asked = before.UncheckedWalls.Select(r => (r.StaffIndex, r.StartDay, r.SeqLabel)).ToHashSet();
+        var now = after.Runs.Where(r => asked.Contains((r.StaffIndex, r.StartDay, r.SeqLabel))).ToList();
+        return $"崩す手を探した禁止の並び {asked.Count}件: 変更案で崩せる {now.Count(r => r.OneMove == true)}件・" +
+            $"見つからず {now.Count(r => r.OneMove == false)}件・時間切れ {now.Count(r => r.OneMove is null)}件（" +
+            (ms / 1000.0).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + "秒）";
+    }
 
     /// <summary>禁止の並びの行の下の 1 行: 「10/9 Dﾃ · 10/10 Aｱ」。</summary>
     public static string ForbiddenRunCellsLine(IEnumerable<(string Day, string Symbol)> cells) => string.Join(" · ", cells.Select(c => $"{c.Day} {c.Symbol}"));

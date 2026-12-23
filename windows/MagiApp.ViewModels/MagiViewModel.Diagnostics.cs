@@ -264,8 +264,11 @@ public sealed partial class MagiViewModel
         bool nonCancellable = false, string? runLabel = null,
         Action<UiState>? transform = null, CancellationToken ct = default)
     {
-        var analysis = await AnalyzeParallelAsync(st, schedule, report, nonCancellable ? CancellationToken.None : ct);
+        var fresh = await AnalyzeParallelAsync(st, schedule, report, nonCancellable ? CancellationToken.None : ct);
         if (!nonCancellable) ct.ThrowIfCancellationRequested();   // 待っている間に止めた・次の検査に替わったものは画面へ書かない
+        // 裏で確かめ終えた盤面と設定なら、その結論で出す（数え直しで結論を失わない）。
+        var kept = _deepDiag is { } done && done.Board == BoardKey(schedule) && done.Settings == StateKey(st) ? done : null;
+        var analysis = fresh with { CoverageDiag = kept?.Surplus ?? fresh.CoverageDiag, ForbiddenDiag = kept?.Walls ?? fresh.ForbiddenDiag };
         _rawDiagLogs = analysis.RawDiagLogs;
         _lastDiagSerial = _activeRunSerial;
         if (runLabel is not null)
@@ -280,6 +283,88 @@ public sealed partial class MagiViewModel
         if (runLabel is not null) Ui.DraftStage = runLabel == "下書きづくり";
         MakeUi(st, schedule, report, analysis);
         KeepDisplayOf(st, _state);
+        ConfirmForbiddenWallsFollowUp(st, schedule, analysis.ForbiddenDiag);
+        if (Ui.EngineRan) DeepSurplusFollowUp(st, schedule, report);
+    }
+
+    /// <summary>画面へ出した後に裏で求めた深い診断の控え。盤面と設定の鍵が同じ間だけ使う（<see cref="PushReportAsync"/>）。</summary>
+    internal sealed record DeepDiag(long Board, long Settings, ForbiddenRunDiagnosis? Walls = null, CoverageDiagnosis? Surplus = null);
+    private DeepDiag? _deepDiag;
+    /// <summary>深い診断は 1 つずつ求める＝設定を続けて直しても、数秒の探索を重ねない。</summary>
+    private readonly SemaphoreSlim _deepDiagLock = new(1, 1);
+
+    /// <summary>
+    /// 塞がっていると出た禁止の並びに、崩す手が本当に無いかを「変更案を探す」と同じ探索で確かめ、分析タブの判定へ入れる
+    /// （<see cref="V6PortAnalyzer.ConfirmForbiddenWalls"/>。最長 8 秒＝勤務表は待たせない、Android 3.727.172）。つくった勤務表がそのまま出ている間だけ
+    /// （維持・エージェントの後・他の案・設定だけ直した後も含む）。手で直した盤面は、直すたびに数秒の探索が走るので求めない。
+    /// </summary>
+    private void ConfirmForbiddenWallsFollowUp(MagiState st, int[][] schedule, ForbiddenRunDiagnosis? diag)
+    {
+        if (diag is null || diag.UncheckedWalls.Count == 0 || !Ui.EngineRan || Ui.DraftStage) return;
+        FollowUp(st, schedule, kept => kept.Walls is not null, board =>
+        {
+            var t0 = EngineClock.NowMs();
+            var found = V6PortAnalyzer.ConfirmForbiddenWalls(st, board, diag);
+            return new { Found = found, Line = CellSheetLogic.ForbiddenWallCheckLine(diag, found, EngineClock.NowMs() - t0) };
+        }, (kept, r) =>
+        {
+            Ui.ForbiddenDiag = r.Found;
+            LogOp("I", r.Line);
+            return kept with { Walls = r.Found };
+        });
+    }
+
+    /// <summary>手の固定の付け外しは採点を変えない（検査は回さない）が、禁止の並びを崩せるかは変える＝この診断だけを求め直す。</summary>
+    private void ForbiddenDiagAfterPin(MagiState st, int[][] schedule)
+    {
+        if (Ui.ForbiddenDiag is null) return;
+        FollowUp(st, schedule, _ => false, board => V6PortAnalyzer.DiagnoseForbiddenRuns(st, board), (kept, fresh) =>
+        {
+            var diag = kept.Walls ?? fresh;
+            Ui.ForbiddenDiag = diag;
+            _deepDiag = kept;   // 続く確かめがその場で終わったとき（画面のスレッドなし）の控えを、戻り値で消さない
+            ConfirmForbiddenWallsFollowUp(st, schedule, diag);
+            return _deepDiag;
+        });
+    }
+
+    /// <summary>
+    /// 人員過剰が残ったとき、ほかの人や別の日との組み合わせまで試した診断に差し替える（最長 8 秒＝勤務表は待たせない、Android 3.515.1）。
+    /// </summary>
+    private void DeepSurplusFollowUp(MagiState st, int[][] schedule, ViolationReport report)
+    {
+        if (report.Breakdown.GetValueOrDefault("covO", 0) <= 0) return;
+        FollowUp(st, schedule, kept => kept.Surplus is not null, board => V6PortAnalyzer.DiagnoseCoverage(st, board, report, deepSurplus: true), (kept, deep) =>
+        {
+            Ui.CoverageDiag = deep.HasShortage || deep.HasSurplus ? deep : null;
+            return kept with { Surplus = deep };
+        });
+    }
+
+    /// <summary>
+    /// 結果を画面へ出したあとの深い診断。UI スレッドがある文脈では裏で 1 つずつ求め、求める前と届いた後の両方で、盤面と設定が画面と同じか確かめる。
+    /// <paramref name="find"/> には始めた時点の盤面の写しを渡す＝求めている間にセルを直して戻しても、途中の盤面を読まない。
+    /// <paramref name="show"/> が返す控えを残し、<paramref name="done"/> が真の控えがあれば求め直さない。
+    /// </summary>
+    internal void FollowUp<T>(
+        MagiState st, int[][] schedule, Func<DeepDiag, bool> done, Func<int[][], T> find, Func<DeepDiag, T, DeepDiag> show) where T : class
+    {
+        var board = schedule.Copy2D();
+        var key = new DeepDiag(BoardKey(board), StateKey(st));
+        DeepDiag Kept() => _deepDiag is { } d && d.Board == key.Board && d.Settings == key.Settings ? d : key;
+        bool OnScreen() => _currentSchedule is { } cur && _state is { } now && BoardKey(cur) == key.Board && StateKey(now) == key.Settings;
+        T? Try() { try { return find(board); } catch (Exception) { return null; } }
+        void Apply(T? found) { if (found is not null && OnScreen()) _deepDiag = show(Kept(), found); }
+        if (done(Kept())) return;
+        if (_uiContext is null) { Apply(Try()); return; }
+        _ = FindAsync();
+
+        async Task FindAsync()
+        {
+            await _deepDiagLock.WaitAsync();
+            try { if (!done(Kept()) && OnScreen()) Apply(await Task.Run(Try)); }
+            finally { _deepDiagLock.Release(); }
+        }
     }
 
     /// <summary>

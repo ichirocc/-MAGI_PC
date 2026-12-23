@@ -241,7 +241,7 @@ public class V6PortAnalyzerCoverageTest
     /// [3.406.0] 断言してよいのは実際に目的関数が良くなるときだけ。上と同じ形でも、2名を
     /// 別グループにすると fair は m&lt;2 で対象外になり、covO 1→0 が純粋な改善になる
     /// （実測: before total=3 → after total=2・BetterReport=true）。このときだけ
-    /// 「『直し方を探す』で解消できます」と言い、主因は付けない。
+    /// 「『変更案を探す』で解消できます」と言い、主因は付けない。
     /// </summary>
     [Fact]
     public void DiagnoseCoverage_PromisesAFixOnlyWhenTheObjectiveActuallyImproves()
@@ -287,6 +287,34 @@ public class V6PortAnalyzerCoverageTest
         Assert.Equal(1, sp.Excess);
         Assert.Contains("本人の希望2人", sp.Reason);
         Assert.Contains("希望", sp.Reason);
+    }
+
+    /// <summary>
+    /// [Android 3.515.0] 同日 1 手は s0 の A の下限（1〜1）を割るため改善しないが、別日への付け替え（day0 A→休・day1 休→A を同時に）なら
+    /// A の回数を保ったまま解消できる＝<c>deepSurplus: true</c> のときだけ <see cref="FixSuggester"/> がこれを見つける。
+    /// </summary>
+    [Fact]
+    public void DiagnoseCoverage_DeepSurplusFindsTheCrossDayRelocationThatTheSameDayMoveMissed()
+    {
+        var st = St(
+            startDate: "2025-12-01", endDate: "2025-12-02",
+            shifts: new List<Shift> { new("休み", "休", "", "", ShiftRole.Rest), new("早番", "A", "1", "1") },
+            groups: new List<Group> { new("G", "G") },
+            staff: new List<Staff> { new("s0", 0), new("s1", 0) },
+            use2: false,
+            groupShift: new List<IReadOnlyList<int>> { new List<int> { 1, 1 } },
+            // day0: s0=A,s1=A（過剰1）／ day1: 二人とも休（A が不足1）
+            schedule: new List<IReadOnlyList<int>> { new List<int> { 1, 0 }, new List<int> { 1, 0 } },
+            staffRange: new Dictionary<string, Range> { ["0,1"] = new("1", "1"), ["1,1"] = new("1", "1") });
+
+        var shallow = V6PortAnalyzer.DiagnoseCoverage(st, deepSurplus: false).Surpluses.Single();
+        Assert.Contains("最適化は採用しません", shallow.Reason);
+        Assert.DoesNotContain("解消できます", shallow.Reason);
+
+        var deep = V6PortAnalyzer.DiagnoseCoverage(st, deepSurplus: true).Surpluses.Single();
+        Assert.Contains("他の職員や別日と組み合わせれば", deep.Reason);
+        Assert.Contains("解消できます", deep.Reason);
+        Assert.Null(deep.BlockedFamily);
     }
 
     // [3.391.0 実バグ回帰] 実現不能な希望（担当できないシフトへの希望）を「別シフトへ固定」として

@@ -627,7 +627,7 @@ public sealed partial class AnalysisView : UserControl
     /// [2026-09-02, 配線] ④' 禁止の並び(c3n)診断。<see cref="UiState.ForbiddenDiag"/>
     /// （<see cref="MagiViewModel.RelaxForbiddenRule"/> と対だが、これまでこの画面が
     /// ForbiddenDiag自体を一度も読んでおらず、診断結果もその緩和手段もどちらも見えなかった）。
-    /// 「このデータ・希望のままでは崩せない」(!Escapable)と判定された run だけを列挙する
+    /// 塞がっている(!Escapable) run だけを列挙する
     /// （崩せる見込みがある run まで並べると、緩和ボタンの意味が薄まる）。
     /// </summary>
     private void RenderForbiddenDiag(UiState ui)
@@ -636,7 +636,10 @@ public sealed partial class AnalysisView : UserControl
         var diag = ui.ForbiddenDiag;
         var blocked = diag?.Runs.Where(r => !r.Escapable).ToList() ?? new List<ForbiddenRunDiag>();
         ForbiddenSection.Visibility = blocked.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (blocked.Count == 0) return;
+        if (diag is null || blocked.Count == 0) return;
+        ForbiddenNote.Text = CellSheetLogic.ForbiddenHeadline(diag);
+        ForbiddenWallTitle.Text = CellSheetLogic.ForbiddenWallHeading;
+        ForbiddenWallText.Text = CellSheetLogic.ForbiddenWallNote(proven: blocked.All(r => r.Certified));
 
         foreach (var run in blocked)
         {
@@ -646,12 +649,10 @@ public sealed partial class AnalysisView : UserControl
             row.Children.Add(BodyText(run.Hint, dim: true));
             var relax = new Button { Content = "この並びの禁止を解除", FontSize = 14, HorizontalAlignment = HorizontalAlignment.Left, IsEnabled = !ui.Running };
             var seqLabel = run.SeqLabel;
-            var staffName = run.StaffName;
+            var relaxText = CellSheetLogic.ForbiddenRelaxText(seqLabel, blocked.Count(r => r.SeqLabel == seqLabel));
             relax.Click += async (_, _) =>
             {
-                if (await ConfirmAsync("禁止の並びを解除しますか？",
-                        $"{staffName} の「{seqLabel}」の禁止を全員について外します。元に戻せます。",
-                        "解除する", "解除しない"))
+                if (await ConfirmAsync("禁止の並びを解除しますか？", relaxText, "解除する", "解除しない"))
                     _vm.RelaxForbiddenRule(seqLabel);
             };
             row.Children.Add(relax);

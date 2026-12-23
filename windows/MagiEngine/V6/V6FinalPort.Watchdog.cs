@@ -235,7 +235,7 @@ public static partial class V6FinalPort
         {
             var e = Volatile.Read(ref _entry);
             if (e is not null && (ReferenceEquals(e.Board, board) || SameBoard(e.Board, board))) return e.Value;
-            // 同じ盤面の診断は一度だけ。並行する呼び出しは結果を待つ（診断は約 20 ms、1 手探索の反証を含めても上限 2 s）。
+            // 同じ盤面の診断は一度だけ。並行する呼び出しは結果を待つ（診断は約 20 ms）。
             lock (_lock)
             {
                 e = Volatile.Read(ref _entry);
@@ -327,8 +327,5 @@ public static partial class V6FinalPort
             }
             return Volatile.Read(ref _legacyCache)?.Proven ?? false;
         }
-
-        /// <summary>最終盤面の診断（残存分析の注記用）。盤面の内容で鍵をとる。</summary>
-        internal bool DiagnoseBoard(IReadOnlyList<IReadOnlyList<int>> board) => _cache.Get(board, _diagnose);
     }
 }

@@ -1544,14 +1544,13 @@ public sealed partial class ScheduleView : UserControl
         AppliedFix? foldedApplied = null;   // 「続けて … の案を見る」でたたんだ反映の帯（別の手を当てたら また出す）
         bool othersOpen = false, moveOnlyOpen = false, scopeOpen = false, candidatesOpen = false, appliedChangesOpen = false;   // 畳んだ欄の開閉（Refresh で作り直しても保つ）
         var host = new StackPanel { Spacing = 6, Margin = new Thickness(0, 8, 0, 0) };
-        // 日は「他の人で補う」・人員の印・日別の職員に絞った探索で渡す（セルのシートは勤務が無い＝日は理由の読み取りにだけ使う）。
+        // 日は「他の人で補う」・人員の印・日別の職員に絞った探索で使う。セルのシート（勤務が無い）では、そのセルの問題が消える案を先に並べるのに使う。
         // [3.716.0] 開いたとき・盤面が変わったときの探索は自動（auto＝記録は「案を探す（自動）」、ためらいの回数と続けて 0 件に入れない）。もう一度探すは手の操作。
         void Find(bool auto = false)
         {
             if (Resolve() is not { } f) return;
             focus = f;
-            _vm.FindFixSuggestions(f.Staff, f.Shift, f.Key, f.ExceptStaff,
-                f.ExceptStaff is not null || f.Staff is null || f.Shift is not null ? f.Day : null, quick, f.AllDays, auto: auto);
+            _vm.FindFixSuggestions(f.Staff, f.Shift, f.Key, f.ExceptStaff, f.Day, quick, f.AllDays, auto: auto);
         }
         void Start()
         {
