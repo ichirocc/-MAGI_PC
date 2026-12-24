@@ -33,7 +33,7 @@ public class MagiViewModelRelaxTrialTest : IDisposable
         public Task<V6FinalPort.ActionResult> OptimizeAsync(MagiState state, int[][] schedule, int secondsRaw, int? workers, bool softPolish,
             V6Algorithm requestedAlgorithm, bool allowImpossible, Action<string, ViolationReport?, long, long>? onProgress, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
-        public Task<int[][]> SoftPolishAsync(MagiState state, int[][] schedule, int seconds, CancellationToken cancellationToken) =>
+        public Task<int[][]> SoftPolishAsync(MagiState state, int[][] schedule, int seconds, CancellationToken cancellationToken, Action<string>? onLine = null) =>
             throw new NotSupportedException();
     }
 

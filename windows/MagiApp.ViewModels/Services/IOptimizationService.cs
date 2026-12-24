@@ -51,10 +51,11 @@ public interface IOptimizationService
         CancellationToken cancellationToken) =>
         OptimizeAsync(state, schedule, secondsRaw, workers, softPolish, requestedAlgorithm, allowImpossible, onProgress, cancellationToken);
 
-    /// <summary><see cref="V6NativeOptimizer.SoftPolishOnly"/> への薄い委譲。</summary>
+    /// <summary><see cref="V6NativeOptimizer.SoftPolishOnly"/> への薄い委譲（最後に CP-SAT で組を解き直す）。<paramref name="onLine"/>＝解き直しの記録の 1 行。</summary>
     Task<int[][]> SoftPolishAsync(
         MagiState state,
         int[][] schedule,
         int seconds,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        Action<string>? onLine = null);
 }

@@ -959,6 +959,9 @@ public sealed partial class EditView : UserControl
         var panel = new StackPanel { Spacing = 8 };
         panel.Children.Add(new TextBlock { Text = CellSheetLogic.GroupEqualizePickNote, TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(wrap);
+        // そろえたあと回数を固定して日を組み直す。CP-SAT が使えない PC（ARM 版など）はそろえるだけ。
+        var resolves = MagiEngine.V6.CpsatBridge.Available;
+        if (resolves) panel.Children.Add(new TextBlock { Text = CellSheetLogic.GroupEqualizeResolveNote, TextWrapping = TextWrapping.Wrap });
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot, Title = CellSheetLogic.GroupEqualizeButton, Content = panel,
@@ -973,7 +976,9 @@ public sealed partial class EditView : UserControl
         foreach (var b in boxes) { b.Checked += (_, _) => Refresh(); b.Unchecked += (_, _) => Refresh(); }
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         var sel = Enumerable.Range(0, boxes.Count).Where(k => boxes[k].IsChecked == true).ToHashSet();
-        await _vm.EqualizeGroupCounts(sel.Count < syms.Count ? sel : null);
+        IReadOnlySet<int>? picked = sel.Count < syms.Count ? sel : null;
+        if (resolves) _vm.EqualizeAndResolve(picked);
+        else await _vm.EqualizeGroupCounts(picked);
     }
 
     private async void OnApplyWishesClick(object sender, RoutedEventArgs e)

@@ -65,12 +65,16 @@ public sealed partial class AnalysisView : UserControl
     /// 該当セルへスクロール＋一時ハイライト（<c>ScheduleView.FocusCell</c> 参照）。</summary>
     private readonly Action<int, int> _jumpToCell;
 
+    /// <summary>必須違反の原因の 1 件から、直す所（設定）へ。第 2 引数＝戻るときの見出し。</summary>
+    private readonly Action<EditLanding, string>? _goLanding;
+
     /// <param name="goEdit">「設定へ」。種類（設定の見直しの IssueKind、無ければ null）を渡し、着地先は MainWindow が決める（3.646.0 L04）。</param>
-    public AnalysisView(MagiViewModel vm, Action<int, int> jumpToCell, Action<IssueKind?>? goEdit = null)
+    public AnalysisView(MagiViewModel vm, Action<int, int> jumpToCell, Action<IssueKind?>? goEdit = null, Action<EditLanding, string>? goLanding = null)
     {
         _vm = vm;
         _jumpToCell = jumpToCell;
         _goEdit = goEdit;
+        _goLanding = goLanding;
         InitializeComponent();
         _renderCoalescer = new CoalescedRender(DispatcherQueue, Render);
         // [レビュー指摘 2026-09-04] タブはキャッシュされ再利用されるので、Unloaded で外した購読を Loaded で戻す
@@ -100,6 +104,7 @@ public sealed partial class AnalysisView : UserControl
             LocationsSection.Visibility = Visibility.Collapsed;
             FixSection.Visibility = Visibility.Collapsed;
             IssuesSection.Visibility = Visibility.Collapsed;
+            HardCauseSection.Visibility = Visibility.Collapsed;
             C1PlateauSection.Visibility = Visibility.Collapsed;
             PinSection.Visibility = Visibility.Collapsed;
             ForbiddenSection.Visibility = Visibility.Collapsed;
@@ -111,12 +116,12 @@ public sealed partial class AnalysisView : UserControl
 
         // [Android 3.727.2] 作成中（下書き・作成・仕上げ）の診断・場所は作成前の盤面のもの＝並べると今の数と食い違う。終われば調べ直す。
         var building = _vm.BuildingNow();
-        BuildingNoteText.Text = AnalysisTriage.AnalysisBuildingNote;
+        BuildingNoteText.Text = AnalysisTriage.AnalysisBuildingNote(ui);
         BuildingNoteText.Visibility = building ? Visibility.Visible : Visibility.Collapsed;
         if (building)
         {
             RenderStages();
-            foreach (var sec in new UIElement[] { TriageSection, SummarySection, LocationsSection, FixSection, IssuesSection, C1PlateauSection, PinSection, ForbiddenSection,
+            foreach (var sec in new UIElement[] { TriageSection, SummarySection, LocationsSection, FixSection, IssuesSection, HardCauseSection, C1PlateauSection, PinSection, ForbiddenSection,
                          OversightSection, Stage2Header, Stage3Header })
                 sec.Visibility = Visibility.Collapsed;
             RenderLogs(ui);
@@ -128,6 +133,7 @@ public sealed partial class AnalysisView : UserControl
         RenderLocations(ui);
         RenderFix(ui);
         RenderIssues(ui);
+        RenderHardCauses(ui);
         RenderC1Plateau(ui);
         RenderPinTargets(ui);
         RenderForbiddenDiag(ui);
@@ -584,6 +590,53 @@ public sealed partial class AnalysisView : UserControl
         PinGoEditButton.Visibility = _goEdit is null ? Visibility.Collapsed : Visibility.Visible;
         PinGoEditButton.IsEnabled = !ui.Running;
     }
+
+    private IReadOnlyList<HardCauseText.Block>? _hardCausesShownAll;   // 「すべて表示」を押した組。別の結果になったら畳む
+
+    /// <summary>必須違反の原因（Kotlin原本 <c>HardCauseCard</c>）。原因の 1 件を押すと直す所（<see cref="GuidedFixRules.LandingForHardCause"/>、手動固定は勤務表のそのセル）へ移る。</summary>
+    private void RenderHardCauses(UiState ui)
+    {
+        HardCauseList.Children.Clear();
+        var show = ui.HasResult && ui.StopSummary is not null && ui.HardCauses.Count > 0;
+        HardCauseSection.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show) return;
+        HardCauseTitle.Text = HardCauseText.CardTitle;
+        HardCauseLead.Text = HardCauseText.CardLead;
+        var all = ReferenceEquals(_hardCausesShownAll, ui.HardCauses);
+        var shown = all ? ui.HardCauses : ui.HardCauses.Take(HardCauseText.Preview).ToList();
+        var fg = BrushOf("MagiOnErrorContainerBrush");
+        TextBlock Line(string text, double size = 14, bool bold = false) => new()
+        {
+            Text = text, FontSize = size, Foreground = fg, TextWrapping = TextWrapping.Wrap,
+            FontWeight = bold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+        };
+        foreach (var b in shown)
+        {
+            var box = new StackPanel { Spacing = 4 };
+            box.Children.Add(Line(b.Title, bold: true));
+            foreach (var g in b.Groups)
+            {
+                box.Children.Add(Line(g.Label, 12));
+                foreach (var x in g.Items)
+                {
+                    var cause = x.Cause;
+                    var landing = GuidedFixRules.LandingForHardCause(cause, GuidedFixRules.ExtWishDayOf(cause.Staff, ui.Schedule, ui.ExtBanned));
+                    var go = new HyperlinkButton { Content = new TextBlock { Text = $"{x.Text} ›", TextWrapping = TextWrapping.Wrap }, Foreground = fg, MinHeight = 44, Padding = new Thickness(8, 4, 8, 4) };
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(go, $"{x.Text}。{GuidedFixRules.HardCauseActionLabel(landing)}");
+                    var title = b.Title;
+                    go.Click += (_, _) => { if (landing is null) _jumpToCell(cause.Staff, cause.Day); else _goLanding?.Invoke(landing, title); };
+                    box.Children.Add(go);
+                }
+            }
+            if (b.Note is { } note) box.Children.Add(Line(note, 12));
+            if (!b.Minimal) box.Children.Add(Line(HardCauseText.NotMinimal, 12));
+            HardCauseList.Children.Add(Notice.Create(Notice.Kind.Error, box));
+        }
+        HardCauseMoreButton.Visibility = shown.Count < ui.HardCauses.Count ? Visibility.Visible : Visibility.Collapsed;
+        HardCauseMoreButton.Content = $"すべて表示（ほか {ui.HardCauses.Count - shown.Count}件）";
+    }
+
+    private void OnHardCauseMoreClick(object sender, RoutedEventArgs e) { _hardCausesShownAll = _vm.Ui.HardCauses; Render(); }
 
     private void OnC1DetailToggleClick(object sender, RoutedEventArgs e) { _c1DetailOpen = !_c1DetailOpen; Render(); }
     private void OnPinDetailToggleClick(object sender, RoutedEventArgs e) { _pinDetailOpen = !_pinDetailOpen; Render(); }

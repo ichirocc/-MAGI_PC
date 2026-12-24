@@ -63,8 +63,8 @@ public sealed record AnalysisTriage(
         (breakdown is null ? null : UnitTotals(breakdown, MirrorKeys.Hard)) ?? $"{n}件";
 
     /// <summary>実行中の上部の札。必須違反は単位ごとに（件と人を足さない＝INV-07、3.693.0）。必須 0 のときは数を出さない。</summary>
-    public static string RunningBadgeLabel(IReadOnlyDictionary<string, int>? breakdown, long bestHard) =>
-        bestHard > 0L ? $"組んでいます 必須{HardText(breakdown, bestHard)}" : "組んでいます";
+    public static string RunningBadgeLabel(IReadOnlyDictionary<string, int>? breakdown, long bestHard, bool equalizing = false) =>
+        equalizing ? CellSheetLogic.EqualizeRunningWord : bestHard > 0L ? $"組んでいます 必須{HardText(breakdown, bestHard)}" : "組んでいます";
 
     /// <summary>族ごとの増減を単位ごとに足した言い方（例「1件減る・2人増える」）。同じ単位の中だけで足す。全部 0 なら null。</summary>
     public static string? UnitDeltaText(IEnumerable<(string Family, int Delta)> diff, IEnumerable<string> families)
@@ -144,7 +144,7 @@ public sealed record AnalysisTriage(
     public const string RunDeltaTitle = "ハイライト";
 
     /// <summary>[Android 3.727.2] 分析タブは作成中（下書き・作成・仕上げ）に作成前の診断の行・場所を並べず、この 1 行だけ（今の数と食い違っていた）。</summary>
-    public const string AnalysisBuildingNote = "作成が終わると、問題の一覧を今の勤務表で調べ直します。";
+    public static string AnalysisBuildingNote(UiState ui) => $"{(ui.Equalizing ? "組み直し" : "作成")}が終わると、問題の一覧を今の勤務表で調べ直します。";
     /// <summary>[Android 3.727.152] 分析タブの 3 段（何が起きているか→なぜ→どう直すか）の見出しと一文。</summary>
     public const string StageWhat = "① 何が起きているか";
     public const string StageWhatLead = "いまの勤務表の状態と、残っている項目";
@@ -347,7 +347,8 @@ public sealed record AnalysisTriage(
         var hard = ui.BestHard;
         var evaluated = ui.CheckRev > 0 && !ui.Running;
         var sentence =
-            ui.Running ? "勤務表をつくっています。表示は途中の値です。"
+            ui.Running && ui.Equalizing ? "回数をそろえて組み直しています。表示は押す前の値です。"
+            : ui.Running ? "勤務表をつくっています。表示は途中の値です。"
             : !ui.HasResult ? "まだ作っていません。"
             : !ui.EngineRan && !ui.RanBeforeEdit ? "手で編集した勤務表です（自動作成はまだ）。"
             : hard > 0 || ui.BestSoft > 0 ? AnalysisCountLine(hard > 0 ? HardText(ui.Breakdown, hard) : "0件", UnitTotals(ui.Breakdown, MirrorKeys.Soft) ?? "0件")

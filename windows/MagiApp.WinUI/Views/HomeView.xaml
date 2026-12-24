@@ -106,6 +106,7 @@
                             <TextBlock x:Name="OutcomeText" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Visibility="Collapsed" />
                             <TextBlock x:Name="SavedText" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Visibility="Collapsed" />
                             <TextBlock x:Name="StopText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Visibility="Collapsed" />
+                            <TextBlock x:Name="BoundText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Visibility="Collapsed" />
                             <Grid x:Name="RelaxSearchRow" Visibility="Collapsed" ColumnDefinitions="*,Auto">
                                 <TextBlock x:Name="RelaxSearchText" Text="希望を変えずに、個人の上限0を例外で緩める方法を調べています…" TextWrapping="Wrap" VerticalAlignment="Center" Style="{StaticResource MagiBodySmallTextStyle}" />
                                 <HyperlinkButton x:Name="RelaxStopButton" Grid.Column="1" Content="やめる" MinHeight="44" Click="OnStopRelaxClick" />

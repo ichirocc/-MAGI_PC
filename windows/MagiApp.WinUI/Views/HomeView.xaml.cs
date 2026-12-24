@@ -561,9 +561,9 @@ public sealed partial class HomeView : UserControl
         ProgressSpinner.IsActive = ui.Running;
         // [Android 3.727.1・iOS の時計] 回り続ける印でなく、予算＋後処理の枠に対する経過の輪（「残り M:SS」と同じ枠）。
         ProgressSpinner.IsIndeterminate = false;
-        ProgressSpinner.Value = 100.0 * CellSheetLogic.RunProgressFraction(ui.BudgetSec, ui.ElapsedMs);
+        ProgressSpinner.Value = 100.0 * CellSheetLogic.RunProgressFraction(ui);
         ProgressSpinner.Foreground = BrushOf("MagiPrimaryBrush");
-        ProgressText.Text = ui.Running ? $"勤務表を組んでいます ・ {CellSheetLogic.ProgressSummary(ui)}" : "";
+        ProgressText.Text = ui.Running ? CellSheetLogic.ProgressLine(ui) : "";
         ProgressText.Foreground = fgBrush;
         RunningConsultRow.Visibility = Vis(Has(HomeSection.Progress) && consultLine is not null);
         RunningConsultText.Text = consultLine ?? "";
@@ -607,13 +607,18 @@ public sealed partial class HomeView : UserControl
         StopText.Visibility = Vis(stopLine is not null);
         StopText.Text = stopLine ?? "";
         StopText.Foreground = fgBrush;
+        // 採用した勤務表の根拠（証明済みの最少・最良との差。CP-SAT の結果があるときだけ）。
+        var boundLine = ui.HasResult && !ui.Running ? StopExplanation.BoundLineOf(ui.BoundSummary, (int)ui.BestHard) : null;
+        BoundText.Visibility = Vis(boundLine is not null);
+        BoundText.Text = boundLine ?? "";
+        BoundText.Foreground = fgBrush;
         var relaxFailed = !ui.RelaxSearching && ui.BestHard > 0 && _vm.RelaxFailed();
         var relaxStopped = relaxFailed || (!ui.RelaxSearching && ui.BestHard > 0 && _vm.RelaxStopped());
         RelaxSearchRow.Visibility = Vis(!ui.Running && (ui.RelaxSearching || relaxStopped));
         RelaxSearchText.Text = relaxFailed ? NextActionGuide.RelaxFailedText : relaxStopped ? NextActionGuide.RelaxStoppedText : NextActionGuide.RelaxSearchingText;
         SurfaceText.Set(RelaxStopButton, relaxStopped ? NextActionGuide.RelaxRetryLabel : "やめる", fgBrush);
         RelaxSearchText.Foreground = fgBrush;
-        DetailHost.Visibility = Vis(Has(HomeSection.Detail) && (body is not null || note is not null || outcomeLine is not null || showSaved || stopLine is not null || RelaxSearchRow.Visibility == Visibility.Visible));
+        DetailHost.Visibility = Vis(Has(HomeSection.Detail) && (body is not null || note is not null || outcomeLine is not null || showSaved || stopLine is not null || boundLine is not null || RelaxSearchRow.Visibility == Visibility.Visible));
 
         // SATISFACTION: [3.480.0] 文言（正直さ）は変えず「でき具合：N%（残りM件）」＋バー。[3.483.0 H-2] 必須0のときは残りの単位を調整件数へ。
         SatisfactionHost.Visibility = Vis(Has(HomeSection.Satisfaction));

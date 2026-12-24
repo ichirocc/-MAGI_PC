@@ -11,3 +11,13 @@
 // 既存の検証手法（カスタム RunAllTests ランナーで全テストを逐次実行する。hosttest.sh 参照）と
 // 同じ実行モデルへ揃える形でもある。
 [assembly: CollectionBehavior(DisableTestParallelization = true)]
+
+/// <summary>
+/// CP-SAT（OR-Tools）は既定で止めておく: Android の JVM テストと同じ条件（CP-SAT なし）で探索・後処理を確かめ、短い予算のテストが
+/// 組の解き直しで締切まで走るのを避ける。CP-SAT を使うテストだけが <see cref="MagiEngine.Tests.TestSupport.CpsatOn"/> で入れる。
+/// </summary>
+internal static class CpsatOffByDefault
+{
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void Off() => MagiEngine.V6.CpsatBridge.ForceUnavailable = true;
+}

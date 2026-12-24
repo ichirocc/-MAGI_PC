@@ -125,6 +125,7 @@ public class MagiViewModelSmartInitialTest
         vm.Ui.HasResult = true; vm.Ui.EngineRan = true; vm.Ui.RunDelta = "必須違反 2件→0件"; vm.Ui.FixSearched = true;
         vm.Ui.RunSummary = new ChangeSummary(1, 2, 0, 0, true, new Dictionary<string, int>());
         vm.Ui.StopSummary = new V6FinalPort.StopSummary(true, V6FinalPort.StopKind.NormalStall, 10, 60, 5, 1);
+        vm.Ui.BoundSummary = new V6FinalPort.BoundSummary(1, true, 100, 101.0, 0.01, false);
         return vm;
     }
 
@@ -132,7 +133,7 @@ public class MagiViewModelSmartInitialTest
     {
         Assert.True(vm.Ui.HasResult); Assert.True(vm.Ui.EngineRan); Assert.True(vm.Ui.FixSearched);
         Assert.Equal("必須違反 2件→0件", vm.Ui.RunDelta);
-        Assert.NotNull(vm.Ui.RunSummary); Assert.NotNull(vm.Ui.StopSummary);
+        Assert.NotNull(vm.Ui.RunSummary); Assert.NotNull(vm.Ui.StopSummary); Assert.NotNull(vm.Ui.BoundSummary);
     }
 
     private static void FailWhenShown(MagiViewModel vm) => vm.Ui.PropertyChanged += (_, e) =>
