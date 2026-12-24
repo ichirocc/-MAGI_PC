@@ -13,7 +13,7 @@ $p = Start-Process $Exe -PassThru
 Start-Sleep 15
 $p.Refresh(); Write-Host "started: responding=$($p.Responding) cpu=$($p.CPU)"
 # 画面が固まると下の操作は戻ってこない。別プロセスで見張り、固まったら画面のスレッドの居場所を残して終わらせる。
-$watch = Start-Process powershell -PassThru -NoNewWindow -ArgumentList "-NoProfile", "-Command", "Start-Sleep 280; dotnet-stack report -p $($p.Id); Stop-Process -Id $($p.Id) -Force"
+$watch = Start-Process powershell -PassThru -NoNewWindow -ArgumentList "-NoProfile", "-Command", "Start-Sleep 360; dotnet-stack report -p $($p.Id); Stop-Process -Id $($p.Id) -Force"
 
 # 倍率を変えられないランナーでは、同じ広さ（画面 ÷ 倍率、タスクバー 48 を除く）の窓にして確かめる。
 if ($Scale -ne 100) {
@@ -39,12 +39,15 @@ function Stop-IfDead([string]$at) {
     throw "the app exited at: $at (code $($p.ExitCode))"
 }
 $A = [System.Windows.Automation.AutomationElement]
+$p.Refresh(); $mainHandle = $p.MainWindowHandle
 $byPid = New-Object System.Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
+# 選択欄の一覧などは別の窓で開くことがあるので、本体の窓はハンドルで取る。
+function Get-MainWindow { $A::FromHandle($mainHandle) }
 function Pick([string]$name) {
     Write-Host "open: $name"
     $isItem = New-Object System.Windows.Automation.PropertyCondition $A::IsSelectionItemPatternAvailableProperty, $true
     $isName = New-Object System.Windows.Automation.PropertyCondition $A::NameProperty, $name
-    $win = $A::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $byPid)
+    $win = (Get-MainWindow)
     $el = if ($win) { $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.AndCondition $isItem, $isName)) }
     if (-not $el) { Write-Host "::warning::not found: $name"; return $false }
     try { $el.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() }
@@ -55,7 +58,7 @@ function Pick([string]$name) {
 
 # 画像を開けない環境でも配置を追えるよう、見えている部品の位置をログへ書く（勤務表のマスは数が多いので除く）。
 function Dump([string]$at) {
-    $win = $A::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $byPid)
+    $win = (Get-MainWindow)
     if (-not $win) { return }
     $req = New-Object System.Windows.Automation.CacheRequest
     foreach ($x in $A::NameProperty, $A::ControlTypeProperty, $A::BoundingRectangleProperty, $A::IsOffscreenProperty) { $req.Add($x) }
@@ -76,7 +79,7 @@ function Dump([string]$at) {
 
 # 月の全日が横に見切れずに見えているか（見えているマスの右端と、画面に出ている日数）。
 function Write-MonthFit([string]$at) {
-    $win = $A::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $byPid)
+    $win = (Get-MainWindow)
     $isCell = New-Object System.Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([System.Windows.Automation.ControlType]::DataItem)
     $rows = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, $isCell) | Where-Object { $_.Current.Name -like "*Enterで変更" -and -not $_.Current.IsOffscreen } | ForEach-Object { $_.Current.BoundingRectangle } | Group-Object { [int]$_.Y }
     $row = $rows | Select-Object -First 1
@@ -85,7 +88,7 @@ function Write-MonthFit([string]$at) {
 }
 # 一覧で押した行が、右の入力欄の対象になるか。
 function Test-ListPick([string]$list, [string]$combo) {
-    $win = $A::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $byPid)
+    $win = (Get-MainWindow)
     $find = { param($id) $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id)) }
     $l = & $find $list; $c = & $find $combo
     if (-not $l -or -not $c) { Write-Host "::warning::not found: $list / $combo"; return }
@@ -110,9 +113,34 @@ foreach ($page in $pages.Keys) {
     foreach ($sec in $pages[$page]) { $ok = Pick $sec; Stop-IfDead "$page / $sec"; if ($ok) { Shot ("{0:00}_section" -f $n); Dump $sec; if ($lists[$sec]) { Test-ListPick $lists[$sec][0] $lists[$sec][1] } }; $n++ }
 }
 
+# マウスだけで使えるか: 実際に押して、数字の欄とルールの欄を入れ、ルールを 1 件足して元に戻す（キーは使わない）。
+Add-Type -Namespace Win -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.UIntPtr e);'
+function Find-Part([string]$by, [string]$value) {
+    $prop = if ($by -eq "id") { $A::AutomationIdProperty } else { $A::NameProperty }
+    $cond = New-Object System.Windows.Automation.PropertyCondition $prop, $value
+    $popups = @($A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $byPid)) | Where-Object { $_.Current.NativeWindowHandle -ne [int]$mainHandle }
+    @($popups) + @(Get-MainWindow) | Where-Object { $_ } | ForEach-Object { $_.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond) } | Where-Object { $_.Current.ControlType.ProgrammaticName -ne "ControlType.Text" -and ($_.Current.IsOffscreen -or -not $_.Current.BoundingRectangle.IsEmpty) } | Select-Object -First 1
+}
+function Click-Part([string]$by, [string]$value) {
+    $el = Find-Part $by $value
+    if (-not $el) { Write-Host "::error::マウスで押す部品がありません: $value"; $script:failed = $true; return }
+    $o = $null
+    if ($el.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$o)) { try { $o.ScrollIntoView(); Start-Sleep -Milliseconds 1200 } catch { } }
+    elseif ($el.Current.IsOffscreen) { $el.SetFocus(); Start-Sleep -Milliseconds 600 }
+    $r = $el.Current.BoundingRectangle; Write-Host "MOUSE|press $value|$($el.Current.ControlType.ProgrammaticName) $r"
+    $null = [Win.Mouse]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep -Milliseconds 200
+    [Win.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [Win.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 900; Stop-IfDead "mouse $value"
+}
+function Text-Of([string]$id) { $box = Find-Part "id" $id; if (-not $box) { return "（部品なし）" }; $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
+function Expect([string]$what, [string]$want, [string]$got) {
+    Write-Host "MOUSE|$what|want='$want' got='$got'"
+    if ($want -ne $got) { Write-Host "::error::マウスだけの入力が違います: $what"; $script:failed = $true }
+}
+
 # 下書きを作って勤務表が変わったあとの画面と、セルを選んだときの欄も見る。
 $null = Pick "ホーム"
-$win = $A::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $byPid)
+$win = (Get-MainWindow)
 $draft = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::NameProperty, "希望と期間の制約で下書きをつくる"))
 if ($draft) {
     $draft.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
@@ -136,7 +164,6 @@ function Invoke-Named([string]$name) {
     $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3
     return $true
 }
-Add-Type -Namespace Win -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.UIntPtr e);'
 if ($cell) {
     $r = $cell.Current.BoundingRectangle
     $at = $A::FromPoint((New-Object System.Windows.Point ($r.X + $r.Width / 2), ($r.Y + $r.Height / 2)))
@@ -159,6 +186,31 @@ if ($cell) {
     [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2; Dump "勤務表（キーで選んだ）"
     $null = Invoke-Named "一覧へ"
     if (Invoke-Named "開く") { Stop-IfDead "open button"; Dump "勤務表（開くを押した）" }
+}
+
+# 道具のヒントや一覧が開いて閉じたあとは部品の一覧が空になることがあるので、マウスの確認はほかの画面を見終えてから行う。
+if ((Pick "編集") -and (Pick "③ 適切回数")) {
+    Click-Part "id" "GroupRangeLoBox"; Dump "数字を押して選ぶ"; Shot "80_pick"; Click-Part "name" "12"
+    Expect "下限" "12" (Text-Of "GroupRangeLoBox")
+}
+if (Pick "④⑤ ルール") {
+    # 選択欄の一覧をマウスで閉じると、画面は動いているのに部品の一覧（UI オートメーション）が空になり、続きを確かめられない。種類だけは一覧を開かずに選ぶ。
+    (Find-Part "id" "ConstraintFamilyCombo").SetFocus()
+    $isPeriod = New-Object System.Windows.Automation.PropertyCondition $A::NameProperty, "期間（毎週・第3週・14-20）"
+    for ($i = 0; $i -lt 16 -and -not (Get-MainWindow).FindFirst([System.Windows.Automation.TreeScope]::Descendants, $isPeriod); $i++) { [System.Windows.Forms.SendKeys]::SendWait("{DOWN}"); Start-Sleep -Milliseconds 500 }
+    Click-Part "id" "ConstraintField1Box"; Click-Part "name" "柳"
+    Click-Part "id" "ConstraintField2Box"; Click-Part "name" "休"; Click-Part "name" "Pｼ"; Click-Part "name" "決定"
+    Click-Part "id" "ConstraintField3Box"; Click-Part "name" "14"; Click-Part "name" "20"; Dump "期間を押して選ぶ"; Shot "81_pick"; Click-Part "name" "決定"
+    Click-Part "id" "ConstraintField4Box"; Click-Part "name" "2"
+    Expect "ルール" "休・Pｼ / 14-20 / 2" ("{0} / {1} / {2}" -f (Text-Of "ConstraintField2Box"), (Text-Of "ConstraintField3Box"), (Text-Of "ConstraintField4Box"))
+    Write-Host "MOUSE|グループ|$(Text-Of 'ConstraintField1Box')"
+    Click-Part "id" "AddConstraintButton"; Start-Sleep 2; Dump "ルールを足したあと"
+    $one = New-Object System.Windows.Automation.PropertyCondition $A::NameProperty, "指定シフト以外の日（期間ごとに各職員○日以上）: 1件"
+    function Has-Rule { [bool](Get-MainWindow).FindFirst([System.Windows.Automation.TreeScope]::Descendants, $one) }
+    Expect "ルールの追加" "True" (Has-Rule)
+    [System.Windows.Forms.SendKeys]::SendWait("^z"); Start-Sleep 2; Expect "Ctrl＋Z で取り消す" "False" (Has-Rule)
+    [System.Windows.Forms.SendKeys]::SendWait("^y"); Start-Sleep 2; Expect "Ctrl＋Y でやり直す" "True" (Has-Rule)
+    [System.Windows.Forms.SendKeys]::SendWait("^z"); Start-Sleep 2
 }
 
 # 作成中の画面（進み具合の更新で落ちない・固まらないこと）。
