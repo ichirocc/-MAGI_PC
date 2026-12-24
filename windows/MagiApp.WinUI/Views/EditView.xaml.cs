@@ -146,6 +146,10 @@ public sealed partial class EditView : UserControl
         //   ItemsSourceを差し替えるとドラッグ中の内部状態を壊しかねないため避ける）。
         ShiftListView.ItemsSource = _shiftListItems;
         GroupListView.ItemsSource = _groupListItems;
+        AttachPickPads();
+        // 対象を選び直したら描き直す＝［追加する］［変更する］［削除］が押せる・押せないが、選んだその場で変わる。
+        foreach (var combo in new[] { StaffCombo, GroupCombo, GroupRangeGroupCombo, MasterShiftCombo, MasterGroupCombo, MasterSkillGroupCombo, ConstraintFamilyCombo, ConstraintRowCombo })
+            combo.SelectionChanged += (_, _) => { if (!_syncingFromModel) _renderCoalescer.Request(); };
         _renderCoalescer = new CoalescedRender(DispatcherQueue, Render);
         // [レビュー指摘 2026-09-04] タブはキャッシュされ再利用されるので、Unloaded で外した購読を Loaded で戻す
         //   （旧: コンストラクタで一度だけ購読＝一度離れたタブは以後の状態変化を受け取らず、表示もボタンの活性も
@@ -155,6 +159,42 @@ public sealed partial class EditView : UserControl
         Loaded += (_, _) => { if (_uiSub.Attach()) Render(); };
         Unloaded += (_, _) => _uiSub.Detach();
         Render();
+    }
+
+    /// <summary>数字の欄とルールの欄に、押して選ぶ候補を付ける。</summary>
+    private void AttachPickPads()
+    {
+        foreach (var box in new[] { WishDayBox, NeedDayDayBox }) PickPad.Attach(box, () => PickPad.Numbers(1, _vm.Ui.Days));
+        PickPad.Attach(MasterDaysBox, () => PickPad.Numbers(1, 31));
+        foreach (var box in new[] { NeedApplyP1Box, NeedApplyP2Box, NeedDayP1Box, NeedDayP2Box, MasterShiftNeed1Box, MasterShiftNeed2Box })
+            PickPad.Attach(box, () => PickPad.Numbers(0, _vm.Ui.Staff));
+        foreach (var box in new[] { StaffRangeLoBox, StaffRangeHiBox, GroupRangeLoBox, GroupRangeHiBox }) PickPad.Attach(box, () => PickPad.Numbers(0, _vm.Ui.Days));
+        var fields = ConstraintFieldBoxes();
+        for (var i = 0; i < fields.Length; i++)
+        {
+            var at = i;
+            PickPad.Attach(fields[i], () => ConstraintChoices(at));
+        }
+    }
+
+    /// <summary>ルールの i 番目の欄の候補（<see cref="ConstraintFamilyMetas"/> の欄の並びに対応）。</summary>
+    private PickPad.Choices? ConstraintChoices(int i) => (ConstraintFamilyKey(), i) switch
+    {
+        ("cons3" or "cons3n" or "cons3m" or "cons3mn", _) => new(_vm.ShiftKigouList()),
+        ("cons41" or "consFreeDay" or "consAllHands", 0) or ("cons42", 0 or 2) => new(_vm.GroupKigouList()),
+        ("cons41s", 0) or ("cons42s", 0 or 2) => new(_vm.SkillGroupKigouList()),
+        ("consFreeDay" or "consAllHands", 1) => new(_vm.ShiftKigouList(), PickPad.Mode.Many),
+        ("consFreeDay" or "consAllHands", 2) => new(PeriodChoices(), PickPad.Mode.Period),
+        ("cons41" or "cons41s", 2 or 3) => PickPad.Numbers(0, _vm.Ui.Staff),
+        ("cons1", 0) or ("consGap", 1) or ("consFreeDay" or "consAllHands", 3) => PickPad.Numbers(1, _vm.Ui.Days),
+        ("cons1", 2) or ("cons2", 1) => PickPad.Numbers(0, _vm.Ui.Days),
+        _ => null,
+    };
+
+    private List<string> PeriodChoices()
+    {
+        var weeks = Enumerable.Range(1, 6).Where(n => MagiEngine.V6.FreeDayRule.Windows($"第{n}週", _vm.Ui.StartDate, _vm.Ui.Days) is not null).Select(n => $"第{n}週");
+        return weeks.Prepend("毎週").Concat(PickPad.Numbers(1, _vm.Ui.Days).Items).ToList();
     }
 
     // [2026-09-10, カクつき/フリーズ対策] CoalescedRender のKDoc参照。
@@ -2586,6 +2626,7 @@ public sealed partial class EditView : UserControl
         // [3.646.0 U01] 保存済みの値（1 タップ解決で保存した値も含む）。入力欄がこれと違う間は「入力中」＝閉じるときに確認する。
         var savedLo = lo0?.ToString() ?? ""; var savedHi = hi0?.ToString() ?? "";
         var hiBox = new TextBox { Header = "上限", PlaceholderText = "なし", Text = hi0?.ToString() ?? "", Width = 120 };
+        foreach (var box in new[] { loBox, hiBox }) PickPad.Attach(box, () => PickPad.Numbers(0, _vm.Ui.Days));
         var rangeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         rangeRow.Children.Add(loBox); rangeRow.Children.Add(hiBox);
         panel.Children.Add(rangeRow);
@@ -2799,6 +2840,7 @@ public sealed partial class EditView : UserControl
                 var kk = k;
                 var apt = new TextBox { Width = 44, MinWidth = 44, FontSize = 14, Margin = new Thickness(xs) };
                 apt.LostFocus += (_, _) => { if (!_syncingFromModel) _vm.Ws1SetGroupApt(gg, kk, apt.Text); };
+                PickPad.Attach(apt, () => PickPad.Numbers(0, _vm.Ui.Days), () => _vm.Ws1SetGroupApt(gg, kk, apt.Text));
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(apt, $"{ws1.Groups[g].Name} × {ws1.Shifts[k].Kigou} の適切回数");
                 Grid.SetRow(apt, g + 1);
                 Grid.SetColumn(apt, k + 1);
