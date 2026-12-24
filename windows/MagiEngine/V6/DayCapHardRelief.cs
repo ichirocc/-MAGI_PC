@@ -80,6 +80,35 @@ public static class DayCapHardRelief
         return new Result(cur, best, placed, hold, blocks.IsEmpty ? null : blocks);
     }
 
+    /// <summary>
+    /// 上限 0 の日に在る勤務のうち、必須違反を増やさずに外せるものを 1 つずつ別のシフトへ変える（Kotlin <c>trim</c>。いちばん良い手から。回数固定は離さない）。
+    /// 元の表を使うときに、必須違反を防ぐ分だけを残すため（2026-12-25 利用者「必須違反を防ぐ分だけにする」）。
+    /// </summary>
+    internal static (int[][] Schedule, ViolationReport Report) Trim(MagiState state, int[][] schedule, ViolationReport report)
+    {
+        var p = ScheduleUtil.CachedProblem(state);
+        var cur = schedule.Copy2D();
+        var rep = report;
+        while (true)
+        {
+            (int[][] Sched, ViolationReport Rep)? pick = null;
+            foreach (var (i, j) in p.CapZeroCells(cur))
+            {
+                if (!p.DayCapBanned(i, j, cur[i][j])) continue;
+                foreach (var k in p.AllowedShiftsForStaff(i))
+                {
+                    if (!p.MayPlaceAt(i, j, k)) continue;
+                    var cand = cur.Copy2D(); cand[i][j] = k;
+                    var r = UnifiedViolationChecker.Check(state, cand);
+                    if (r.Hard > rep.Hard || V6SearchOperators.ExactPinRegression(p, schedule, cand)) continue;
+                    if (pick is null || UnifiedViolationChecker.BetterReport(r, pick.Value.Rep)) pick = (cand, r);
+                }
+            }
+            if (pick is not { } got) return (cur, rep);
+            cur = got.Sched; rep = got.Rep;
+        }
+    }
+
     /// <summary>救済で必須が減る盤面か（<see cref="Apply"/> を 1 秒・<see cref="ApplyCpsat"/> を 4 秒まで試すだけ。盤面は変えない）。</summary>
     internal static bool Lowers(MagiState state, int[][] schedule, ViolationReport report, long seed, Func<bool> shouldStop) =>
         report.Hard > 0 && ScheduleUtil.CachedProblem(state).DayCapZero is not null &&
