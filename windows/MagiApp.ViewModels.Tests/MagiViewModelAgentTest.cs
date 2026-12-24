@@ -131,7 +131,7 @@ public class MagiViewModelAgentTest : IDisposable
                 Schedule: schedule, Report: UnifiedViolationChecker.Check(state, schedule), Phase: "test:Fake",
                 BusyDetail: new V6FinalPort.BusyDetail("Fake", "2名 x 2日", "HARD 1件"), Logs: Array.Empty<MirrorLog>()));
 
-        public Task<int[][]> SoftPolishAsync(MagiState state, int[][] schedule, int seconds, CancellationToken cancellationToken) => Task.FromResult(schedule);
+        public Task<int[][]> SoftPolishAsync(MagiState state, int[][] schedule, int seconds, CancellationToken cancellationToken, Action<string>? onLine = null) => Task.FromResult(schedule);
     }
 
     /// <summary>画面（MainWindow）と同じ呼び方: この 4 つのどれかが変わった瞬間に呼ぶ。</summary>

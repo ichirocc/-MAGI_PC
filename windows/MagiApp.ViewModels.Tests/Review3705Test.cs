@@ -20,6 +20,10 @@ public class Review3705Test
     {
         Assert.Equal("まだ作っていません。", AnalysisTriage.AnalysisSummaryOf(Fresh(), null).Sentence);
         Assert.Equal("勤務表をつくっています。表示は途中の値です。", AnalysisTriage.AnalysisSummaryOf(Made(u => u.Running = true), null).Sentence);
+        // 回数をそろえて組み直している間は数え直していない＝押す前の値
+        Assert.Equal("回数をそろえて組み直しています。表示は押す前の値です。", AnalysisTriage.AnalysisSummaryOf(Made(u => { u.Running = true; u.Equalizing = true; }), null).Sentence);
+        Assert.Equal("組み直しが終わると、問題の一覧を今の勤務表で調べ直します。", AnalysisTriage.AnalysisBuildingNote(Made(u => { u.Running = true; u.Equalizing = true; })));
+        Assert.Equal("作成が終わると、問題の一覧を今の勤務表で調べ直します。", AnalysisTriage.AnalysisBuildingNote(Made(u => u.Running = true)));
         Assert.Equal("手で編集した勤務表です（自動作成はまだ）。", AnalysisTriage.AnalysisSummaryOf(Made(u => u.EngineRan = false), null).Sentence);
         Assert.Equal("必須2件 · 要調整5件", AnalysisTriage.AnalysisSummaryOf(Made(), null).Sentence);
         Assert.Equal("必須0件 · 要調整5件",

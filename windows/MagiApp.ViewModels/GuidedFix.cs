@@ -141,6 +141,31 @@ public static class GuidedFixRules
     public static EditLanding ShortageWishLanding(CoverageShortfall sf) => new(0, null, sf.WishPinned.Count > 0 ? (int?)sf.WishPinned[0] : null, Day: sf.DayIndex);
     public static EditLanding ShortageSkillLanding() => new(2, "yr_ws1");
 
+    /// <summary>
+    /// 「必須違反の原因」の 1 件を直す所（Kotlin <c>landingForHardCause</c>）。手動固定だけは設定でなく勤務表のそのセルで外す＝null。
+    /// 「担当外・拡張希望の禁止」の原因は人だけを指すので、拡張希望に当たる日 <paramref name="extWishDay"/>（<see cref="ExtWishDayOf"/>）があればその日の希望へ、無ければ担当（①）へ。
+    /// </summary>
+    public static EditLanding? LandingForHardCause(HardCauses.Cause c, int? extWishDay) => c.Kind switch
+    {
+        HardCauses.Kind.Wish => new EditLanding(0, null, WishStaff: c.Staff, Day: c.Day),
+        HardCauses.Kind.Need or HardCauses.Kind.DayCap => new EditLanding(0, null, NeedShift: c.Shift, Day: c.Day),
+        HardCauses.Kind.ForbiddenSeq => new EditLanding(2, "yr_cons"),
+        HardCauses.Kind.Outside => extWishDay is { } day ? new EditLanding(0, null, WishStaff: c.Staff, Day: day) : new EditLanding(2, "yr_ws1"),
+        _ => null,
+    };
+
+    /// <summary>勤務表 <paramref name="schedule"/> のその人の行で、拡張希望（この日はこのシフト以外）に当たるシフトが置かれた最初の日。</summary>
+    public static int? ExtWishDayOf(int staff, IReadOnlyList<IReadOnlyList<int>> schedule, IReadOnlyDictionary<string, IReadOnlySet<int>> extBanned)
+    {
+        if (staff < 0 || staff >= schedule.Count) return null;
+        for (var j = 0; j < schedule[staff].Count; j++)
+            if (extBanned.TryGetValue($"{staff},{j}", out var bans) && bans.Contains(schedule[staff][j])) return j;
+        return null;
+    }
+
+    /// <summary>札の 1 件の読み上げに添える行き先。</summary>
+    public static string HardCauseActionLabel(EditLanding? l) => l is null ? "勤務表のセルを開く" : LandingButtonLabel(l);
+
     public static string LandingButtonLabel(EditLanding? landing) => landing switch
     {
         { Label: { } l } => l,

@@ -105,5 +105,37 @@ public class EditLandingTest
         Assert.Equal(1, EditPick.RosterOf(System.Array.Empty<string>()));
     }
 
+    /// <summary>「必須違反の原因」の 1 件ごとの直す所。手動固定だけは勤務表のセル（null）。</summary>
+    [Fact]
+    public void EveryKindOfHardCauseHasAPlaceToFixIt()
+    {
+        static HardCauses.Cause C(HardCauses.Kind kind, int staff = -1, int day = -1, int shift = -1, int rule = -1) => new(kind, staff, day, shift, rule);
+        var to = new (HardCauses.Cause Cause, EditLanding? Landing)[]
+        {
+            (C(HardCauses.Kind.Wish, staff: 3, day: 9, shift: 1), new EditLanding(0, null, WishStaff: 3, Day: 9)),
+            (C(HardCauses.Kind.Need, day: 9, shift: 2, rule: 1), new EditLanding(0, null, NeedShift: 2, Day: 9)),
+            (C(HardCauses.Kind.DayCap, day: 28, shift: 0, rule: 0), new EditLanding(0, null, NeedShift: 0, Day: 28)),
+            (C(HardCauses.Kind.ForbiddenSeq, day: 26, rule: 0), new EditLanding(2, "yr_cons")),
+            (C(HardCauses.Kind.Outside, staff: 3), new EditLanding(2, "yr_ws1")),
+            (C(HardCauses.Kind.Pin, staff: 3, day: 4, shift: 1), null),
+        };
+        Assert.Equal(Enum.GetValues<HardCauses.Kind>().OrderBy(k => k), to.Select(x => x.Cause.Kind).OrderBy(k => k));   // 種類の写し漏れ
+        foreach (var (cause, l) in to) Assert.Equal(l, GuidedFixRules.LandingForHardCause(cause, extWishDay: null));
+        Assert.Equal("希望を見直す", GuidedFixRules.HardCauseActionLabel(to[0].Landing));
+        Assert.Equal("勤務表のセルを開く", GuidedFixRules.HardCauseActionLabel(null));
+    }
+
+    /// <summary>人だけを指す「担当外・拡張希望の禁止」は、勤務表で拡張希望に当たっている日があればその日の希望へ。</summary>
+    [Fact]
+    public void OutsideCauseLandsOnTheExtendedWishThatIsBroken()
+    {
+        var outside = new HardCauses.Cause(HardCauses.Kind.Outside, 1, -1, -1, -1);
+        var board = new IReadOnlyList<int>[] { new[] { 0, 1, 2 }, new[] { 0, 2, 2 } };
+        Assert.Equal(2, GuidedFixRules.ExtWishDayOf(1, board, new Dictionary<string, IReadOnlySet<int>> { ["1,1"] = Days(1), ["1,2"] = Days(0, 2) }));
+        Assert.Null(GuidedFixRules.ExtWishDayOf(1, board, new Dictionary<string, IReadOnlySet<int>> { ["1,1"] = Days(1), ["0,1"] = Days(1) }));   // 禁じたシフトが置かれていない拡張希望は関係しない
+        Assert.Null(GuidedFixRules.ExtWishDayOf(-1, board, new Dictionary<string, IReadOnlySet<int>>()));
+        Assert.Equal(new EditLanding(0, null, WishStaff: 1, Day: 2), GuidedFixRules.LandingForHardCause(outside, extWishDay: 2));
+    }
+
     private static IReadOnlySet<int> Days(params int[] d) => new HashSet<int>(d);
 }

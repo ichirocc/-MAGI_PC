@@ -287,6 +287,43 @@ public sealed partial class MagiViewModel
         if (Ui.EngineRan) DeepSurplusFollowUp(st, schedule, report);
     }
 
+    private CancellationTokenSource? _hardCauseCts;
+    /// <summary>[テスト可視性のための追加] 直近の <see cref="ExplainHardCauses"/> が背後で走らせる Task。</summary>
+    internal Task? LastHardCauseTask { get; private set; }
+
+    /// <summary>必須違反の原因（互いに素な最小の組）を CP-SAT で求めて操作ログと分析タブの札へ（Kotlin <c>explainHardCauses</c>。最大 15 秒・結果は表示済み＝待たせない）。日またぎの原因も名指しする。</summary>
+    internal void ExplainHardCauses(MagiState st, int[][] schedule, int hard)
+    {
+        _hardCauseCts?.Cancel();
+        if (!CpsatBridge.Available) return;
+        var cts = _hardCauseCts = new CancellationTokenSource();
+        var board = schedule.Copy2D();
+        LastHardCauseTask = Task.Run(() =>
+        {
+            var p = ScheduleUtil.CachedProblem(st);
+            IReadOnlyList<HardCauses.Core>? cores;
+            try { cores = HardCauses.Explain(p, board, maxCores: hard + 2, totalSeconds: 15.0, stop: () => cts.IsCancellationRequested); }
+            catch (Exception) { return; }
+            if (cores is null || cores.Count == 0 || cts.IsCancellationRequested) return;
+            string Shift(int k) => k >= 0 && k < st.Shifts.Count ? st.Shifts[k].Kigou : $"{k}";
+            var names = new HardCauseText.Names(
+                Staff: i => i >= 0 && i < st.StaffList.Count ? st.StaffList[i].Name : $"{i}",
+                Shift: Shift,
+                Day: j => V6PortAnalyzer.DayLabel(st.StartDate, j),
+                Seq: e => e >= 0 && e < p.Cons3n.Count ? string.Join("→", p.Cons3n[e].Seq.Select(Shift)) : $"#{e}");
+            var lines = HardCauseText.Lines(cores, names);
+            var blocks = HardCauseText.Blocks(cores, names);
+            PostToUi(() =>
+            {
+                if (cts.IsCancellationRequested) return;
+                foreach (var line in lines) LogOpIfChanged("I", $"必須の原因（証明・この中の 1 件を緩めないと消えない）{line}");
+                // 求めている間に盤面か条件が変わっていたら出さない（別の盤面の説明になる。条件を変えると StopSummary が消える）。
+                if (Ui.HasResult && Ui.StopSummary is not null && Ui.Schedule.Count == board.Length
+                    && Enumerable.Range(0, board.Length).All(i => Ui.Schedule[i].SequenceEqual(board[i]))) Ui.HardCauses = blocks;
+            });
+        });
+    }
+
     /// <summary>画面へ出した後に裏で求めた深い診断の控え。盤面と設定の鍵が同じ間だけ使う（<see cref="PushReportAsync"/>）。</summary>
     internal sealed record DeepDiag(long Board, long Settings, ForbiddenRunDiagnosis? Walls = null, CoverageDiagnosis? Surplus = null);
     private DeepDiag? _deepDiag;

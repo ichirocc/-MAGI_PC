@@ -39,10 +39,30 @@ public class StopExplanationTest
         Assert.Equal(StopNext.MoreTime, StopExplanation.Of(S(V6FinalPort.StopKind.Deadline, 2, early: false))!.Next);
         Assert.Equal(StopNext.ReviewStaffing, StopExplanation.Of(S(V6FinalPort.StopKind.PlateauFloor, 2))!.Next);
         Assert.Equal(StopNext.ReviewWishes, StopExplanation.Of(S(V6FinalPort.StopKind.WishFloor, 1))!.Next);
+        Assert.Equal(StopNext.ReviewWishes, StopExplanation.Of(S(V6FinalPort.StopKind.HardFloorProven, 3))!.Next);
         Assert.Equal(StopNext.ReviewWishes, StopExplanation.Of(S(V6FinalPort.StopKind.C3nWallCertified, 1))!.Next);
         Assert.Equal(StopNext.FindFix, StopExplanation.Of(S(V6FinalPort.StopKind.C3nWallEmpirical, 1))!.Next);
         Assert.Equal(StopNext.FindFix, StopExplanation.Of(S(V6FinalPort.StopKind.NormalStall, 3))!.Next);
     }
+
+    /// <summary>上限 0 の日に置かない範囲の最少を証明し、最終段がその日に置いて減らした回: 残りを「もう減らせない」とは言わない。証明の件数と残りは同じ「件」で比べ、単位ごとの内訳は括弧で添える。</summary>
+    [Fact]
+    public void AReliefBelowTheProvenFloorIsNotCalledProven()
+    {
+        static string? Line(int left, int proven, Dictionary<string, int>? breakdown = null) =>
+            StopExplanation.Of(S(V6FinalPort.StopKind.HardFloorProven, left) with { ProvenHard = proven }, breakdown)?.Line;
+        Assert.Equal("84 秒で終えました。上限 0 の日に置かない範囲では必須違反 4 件が最少と証明できたので、上限 0 の日に置いて 2 件まで減らしました。希望か、上限 0 の日の見直しが必要です。", Line(2, 4));
+        Assert.Contains("必須違反 8 件が最少と証明できたので、上限 0 の日に置いて 4 件まで減らしました（残りは 4人）。", Line(4, 8, new() { ["covU"] = 4 }));
+        Assert.Contains("2 件まで減らしました（残りは 1件・1人）。", Line(2, 5, new() { ["c3n"] = 1, ["covU"] = 1 }));
+        Assert.Contains("残る必須違反 4件はこれ以上減らせないと証明済みです", Line(4, 4));
+        Assert.Null(Line(0, 3));
+    }
+
+    /// <summary>上限 0 の日があるデータの証明は「その日に置かない範囲」のもの＝その範囲を言う。</summary>
+    [Fact]
+    public void TheProofNamesItsRangeWhenThereAreCapZeroDays() =>
+        Assert.Equal("84 秒で終えました。残る必須違反 4件は、上限 0 の日に置かない範囲ではこれ以上減らせないと証明済みで、上限 0 の日に置いても減らせませんでした（希望・必要人数・担当の組み合わせで同時に満たせない）。希望の調整が必要です。",
+            StopExplanation.Of(S(V6FinalPort.StopKind.HardFloorProven, 4) with { ProvenHard = 4, CapDays = true })!.Line);
 
     /// <summary>回数固定を優先して残した必須は、どの終わり方でも「もう減らせない」と言わず、だれの何を何回にできれば減るかを言う（Android 3.727.170）。</summary>
     [Fact]
@@ -51,7 +71,7 @@ public class StopExplanationTest
         var hold = new DayCapHardRelief.PinHold(1, "A 12/30(水)=休", new[] { new DayCapHardRelief.PinNeed(0, 0, "Aさんの休", 9, 10) });
         foreach (var k in Enum.GetValues<V6FinalPort.StopKind>())
         {
-            var e = StopExplanation.Of(S(k, 2, early: k != V6FinalPort.StopKind.Deadline) with { PinHold = hold })!;
+            var e = StopExplanation.Of(S(k, 2, early: k != V6FinalPort.StopKind.Deadline) with { ProvenHard = 2, PinHold = hold, CapDays = true })!;
             Assert.Equal((k == V6FinalPort.StopKind.Deadline ? "組む時間（120 秒）いっぱい探しました" : "84 秒で終えました") +
                 "。残る必須違反 2件は、Aさんの休を 10回（固定は 9回）にできれば、上限 0 の日に置いて減らせます（合計 2→1）。回数の固定を優先したので、そのままにしています。" +
                 "ゆるめるときは、分析タブの「回数の固定が最適化に与えた影響」から。", e.Line);
@@ -77,17 +97,19 @@ public class StopExplanationTest
         Assert.Equal("職員3 シ1：5回に固定（90回の試行を止めました）", StopExplanation.PinTargetText(all[0], stop));
     }
 
-    /// <summary>種別の順（<see cref="V6FinalPort.StopKindOf"/>）: 発火なし → 救済が減らした回 → 人員不足の床 → 希望の床 → 壁 → 通常（Kotlin の「証明」の段は CP-SAT が要るので無い）。</summary>
+    /// <summary>種別の順（<see cref="V6FinalPort.StopKindOf"/>）: 発火なし → 救済が減らした回 → 人員不足の床 → 希望の床 → 証明 → 壁 → 通常。</summary>
     [Fact]
     public void StopKindOrder()
     {
-        static V6FinalPort.StopKind Kind(bool fired = true, bool relief = false, bool covU = false, bool wish = false, bool wall = false, bool certified = false) =>
-            V6FinalPort.StopKindOf(fired, relief, covU, wish, wall, () => certified);
-        Assert.Equal(V6FinalPort.StopKind.Deadline, Kind(fired: false, relief: true, covU: true, wish: true, wall: true));
-        // 救済が必須を減らした回は、床も壁も残りの説明にしない
+        static V6FinalPort.StopKind Kind(bool fired = true, bool relief = false, bool proven = false, bool covU = false, bool wish = false, bool wall = false, bool certified = false) =>
+            V6FinalPort.StopKindOf(fired, relief, proven, covU, wish, wall, () => certified);
+        Assert.Equal(V6FinalPort.StopKind.Deadline, Kind(fired: false, relief: true, proven: true, covU: true, wish: true, wall: true));
+        // 救済が必須を減らした回は、床も壁も残りの説明にしない。証明だけは「置かない範囲の最少」として言う
         Assert.Equal(V6FinalPort.StopKind.NormalStall, Kind(relief: true, covU: true, wish: true, wall: true, certified: true));
-        Assert.Equal(V6FinalPort.StopKind.PlateauFloor, Kind(covU: true, wish: true, wall: true));
-        Assert.Equal(V6FinalPort.StopKind.WishFloor, Kind(wish: true, wall: true));
+        Assert.Equal(V6FinalPort.StopKind.PlateauFloor, Kind(covU: true, wish: true, proven: true, wall: true));
+        Assert.Equal(V6FinalPort.StopKind.HardFloorProven, Kind(relief: true, proven: true, covU: true, wish: true));
+        Assert.Equal(V6FinalPort.StopKind.WishFloor, Kind(wish: true, proven: true, wall: true));
+        Assert.Equal(V6FinalPort.StopKind.HardFloorProven, Kind(proven: true, wall: true));
         Assert.Equal(V6FinalPort.StopKind.C3nWallCertified, Kind(wall: true, certified: true));
         Assert.Equal(V6FinalPort.StopKind.C3nWallEmpirical, Kind(wall: true));
         Assert.Equal(V6FinalPort.StopKind.NormalStall, Kind());

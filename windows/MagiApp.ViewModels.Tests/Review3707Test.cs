@@ -56,6 +56,31 @@ public class Review3707Test
         Assert.DoesNotContain("名", new WishEntryCounts(3, 1, 2).Text());
     }
 
+    /// <summary>［そろえて組み直す］の結果の文。左の数字は押す前の合計で、単位の違う数は足さない。</summary>
+    [Fact]
+    public void EqualizeResolveTexts()
+    {
+        static MagiEngine.V6.ViolationReport Rep(int hard, params (string Key, int N)[] by) => new(new Dictionary<string, string>(), new Dictionary<string, string>(), new Dictionary<string, string>(),
+            by.ToDictionary(x => x.Key, x => x.N), Total: hard + 1, Hard: hard, Soft: 1, WeightedScore: 0.0);
+        var was = Rep(0, ("c1", 3), ("high", 2), ("fair", 12)); var now = Rep(0, ("c1", 2), ("high", 1), ("fair", 9));
+        Assert.Equal("回数をそろえて組み直しました: 入れ替え 3件・要調整 3件・2回・12pt→2件・1回・9pt（元に戻せます）", CellSheetLogic.GroupEqualizeResolveText(3, was, now, resolved: true));
+        Assert.Equal("回数をそろえて組み直しました: 入れ替え 0件・要調整 3件・2回・12pt→0件（元に戻せます）", CellSheetLogic.GroupEqualizeResolveText(0, was, Rep(0), resolved: true));
+        // 必須は前後のどちらかにあるときだけ言う
+        Assert.Equal("回数をそろえて組み直しました: 入れ替え 3件・必須 1件・2人→0件・要調整 0件→0件（元に戻せます）", CellSheetLogic.GroupEqualizeResolveText(3, Rep(3, ("c3n", 1), ("covU", 2)), Rep(0), resolved: true));
+        Assert.Equal("グループ内の回数をそろえました: 入れ替え 3件（この端末では組み直しを使えません）", CellSheetLogic.GroupEqualizeResolveText(3, was, now, resolved: false, unfixedStaff: 2));
+        // 組み直しを走らせなかった（固定する回数が無い）ときは「組み直しました」とも「使えません」とも言わない
+        Assert.Equal("グループ内の回数をそろえました: 入れ替え 3件（空きマスのある人がいるため、組み直しはしていません）", CellSheetLogic.GroupEqualizeSkippedResolveText(3));
+        // 組み直しは空きマスを必ず埋める＝埋めた数も言う
+        Assert.EndsWith("（元に戻せます）。空きマス 5個も埋めました。空きマスのある 2人は回数を固定していません", CellSheetLogic.GroupEqualizeResolveText(3, was, now, resolved: true, unfixedStaff: 2, filled: 5));
+        // 勤務表が変わらなかったとき: 組み直しを走らせていなければ「組み直しましたが」と言わない
+        Assert.Equal(CellSheetLogic.GroupEqualizeNoTarget, CellSheetLogic.GroupEqualizeUnchangedText(noTarget: true, resolved: true, unfixedStaff: 1));
+        Assert.Equal(CellSheetLogic.GroupEqualizeNone, CellSheetLogic.GroupEqualizeUnchangedText(noTarget: false, resolved: false, unfixedStaff: 1));
+        Assert.Equal(CellSheetLogic.GroupEqualizeResolveUnchanged, CellSheetLogic.GroupEqualizeUnchangedText(noTarget: false, resolved: true));
+        Assert.Equal(CellSheetLogic.GroupEqualizeResolveUnchanged + "。空きマスのある 1人は回数を固定していません", CellSheetLogic.GroupEqualizeUnchangedText(noTarget: false, resolved: true, unfixedStaff: 1));
+        Assert.DoesNotContain("組み直し", CellSheetLogic.GroupEqualizeNone);
+        Assert.DoesNotContain("組み直し", CellSheetLogic.GroupEqualizeNoTarget);
+    }
+
     [Fact]
     public void WishCardTexts()
     {

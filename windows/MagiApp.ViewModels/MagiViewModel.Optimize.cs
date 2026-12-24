@@ -242,7 +242,8 @@ public sealed partial class MagiViewModel
             //   UIへの反映だけを投げ返す）。
             void OnProgress(string phase, ViolationReport? rep, long _, long __) => PostToUi(() =>
             {
-                if (rep is not null) hf63.UpdateFromBreakdown(rep.Breakdown, (int)((NowMs() - startMs) / 10L));
+                // 探索のあとの段（組の解き直し・上限 0 の日の救済）は「改善の無い時間」に数えない
+                if (rep is not null && !V6FinalPort.IsAfterSearchPhase(phase)) hf63.UpdateFromBreakdown(rep.Breakdown, (int)((NowMs() - startMs) / 10L));
                 var wallElapsed = NowMs() - runWall0;
                 var baseName = SubstringAfter(phase, "/ ").Trim();
                 if (baseName.Length == 0) baseName = phase;
@@ -381,7 +382,9 @@ public sealed partial class MagiViewModel
                     ui.RunSummary = ChangeSummary.Of(st0, sched0, res.Schedule, res.Report, baseReport);
                     ui.RunDelta = AnalysisTriage.RunDeltaText(baseReport.Breakdown, res.Report.Breakdown);
                     ui.StopSummary = res.Stop;
+                    ui.BoundSummary = res.Bound;
                 }, ct: ct);
+                if (res.Report.Hard > 0) ExplainHardCauses(_state ?? st0, res.Schedule, res.Report.Hard);
                 _lastResultHard = newHard;
             }
             foreach (var line in (_lastC1Plateau?.LogLines() ?? Array.Empty<string>()).Take(4))
@@ -581,7 +584,9 @@ public sealed partial class MagiViewModel
         try
         {
             var baseReport = await Task.Run(() => UnifiedViolationChecker.Check(st0, sched0), ct);
-            var polished = await _optimizationService.SoftPolishAsync(st0, sched0.Copy2D(), Ui.BudgetSec, ct);
+            var relinkLine = "";
+            var polished = await _optimizationService.SoftPolishAsync(st0, sched0.Copy2D(), Ui.BudgetSec, ct, onLine: line => relinkLine = line);
+            if (relinkLine.Length > 0) LogOp("I", $"ソフト研磨 組の解き直し: {relinkLine}");
             var polishedReport = await Task.Run(() => UnifiedViolationChecker.Check(st0, polished), ct);
             // softPolishOnly は退化防止済みだが、VM側でも入力以上のみ採用（保険）。keep-best は
             // hard→weightedScore→total を単一実装する ReportComparer（runV6FullOptimize と同一）。

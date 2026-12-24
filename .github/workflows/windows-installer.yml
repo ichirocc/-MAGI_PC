@@ -190,7 +190,7 @@ jobs:
             if (Test-Path $src) { Copy-Item $src $pub -Force; Write-Host "  + $f" }
             elseif ($required -contains $f) { throw "required VC runtime DLL missing in redist: $f" }
           }
-          foreach ($f in @("resources.pri", "MagiApp.WinUI.exe", "Microsoft.ui.xaml.dll", "Microsoft.WindowsAppRuntime.dll") + $required) {
+          foreach ($f in @("resources.pri", "MagiApp.WinUI.exe", "Microsoft.ui.xaml.dll", "Microsoft.WindowsAppRuntime.dll", "google-ortools-native.dll", "ortools.dll") + $required) {
             if (-not (Test-Path (Join-Path $pub $f))) { throw "publish output is missing $f" }
           }
           Write-Host "publish root files: $((Get-ChildItem $pub -File).Count)"

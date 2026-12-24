@@ -190,7 +190,7 @@ public sealed partial class MagiViewModel
             try
             {
                 recount = !await ApplyBgResult(new OptimizationRepository.BgResult(res.Schedule, res.Report, res.Phase, runId, res.Alternatives,
-                    new OptimizationRepository.RunNotes(res.Stop, res.Time, res.Post?.C1Plateau, res.PinBlocks)));
+                    new OptimizationRepository.RunNotes(res.Stop, res.Time, res.Post?.C1Plateau, res.PinBlocks, res.Bound)));
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -356,7 +356,9 @@ public sealed partial class MagiViewModel
             ui.RunSummary = prev is not null ? ChangeSummary.Of(st0, prev, sched, r.Report, prevReport) : null;
             ui.RunDelta = prevReport is null ? null : AnalysisTriage.RunDeltaText(prevReport.Breakdown, r.Report.Breakdown);
             ui.StopSummary = r.Notes?.Stop;
+            ui.BoundSummary = r.Notes?.Bound;
         });
+        if (r.Report.Hard > 0) ExplainHardCauses(_state ?? st0, sched, r.Report.Hard);
         if (r.Notes?.Time is { } time) LogOp(time.OverBudget ? "W" : "I", time.OpLine());
         LogOp("I", $"バックグラウンド最適化 完了 必須={r.Report.Hard} 合計={r.Report.Total} 重み={(long)r.Report.WeightedScore}");
         _lastResultHard = r.Report.Hard;

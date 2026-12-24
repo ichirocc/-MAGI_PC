@@ -59,6 +59,7 @@ public sealed class EngineOptimizationService : IOptimizationService
         MagiState state,
         int[][] schedule,
         int seconds,
-        CancellationToken cancellationToken) =>
-        V6NativeOptimizer.SoftPolishOnly(state, schedule, seconds, cancellationToken: cancellationToken);
+        CancellationToken cancellationToken,
+        Action<string>? onLine = null) =>
+        V6NativeOptimizer.SoftPolishOnly(state, schedule, seconds, cancellationToken: cancellationToken, relink: true, onLine: onLine);
 }

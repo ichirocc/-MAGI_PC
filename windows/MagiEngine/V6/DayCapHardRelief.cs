@@ -6,12 +6,13 @@ namespace MagiEngine.V6;
 /// [Android 3.727.95] 上限 0 の日を守るせいで残る必須違反を、その日に置いて減らす最終段（Kotlin <c>DayCapHardRelief</c> の写し）。
 /// 上限 0 の日のセルを 1 つその値へ変える手と、そのセルの元の値を同じ日の別の職員へ渡す手を試し、必須の件数が減るときだけ採る。
 /// 回数固定（下限＝上限）は必須より優先する（Android 3.727.170、利用者「回数の固定を優先で」）: 救済の前より目標から離れる手は採らず、<see cref="Result.PinHold"/> で知らせる。
-/// CP-SAT で解く版（Kotlin <c>applyCpsat</c>、Android 3.727.158）は C# に CP-SAT が無いので移植しない。
+/// 1〜2 セルの手で減らない盤面は <see cref="ApplyCpsat"/> が CP-SAT で解く（必須の件数 → 上限 0 の日に置く数 → 変えるセルの数、の順に最小。ほかの違反は
+/// 見ない＝あとで <see cref="CpsatResolve.Polish"/> が磨き直す）。CP-SAT が使えない環境では何もしない。
 /// </summary>
 public static class DayCapHardRelief
 {
-    /// <summary>PinHold・PinBlocks＝返す盤面から必須を減らせるのに、回数固定が崩れるので採らなかった手（必須がいちばん減る 1 つと、固定ごとの数）。</summary>
-    public sealed record Result(int[][] Schedule, ViolationReport Report, List<(int I, int J, int K)> Placed, PinHold? PinHold = null, PinBlockAttribution? PinBlocks = null);
+    /// <summary>LeastHard・LeastPlaced＝CP-SAT が「必須はこれより減らない」「置く数が最少」を証明した（時間切れ・使えない環境では false）。PinHold・PinBlocks＝返す盤面から必須を減らせるのに、回数固定が崩れるので採らなかった手（必須がいちばん減る 1 つと、固定ごとの数）。</summary>
+    public sealed record Result(int[][] Schedule, ViolationReport Report, List<(int I, int J, int K)> Placed, PinHold? PinHold = null, PinBlockAttribution? PinBlocks = null, bool LeastPlaced = false, bool LeastHard = false);
 
     /// <summary>回数固定を優先して採らなかった手: Place（「名前 12/30(水)=休」、同じ日の別の職員も変えるなら「・」で続ける）と置けば必須は HardIf 件まで減るが、
     /// Pins の回数が固定から離れる。</summary>
@@ -20,8 +21,10 @@ public static class DayCapHardRelief
     /// <summary>Name（「名前さんの休」）は Fixed 回に固定。<see cref="PinHold.Place"/> の手では Needed 回になる。</summary>
     public sealed record PinNeed(int Staff, int Shift, string Name, int Fixed, int Needed);
 
-    public static Result Apply(MagiState state, int[][] schedule, ViolationReport report, long deadlineMs, Func<long>? now = null)
+    /// <summary>1〜2 セルの手。回数固定は <paramref name="pinBase"/>（救済の前の盤面。null は <paramref name="schedule"/>）より目標から離さない＝CP-SAT のあとでもう一度呼ぶときも同じ基準で比べる。</summary>
+    public static Result Apply(MagiState state, int[][] schedule, ViolationReport report, long deadlineMs, Func<long>? now = null, int[][]? pinBase = null)
     {
+        pinBase ??= schedule;
         now ??= EngineClock.NowMs;
         var p = ScheduleUtil.CachedProblem(state);
         var caps = p.DayCapZero;
@@ -55,10 +58,10 @@ public static class DayCapHardRelief
                         {
                             var r = UnifiedViolationChecker.Check(state, cand);
                             if (r.Hard >= best.Hard) continue;
-                            if (V6SearchOperators.ExactPinRegression(p, schedule, cand))
+                            if (V6SearchOperators.ExactPinRegression(p, pinBase, cand))
                             {
-                                blocks.Record(p, schedule, cand);
-                                var pins = V6SearchOperators.ExactPinOffenders(p, schedule, cand);
+                                blocks.Record(p, pinBase, cand);
+                                var pins = V6SearchOperators.ExactPinOffenders(p, pinBase, cand);
                                 if (hold is null || r.Hard < hold.HardIf || (r.Hard == hold.HardIf && pins.Count < hold.Pins.Count))
                                 {
                                     var moved = new List<(int I, int J, int K)> { (i, j, k) };
@@ -75,6 +78,34 @@ public static class DayCapHardRelief
             hold = null; blocks = new PinBlockAttribution();
         }
         return new Result(cur, best, placed, hold, blocks.IsEmpty ? null : blocks);
+    }
+
+    /// <summary>救済で必須が減る盤面か（<see cref="Apply"/> を 1 秒・<see cref="ApplyCpsat"/> を 4 秒まで試すだけ。盤面は変えない）。</summary>
+    internal static bool Lowers(MagiState state, int[][] schedule, ViolationReport report, long seed, Func<bool> shouldStop) =>
+        report.Hard > 0 && ScheduleUtil.CachedProblem(state).DayCapZero is not null &&
+        (Apply(state, schedule, report, EngineClock.NowMs() + 1_000L).Report.Hard < report.Hard ||
+         ApplyCpsat(state, schedule, report, 6.0, CpsatBridge.SolveThreads, seed, shouldStop).Report.Hard < report.Hard);
+
+    /// <summary>CP-SAT の救済（Kotlin <c>applyCpsat</c>）。必須が減り、手動固定・希望固定・拡張希望の禁止・回数固定を守る盤面だけ採る（Placed は上限 0 の日に新しく置いたセル）。
+    /// <paramref name="onWait"/> は解いている間 200 ms ごとに呼ぶ（画面の経過時間を進めるため）。</summary>
+    internal static Result ApplyCpsat(MagiState state, int[][] schedule, ViolationReport report, double maxSeconds, int workers, long seed, Func<bool> shouldStop, Action? onWait = null)
+    {
+        var none = new Result(schedule, report, new());
+        var p = ScheduleUtil.CachedProblem(state);
+        if (report.Hard <= 0 || p.DayCapZero is null || maxSeconds < 1.0 || shouldStop() || !CpsatBridge.Available) return none;
+        var r = CpsatBridge.RunWaiting("magi-cpsat-relief", () => CpsatSolver.DayCapRelief(p, CpsatSolver.Flatten(schedule, p.T), report.Hard,
+            new CpsatModel.Options { MaxSeconds = maxSeconds, Workers = workers, RandomSeed = seed, Stop = shouldStop }), onWait);
+        if (r is null) return none;
+        if (r.Board is null) return none with { LeastHard = r.HardProven };
+        var cand = CpsatSolver.Unflatten(r.Board, p.S, p.T);
+        if (!p.HoldsManualPins(cand) || !p.KeepsWishPins(schedule, cand) || !p.KeepsExtWishBan(schedule, cand) || V6SearchOperators.ExactPinRegression(p, schedule, cand)) return none;
+        var rep = UnifiedViolationChecker.Check(state, cand);
+        if (rep.Hard >= report.Hard) return none;
+        var placed = new List<(int I, int J, int K)>();
+        for (var i = 0; i < p.S; i++)
+            for (var j = 0; j < p.T; j++)
+                if (cand[i][j] != schedule[i][j] && p.DayCapBanned(i, j, cand[i][j])) placed.Add((i, j, cand[i][j]));
+        return new Result(cand, rep, placed, LeastPlaced: r.CapProven, LeastHard: r.HardProven);
     }
 
     private static string CellText(MagiState state, (int I, int J, int K) c) =>

@@ -11,6 +11,18 @@ public static partial class V6FinalPort
     public const int MaxOptimizeSec = 600;
     /// <summary>[Android 3.727.95] 上限 0 の日に置いて必須違反を減らす最終段（DayCapHardRelief）の持ち時間。</summary>
     public const long DayCapReliefMs = 3_000L;
+    /// <summary>CP-SAT 併走のワーカー数（Kotlin <c>CPSAT_WORKERS</c>）。</summary>
+    internal const int CpsatWorkers = 2;
+    /// <summary>上限 0 の日の救済の CP-SAT の持ち時間（秒）＝必須を減らす分と、減ったあとの磨き直しを合わせて。最後の段から回した時間はこれに足す。</summary>
+    internal const double DayCapCpsatReliefSec = 20.0;
+    /// <summary>探索のあとの段の、進み具合の知らせの名前。受け手は「改善の無い時間」の計測に使わない（<see cref="IsAfterSearchPhase"/>）。</summary>
+    public const string DayCapReliefPhase = "上限0の日の救済（CP-SAT）", CohortPhase = "組の解き直し（CP-SAT）";
+    public static bool IsAfterSearchPhase(string phase) =>
+        phase.StartsWith(DayCapReliefPhase, StringComparison.Ordinal) || phase.StartsWith(CohortPhase, StringComparison.Ordinal);
+    /// <summary>下限とのギャップがこの割合以下なら予算の途中でも探索を終える（Android の利用者指示「差 1% 以下」）。</summary>
+    internal const double CpsatGapStop = 0.01;
+    /// <summary>最終盤面の解き直しの持ち時間の上限（ms）と、締切の前に残す時間（ms。止めてから戻るまでのぶん）。</summary>
+    internal const long CohortMaxMs = 60_000L, CohortEndMarginMs = 300L;
     /// <summary>操作ログの所要時間の行に添える後処理パスの数（Kotlin <c>TIME_POST_TOP_N</c>）。</summary>
     public const int TimePostTopN = 3;
     /// <summary>後処理（研磨）の取り分（秒）。制限時間＝探索の時間で、後処理はその後ろにこの秒数だけ足す（Kotlin <c>POST_RESERVE_SEC</c>）。</summary>
