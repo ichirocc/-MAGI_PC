@@ -54,7 +54,7 @@ public static partial class V6FinalPort
 
     /// <summary>
     /// 最適化本体。予算(<paramref name="secondsRaw"/>秒、上限は <see cref="MaxOptimizeSec"/>)に応じて
-    /// V5/ALNS/RSIThenALNS/Portfolio のいずれかを選択し（<see cref="GetOptimizationPlan"/>）、
+    /// V5/ALNS/RSIThenALNS のいずれかを選択し（<see cref="GetOptimizationPlan"/>）、
     /// <see cref="V6NativeOptimizer.Optimize"/> → <see cref="EliteIntegrationPolish.Apply"/> →
     /// <see cref="V6HotfixPasses.RunPostOptimization"/> の順で駆動する。
     /// </summary>
@@ -81,6 +81,20 @@ public static partial class V6FinalPort
         // 既定 OFF。前面の実行だけが PolishGate.WishConflictFloorMode を渡す（背景は渡さない）。
         WishFloorMode wishFloorMode = WishFloorMode.Off,
         bool quantitativeRangeEval = false)
+    {
+        V6NativeOptimizer.KeepBest(null);
+        var seconds = Math.Clamp(secondsRaw, 1, MaxOptimizeSec);
+        Task<ActionResult> Once(int sec, long? runSeed, Action<string, ViolationReport?, long, long>? tell) => OptimizeOnce(state, sec, schedule, workers,
+            softPolish, requestedAlgorithm, allowImpossible, tell, cancellationToken, extraRefineRequirePostHardDrop, runSeed, wishFloorMode, quantitativeRangeEval);
+        if (requestedAlgorithm != V6Algorithm.Auto || seconds < MultiStart.MinSec) return await Once(seconds, seed, onProgress).ConfigureAwait(false);
+        return await MultiStart.Run(state, seconds, seed, GetAlgorithmLabel(seconds), onProgress, Once, cancellationToken, quantitativeRangeEval).ConfigureAwait(false);
+    }
+
+    /// <summary>1 回の作成（探索 → 後処理 → 最後の解き直し）。引数は <see cref="HandleOptimize"/> と同じ。</summary>
+    private static async Task<ActionResult> OptimizeOnce(
+        MagiState state, int secondsRaw, int[][]? schedule, int? workers, bool softPolish, V6Algorithm requestedAlgorithm, bool allowImpossible,
+        Action<string, ViolationReport?, long, long>? onProgress, CancellationToken cancellationToken, bool extraRefineRequirePostHardDrop,
+        long? seed, WishFloorMode wishFloorMode, bool quantitativeRangeEval)
     {
         static long NowMs() => EngineClock.NowMs();
         static int TryOrZero(Func<int> f)
@@ -173,9 +187,6 @@ public static partial class V6FinalPort
                 OptimizationPlan.RSIThenALNS rsiThenAlns => new V6OptimizerOptions(
                     Algorithm: V6Algorithm.Rsi, TotalBudgetSec: rsiThenAlns.RsiSec, Workers: effWorkers,
                     SoftPolish: softPolish, Restarts: rsiThenAlns.AlnsRestarts, PostPolish: false, QuantitativeRangeEval: quantitativeRangeEval),
-                OptimizationPlan.Portfolio portfolio => new V6OptimizerOptions(
-                    Algorithm: V6Algorithm.Portfolio, TotalBudgetSec: portfolio.Seconds, Workers: effWorkers,
-                    SoftPolish: softPolish, Restarts: 2, PostPolish: false, QuantitativeRangeEval: quantitativeRangeEval),
                 _ => throw new InvalidOperationException($"未知の OptimizationPlan: {plan}"),
             };
         // [HF532移植] optFlags.rectSwap 既定ON。
@@ -310,7 +321,7 @@ public static partial class V6FinalPort
                 var now = NowMs();
                 if (now - Interlocked.Read(ref wishStaleCheckAtMs) < 200L) return false;
                 Interlocked.Exchange(ref wishStaleCheckAtMs, now);
-                var live = V6NativeOptimizer.LiveBest;
+                var live = V6NativeOptimizer.CurrentLiveBestSnapshot?.Board;
                 int[][]? board = null;
                 if (live != null)
                 {

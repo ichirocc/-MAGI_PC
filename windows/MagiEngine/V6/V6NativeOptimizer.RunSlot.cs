@@ -171,7 +171,19 @@ public static partial class V6NativeOptimizer
     /// [DefragLiveView移植, Kotlin原本] 実行中の最良盤面スナップショット（計算中ライブ表示用・読取専用）。
     /// 進捗の節目で更新。<see cref="PublishLiveBest"/> で CAS 管理する真のグローバル最良のときだけ更新する。
     /// </summary>
-    public static IReadOnlyList<IReadOnlyList<int>>? LiveBest => _liveBestRef.Value?.Board;
+    public static IReadOnlyList<IReadOnlyList<int>>? LiveBest
+    {
+        get
+        {
+            var cur = _liveBestRef.Value; var kept = _keptBest;
+            return (cur is not null && (kept is null || UnifiedViolationChecker.BetterReport(cur.Report, kept.Report)) ? cur : kept)?.Board;
+        }
+    }
+
+    /// <summary>何回かつくる作成（<see cref="MultiStart"/>）の、前の回までの最良。次の回の途中経過がこれより悪い間は、こちらを見せる（停止・復旧で前の回の表を失わない）。</summary>
+    private static volatile LiveBestSnapshot? _keptBest;
+    internal static void KeepBest(V6FinalPort.ActionResult? result) =>
+        _keptBest = result is null ? null : new LiveBestSnapshot(result.Report, result.Schedule.Select(row => (IReadOnlyList<int>)row.ToList()).ToList());
 
     /// <summary>
     /// <paramref name="like"/> と同じ形（職員×日）のときだけ途中最良を返す。<c>LiveBest</c> は実行をまたぐ 1 つの置き場で、置き換え（REPLACE）で

@@ -63,14 +63,15 @@ public class V6FinalBridgePortTest
     public void AlgorithmLabelsMatchWebThresholds()
     {
         // [3.128.0] 31〜210s は複合（RSI違反集中→ALNS研磨）に統一（実機指摘: 60s が ALNS 単発だった）。
-        // [3.266.0] 211s〜は異種並列ポートフォリオ（PORTFOLIO、300超は拡張）。
+        // [3.727.179] 211s〜は同じ複合を短く 3 回つくって選ぶ（MultiStart）。
         Assert.Equal("v5", V6FinalPort.GetAlgorithmLabel(10).Tech);
         Assert.Equal("v5", V6FinalPort.GetAlgorithmLabel(30).Tech);
         Assert.Equal("RSI→ALNS", V6FinalPort.GetAlgorithmLabel(60).Tech);
         Assert.Equal("RSI→ALNS", V6FinalPort.GetAlgorithmLabel(90).Tech);
         Assert.Equal("RSI→ALNS", V6FinalPort.GetAlgorithmLabel(180).Tech);
-        Assert.Equal("PORTFOLIO", V6FinalPort.GetAlgorithmLabel(300).Tech);
-        Assert.Equal("PORTFOLIO拡張", V6FinalPort.GetAlgorithmLabel(600).Tech);
+        Assert.Equal("RSI→ALNS", V6FinalPort.GetAlgorithmLabel(210).Tech);
+        Assert.Equal("MULTI_START", V6FinalPort.GetAlgorithmLabel(211).Tech);
+        Assert.Equal("MULTI_START", V6FinalPort.GetAlgorithmLabel(600).Tech);
     }
 
     /// <summary>Kotlin <c>runLabelFollowsTheChosenAlgorithm</c> の移植。</summary>
@@ -90,8 +91,8 @@ public class V6FinalBridgePortTest
     {
         Assert.Equal("高速", V6FinalPort.GetAlgorithmLabel(30).Name);
         Assert.Equal("違反集中→組み替え", V6FinalPort.GetAlgorithmLabel(120).Name);
-        Assert.Equal("方式ミックス", V6FinalPort.GetAlgorithmLabel(240).Name);
-        Assert.Equal("方式ミックス", V6FinalPort.GetAlgorithmLabel(600).Name);
+        Assert.Equal("3回つくって選ぶ", V6FinalPort.GetAlgorithmLabel(240).Name);
+        Assert.Equal("3回つくって選ぶ", V6FinalPort.GetAlgorithmLabel(600).Name);
     }
 
     /// <summary>
@@ -118,11 +119,6 @@ public class V6FinalBridgePortTest
         Assert.Equal(new V6FinalPort.OptimizationPlan.RSIThenALNS(20, 11, 2), V6FinalPort.GetOptimizationPlan(31));
         Assert.Equal(new V6FinalPort.OptimizationPlan.RSIThenALNS(40, 20, 2), V6FinalPort.GetOptimizationPlan(60));
         Assert.Equal(new V6FinalPort.OptimizationPlan.RSIThenALNS(140, 70, 2), V6FinalPort.GetOptimizationPlan(210));
-
-        // 211 秒以上: Portfolio（拡張予算でも変種は変わらず秒数だけが伸びる）。
-        Assert.Equal(new V6FinalPort.OptimizationPlan.Portfolio(211), V6FinalPort.GetOptimizationPlan(211));
-        Assert.Equal(new V6FinalPort.OptimizationPlan.Portfolio(300), V6FinalPort.GetOptimizationPlan(300));
-        Assert.Equal(new V6FinalPort.OptimizationPlan.Portfolio(600), V6FinalPort.GetOptimizationPlan(600));
     }
 
     [Fact]
