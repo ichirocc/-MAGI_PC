@@ -937,7 +937,7 @@ public sealed partial class ScheduleView : UserControl
             chip.HorizontalAlignment = HorizontalAlignment.Left;
             causeRow.Children.Add(chip);
         }
-        causeRow.Children.Add(new TextBlock { Text = status.Severity == CellSeverity.None ? "このセルに違反はありません" : status.Cause, TextWrapping = TextWrapping.Wrap });
+        causeRow.Children.Add(new TextBlock { Text = status.Severity == CellSeverity.None ? _vm.QuietNoteFor(i, j) : status.Cause, TextWrapping = TextWrapping.Wrap });
         body.Children.Add(causeRow);
         var canDo = CellSheetLogic.SheetCanDo(_vm.AllowedByStaff(), i, ui.ShiftSymbols.Count);
         // 担当できるシフトを 3 列のタイルで（色は表のセルと同じ。今の勤務は ✓ と主色の太枠）。
@@ -2918,7 +2918,7 @@ public sealed partial class ScheduleView : UserControl
             if (BadgeChip() is { } peekChip) { peekChip.VerticalAlignment = VerticalAlignment.Center; causeRow.Children.Add(peekChip); }
             causeRow.Children.Add(new TextBlock
             {
-                Text = badge is null ? "このセルに違反はありません" : status.Cause, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
+                Text = badge is null ? _vm.QuietNoteFor(i, j) : status.Cause, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
                 Foreground = status.Severity == CellSeverity.Hard ? new SolidColorBrush(ColorHex.Parse(MagiAccent.Red, Colors.Red)) : null,
             });
             r2.Children.Add(causeRow);
@@ -3111,7 +3111,7 @@ public sealed partial class ScheduleView : UserControl
             if (dilemma) problemPanel.Children.Add(Body(CellSheetLogic.WishKeptLine(Sym(wish)), size: 13));
             var shortCaution = _vm.ShortSideCautionFor(i, j, name);
             if (shortCaution is not null) problemPanel.Children.Add(Body(shortCaution));
-            if (fams.Count == 0 && shortCaution is null) problemPanel.Children.Add(Body("このセルに違反はありません。"));
+            if (fams.Count == 0 && shortCaution is null) problemPanel.Children.Add(Body($"{_vm.QuietNoteFor(i, j)}。"));
             var partnersNow = status.Severity == CellSeverity.Hard ? _vm.ViolationPartnerDaysFor(i, j) : Array.Empty<int>();
             if (CellSheetLogic.SequenceLine(_vm.Ui.StartDate, _vm.Ui.Schedule[i], partnersNow.Append(j).Distinct().ToList(), _vm.Ui.ShiftSymbols) is { } seq)
                 problemPanel.Children.Add(Body(seq));

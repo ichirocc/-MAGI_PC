@@ -180,8 +180,16 @@ public static class CellSheetLogic
             case "c3":
             case "c3m":
             {
-                var c = (fam == "c3" ? p.Cons3 : p.Cons3m).FirstOrDefault(x => x.Seq.Length > 0 && x.Seq[0] == cur);
-                return c is null ? null : $"{labelOf(fam)} {string.Join("→", c.Seq.Select(Sym))} がこの日から続かない";
+                if (BrokenWantAt(p, s[i], j, fam == "c3" ? p.Cons3 : p.Cons3m) is not { } hit) return null;
+                var (seq, end) = hit;
+                var rule = $"{labelOf(fam)} {string.Join("→", seq.Select(Sym))}";
+                if (C3Run.IsSingleShiftSeq(seq))
+                {
+                    var n = end - j + 1;
+                    return $"{rule} に足りない（{Sym(seq[0])}は{(n == 1 ? "1日だけ" : $"{n}日")}、あと{seq.Length - n}日）";
+                }
+                var b = Enumerable.Range(0, seq.Length).First(l => s[i][j + l] != seq[l]);
+                return $"{rule} がこの日から続かない（{Day(j + b)}は{Sym(s[i][j + b])}）";
             }
             case "c42s":
             case "c42":
@@ -242,6 +250,50 @@ public static class CellSheetLogic
         }
     }
 
+    /// <summary>職員の行の日 j を先頭に数えられている推奨の並び（チェッカーと同じ判定、最初の 1 つ）と、強調する終わりの日。
+    /// 同じシフトで始まる別の並びは取り違えない。<paramref name="rules"/> は調べる並び（既定は族の全部）。Kotlin <c>brokenWantAt</c>。</summary>
+    public static (int[] Seq, int End)? BrokenWantAt(Problem p, int[] row, int j, IReadOnlyList<C3> list, IReadOnlyList<C3>? rules = null)
+    {
+        foreach (var c in rules ?? list)
+        {
+            var seq = c.Seq;
+            if (seq.Length == 0 || row[j] != seq[0]) continue;
+            if (C3Run.IsSingleShiftSeq(seq))
+            {
+                if (j > 0 && row[j - 1] == seq[0]) continue;
+                var end = j;
+                while (end + 1 < p.T && row[end + 1] == seq[0]) end++;
+                if (end - j + 1 < seq.Length) return (seq, end);
+            }
+            else if (j + seq.Length <= p.T && C3Run.WantFires(row, j, seq, list)) return (seq, j + seq.Length - 1);
+        }
+        return null;
+    }
+
+    /// <summary>違反の印が無い日 j が、前後の日の推奨の並びを途切れさせているときの 1 行（無ければ null）。印は並びの先頭の日に付くため、
+    /// 途切れた日を開くと「違反はありません」とだけ出て、前後の日の「足りない」と食い違って見える。Kotlin <c>wantBreakLine</c>。</summary>
+    public static string? WantBreakLine(MagiState state, Problem p, int[] row, int j)
+    {
+        foreach (var list in new[] { p.Cons3, p.Cons3m })
+            foreach (var c in list)
+            {
+                var seq = c.Seq;
+                var single = C3Run.IsSingleShiftSeq(seq);
+                if (seq.Length < 2 || row[j] == seq[0] && single) continue;
+                var one = new[] { c };
+                var starts = Enumerable.Range(0, p.T).Where(h =>
+                {
+                    if (BrokenWantAt(p, row, h, list, one) is not { } hit) return false;
+                    if (single) return hit.End == j - 1 || h == j + 1;
+                    return h < j && Enumerable.Range(0, seq.Length).First(l => row[h + l] != seq[l]) == j - h;
+                }).ToList();
+                if (starts.Count == 0) continue;
+                var rule = string.Join("→", seq.Select(k => k >= 0 && k < state.Shifts.Count ? state.Shifts[k].Kigou : "?"));
+                return $"{string.Join("・", starts.Select(d => DayText.Short(state.StartDate, d)))}の並び {rule} は、この日で途切れています";
+            }
+        return null;
+    }
+
     /// <summary>セル (i,j) を含む、完全に一致した禁止の並び（最初の 1 つ）と開始日。</summary>
     public static (int[] Seq, int J0)? ForbiddenRunAt(Problem p, int[][] s, int i, int j, IReadOnlyList<C3> list)
     {
@@ -273,10 +325,11 @@ public static class CellSheetLogic
                     for (var d = run.J0; d < run.J0 + run.Seq.Length; d++) if (d != j) outSet.Add(d);
             }
             else if (fam == "c3w" && j + 1 < p.T) outSet.Add(j + 1);
-            else if (fam == "c3")
+            else if (fam is "c3" or "c3m" && BrokenWantAt(p, s[i], j, fam == "c3" ? p.Cons3 : p.Cons3m) is { } want)
             {
-                var d = p.Cons3.Count == 0 ? 2 : Math.Clamp(p.Cons3.Max(c => c.Seq.Length), 2, 3);
-                for (var x = j - d + 1; x <= j + d - 1; x++) if (x != j) outSet.Add(x);
+                // 連続日数の並びは、続けられる両隣の日も。複数シフトの並びは並びの日だけ。
+                var pad = C3Run.IsSingleShiftSeq(want.Seq) ? 1 : 0;
+                for (var x = j - pad; x <= want.End + pad; x++) if (x != j) outSet.Add(x);
             }
         }
         if (j > 0 && cellFamilies.TryGetValue($"{i},{j - 1}", out var prev) && prev.Contains("vio-c3w")) outSet.Add(j - 1);
@@ -286,7 +339,7 @@ public static class CellSheetLogic
     public static string PartnerCellLabel(string startDate, int day, bool single) =>
         single ? $"同じ違反のもう一方のセル（{DayText.Full(startDate, day)}）を見る" : $"同じ違反のほかのセル（{DayText.Full(startDate, day)}）を見る";
 
-    public const string SingleCellNote = "1 マスでは直りません。前後の日の組み合わせが必要です。";
+    public const string SingleCellNote = "このマスだけを変えても直りません。前後の日や、ほかの人との入れ替えが必要です。";
 
     /// <summary>このセルが「足りない側」の族（Kotlin <c>shortSideFamilies</c>＝当日の自分の勤務の人員不足・自分の回数の下限割れ／目標未満）。セルの問題として赤で出さない。</summary>
     public static IReadOnlySet<string> ShortSideFamilies(IReadOnlyList<string> needClasses, IReadOnlyList<string> countClasses)

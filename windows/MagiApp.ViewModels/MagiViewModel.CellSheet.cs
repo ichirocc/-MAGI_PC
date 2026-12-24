@@ -105,6 +105,16 @@ public sealed partial class MagiViewModel
         return s => memo.TryGetValue(s, out var v) ? v : memo[s] = CellSheetLogic.ResolvesAtCell(st, sched, before, s.Ops, i, j, family);
     }
 
+    /// <summary>違反の印が無いセル (i, j) に出す 1 行（前後の日の並びをこの日が途切れさせていればそれを言う）。</summary>
+    public string QuietNoteFor(int i, int j)
+    {
+        var st = _state;
+        var sched = _currentSchedule;
+        var line = st is null || sched is null || i < 0 || i >= sched.Length || j < 0 || j >= sched[i].Length ? null
+            : CellSheetLogic.WantBreakLine(st, ScheduleUtil.CachedProblem(st), sched[i], j);
+        return line ?? "このセルに違反はありません";
+    }
+
     /// <summary>同じ違反のもう一方のセルの日（板挟みで他の人の手が無いときの行き先。無ければ空）。</summary>
     public IReadOnlyList<int> ViolationPartnerDaysFor(int i, int j)
     {
