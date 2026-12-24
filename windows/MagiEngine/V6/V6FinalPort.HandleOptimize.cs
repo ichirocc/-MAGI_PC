@@ -54,7 +54,7 @@ public static partial class V6FinalPort
 
     /// <summary>
     /// 最適化本体。予算(<paramref name="secondsRaw"/>秒、上限は <see cref="MaxOptimizeSec"/>)に応じて
-    /// V5/ALNS/RSIThenALNS/Portfolio のいずれかを選択し（<see cref="GetOptimizationPlan"/>）、
+    /// V5/ALNS/RSIThenALNS のいずれかを選択し（<see cref="GetOptimizationPlan"/>）、
     /// <see cref="V6NativeOptimizer.Optimize"/> → <see cref="EliteIntegrationPolish.Apply"/> →
     /// <see cref="V6HotfixPasses.RunPostOptimization"/> の順で駆動する。
     /// </summary>
@@ -81,6 +81,20 @@ public static partial class V6FinalPort
         // 既定 OFF。前面の実行だけが PolishGate.WishConflictFloorMode を渡す（背景は渡さない）。
         WishFloorMode wishFloorMode = WishFloorMode.Off,
         bool quantitativeRangeEval = false)
+    {
+        V6NativeOptimizer.KeepBest(null);
+        var seconds = Math.Clamp(secondsRaw, 1, MaxOptimizeSec);
+        Task<ActionResult> Once(int sec, long? runSeed, Action<string, ViolationReport?, long, long>? tell) => OptimizeOnce(state, sec, schedule, workers,
+            softPolish, requestedAlgorithm, allowImpossible, tell, cancellationToken, extraRefineRequirePostHardDrop, runSeed, wishFloorMode, quantitativeRangeEval);
+        if (requestedAlgorithm != V6Algorithm.Auto || seconds < MultiStart.MinSec) return await Once(seconds, seed, onProgress).ConfigureAwait(false);
+        return await MultiStart.Run(state, seconds, seed, GetAlgorithmLabel(seconds), onProgress, Once, cancellationToken, quantitativeRangeEval).ConfigureAwait(false);
+    }
+
+    /// <summary>1 回の作成（探索 → 後処理 → 最後の解き直し）。引数は <see cref="HandleOptimize"/> と同じ。</summary>
+    private static async Task<ActionResult> OptimizeOnce(
+        MagiState state, int secondsRaw, int[][]? schedule, int? workers, bool softPolish, V6Algorithm requestedAlgorithm, bool allowImpossible,
+        Action<string, ViolationReport?, long, long>? onProgress, CancellationToken cancellationToken, bool extraRefineRequirePostHardDrop,
+        long? seed, WishFloorMode wishFloorMode, bool quantitativeRangeEval)
     {
         static long NowMs() => EngineClock.NowMs();
         static int TryOrZero(Func<int> f)
@@ -173,9 +187,6 @@ public static partial class V6FinalPort
                 OptimizationPlan.RSIThenALNS rsiThenAlns => new V6OptimizerOptions(
                     Algorithm: V6Algorithm.Rsi, TotalBudgetSec: rsiThenAlns.RsiSec, Workers: effWorkers,
                     SoftPolish: softPolish, Restarts: rsiThenAlns.AlnsRestarts, PostPolish: false, QuantitativeRangeEval: quantitativeRangeEval),
-                OptimizationPlan.Portfolio portfolio => new V6OptimizerOptions(
-                    Algorithm: V6Algorithm.Portfolio, TotalBudgetSec: portfolio.Seconds, Workers: effWorkers,
-                    SoftPolish: softPolish, Restarts: 2, PostPolish: false, QuantitativeRangeEval: quantitativeRangeEval),
                 _ => throw new InvalidOperationException($"未知の OptimizationPlan: {plan}"),
             };
         // [HF532移植] optFlags.rectSwap 既定ON。
@@ -310,7 +321,7 @@ public static partial class V6FinalPort
                 var now = NowMs();
                 if (now - Interlocked.Read(ref wishStaleCheckAtMs) < 200L) return false;
                 Interlocked.Exchange(ref wishStaleCheckAtMs, now);
-                var live = V6NativeOptimizer.LiveBest;
+                var live = V6NativeOptimizer.CurrentLiveBestSnapshot?.Board;
                 int[][]? board = null;
                 if (live != null)
                 {
@@ -436,7 +447,8 @@ public static partial class V6FinalPort
         // 併走の途中で例外（停止・失敗）になっても CP-SAT を走らせたまま置いていかない。止める合図だけで待たない。
         using var cpsatGuard = new StopOnDispose(cpsat);
         var tFirst0 = NowMs();
-        var first = await V6NativeOptimizer.Optimize(state, sched, optsR, ShouldStop, ProgressWatch, StopIsFinal, cancellationToken)
+        // 日の上限 0 のセルを外した盤面から始める（元の表のまま渡すと、上限 0 の日の勤務が必要な数より多く残る。Android 3.727.178）。
+        var first = await V6NativeOptimizer.Optimize(state, cappedInput, optsR, ShouldStop, ProgressWatch, StopIsFinal, cancellationToken)
             .ConfigureAwait(false);
         var tFirst1 = NowMs();
         // [review #5, Kotlin原本] RSIThenALNS は RSI(first)→ALNS(chained) を同一予算内で直列実行する。
@@ -778,14 +790,7 @@ public static partial class V6FinalPort
         var safeStages = extSafeStages.Where(c => baseProblem.KeepsWishPins(cappedInput, c.Sched)).ToList();
         pinLog.AddRange(extSafeStages.Where(c => !safeStages.Contains(c)).Select(c => new MirrorLog(level: "W", tag: "Sentinel",
             message: $"{c.Label}の盤面が希望固定のセルを希望でない値へ変えていたため候補から外しました（多重防御）")));
-        // 入力・各段が上限 0 の日に置いて必須を減らした盤面なら、それを残した版も候補に（全部外した版より必須が少ないときだけ、Android 3.727.130・3.727.131）。
-        //   日の上限 0 のセルは KeepsExtBan では禁止に数えるので、救済と同じく拡張希望の禁止だけで検査する（KeepsExtWishBan）。
-        var dayCapKept = new List<StageCandidate>();
-        if (V6NativeOptimizer.DayCapKeptBaseline(state, normInput, inputReport, quantitativeRangeEval) is { } ik)
-            dayCapKept.Add(new StageCandidate("入力（上限0の日を保つ）", ik.Schedule, ik.Report));
-        dayCapKept.AddRange(DayCapKeptStages(state, baseProblem, pinSafeStages, quantitativeRangeEval));
-        var bestStage = PickBestStage(safeStages.Concat(dayCapKept.Where(c => baseProblem.HoldsManualPins(c.Sched)
-            && baseProblem.KeepsExtWishBan(cappedInput, c.Sched) && baseProblem.KeepsWishPins(cappedInput, c.Sched))).ToList());
+        var bestStage = PickBestStage(safeStages);
         // [Android 3.727.95] 上限 0 の日を守るせいで残る必須違反は、その日に置いて減らす（必須が減り、回数固定が崩れないときだけ）。
         var tRelief0 = NowMs();
         var relief1 = DayCapHardRelief.Apply(state, bestStage.Sched, bestStage.Report, tRelief0 + DayCapReliefMs);
@@ -802,8 +807,18 @@ public static partial class V6FinalPort
                 (lowered ? tReliefCp0 + (long)(DayCapCpsatReliefSec * 1000) - NowMs() : 0L) + forReliefMs, optsR.Seed, Cancelled,
                 onWait: () => TellAfterSearch(reliefPhase, reliefCp.Report));
         // 1〜2 セルの手のあとで盤面が変わったなら、もう一度その手を見る（時間切れの取りこぼしと、残りを止めている回数固定を確かめる）。
-        var relief = reliefCp.Report.Hard >= relief1.Report.Hard && reliefPolish?.Took != true ? relief1
+        var reliefLast = reliefCp.Report.Hard >= relief1.Report.Hard && reliefPolish?.Took != true ? relief1
             : DayCapHardRelief.Apply(state, reliefPolish?.Board ?? reliefCp.Schedule, reliefPolish?.Report ?? reliefCp.Report, NowMs() + DayCapReliefMs, pinBase: bestStage.Sched);
+        // 救済しても元の表（上限 0 の日の勤務を残した版）より必須が多いときだけ、元の表へ戻る。残すのは必須違反を防ぐ分だけ。
+        var relief = reliefLast;
+        var keptInput = false;
+        if (V6NativeOptimizer.DayCapKeptBaseline(state, normInput, reliefLast.Report, quantitativeRangeEval) is { } ik
+            && baseProblem.HoldsManualPins(ik.Schedule) && baseProblem.KeepsExtWishBan(cappedInput, ik.Schedule) && baseProblem.KeepsWishPins(cappedInput, ik.Schedule))
+        {
+            var (trimmed, trimmedReport) = DayCapHardRelief.Trim(state, ik.Schedule, ik.Report);
+            relief = new DayCapHardRelief.Result(trimmed, trimmedReport, new());
+            keptInput = true;
+        }
         var tRelief1 = NowMs();
         var finalSched = relief.Schedule;
         var finalReport = relief.Report;
@@ -828,7 +843,7 @@ public static partial class V6FinalPort
         var reliefLog = new[]
         {
             DayCapHardRelief.LogLine(state, bestStage.Sched, bestStage.Report.Hard, finalSched, finalReport.Hard,
-                reliefCp.LeastPlaced && relief.Placed.Count == 0, reliefCp.LeastHard),
+                reliefCp.LeastPlaced && relief.Placed.Count == 0 && !keptInput, reliefCp.LeastHard && !keptInput),
             relief.PinHold is { } held ? DayCapHardRelief.PinHoldLine(finalReport.Hard, held) : null,
         }.Where(m => m is not null).Select(m => new MirrorLog(level: "W", tag: "上限0の日", message: m!)).ToList();
         if (reliefPolish is not null) reliefLog.Add(new MirrorLog(level: "I", tag: "上限0の日", message: "救済のあとの磨き直し: " + reliefPolish.Line));

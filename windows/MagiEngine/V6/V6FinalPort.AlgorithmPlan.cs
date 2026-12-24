@@ -34,14 +34,13 @@ public static partial class V6FinalPort
     public sealed record AlgorithmLabel(string Icon, string Name, string Desc, string Tech);
 
     /// <summary>
-    /// Faithful port of Kotlin's <c>sealed class OptimizationPlan</c> with its 4 nested
-    /// <c>data class</c> variants (<see cref="V5"/>/<see cref="ALNS"/>/<see cref="RSIThenALNS"/>/
-    /// <see cref="Portfolio"/>).
+    /// Faithful port of Kotlin's <c>sealed class OptimizationPlan</c> with its 3 nested
+    /// <c>data class</c> variants (<see cref="V5"/>/<see cref="ALNS"/>/<see cref="RSIThenALNS"/>).
     ///
     /// [C#移植上の判断] Kotlin の <c>sealed class</c> は「同一モジュール内で宣言された既知の派生
     /// クラスにしか継承を許さない」制約を持つ。C# の <c>abstract record</c>（既定コンストラクタは
     /// <c>protected</c>）はこの制約に近い——本体に何も宣言しなければコンパイラが自動生成する
-    /// パラメータなし <c>protected</c> コンストラクタにより、4つの入れ子 <c>sealed record</c> 以外
+    /// パラメータなし <c>protected</c> コンストラクタにより、3つの入れ子 <c>sealed record</c> 以外
     /// からの直接継承が事実上できない（外部の型がこの階層へ新しい派生型を追加するには、この
     /// アセンブリ内から <c>protected</c> コンストラクタを呼べる位置に自分自身を置く必要があり、
     /// 実質的に閉じている）。
@@ -53,15 +52,6 @@ public static partial class V6FinalPort
         public sealed record ALNS(int Seconds, int Restarts) : OptimizationPlan;
 
         public sealed record RSIThenALNS(int RsiSec, int AlnsSec, int AlnsRestarts) : OptimizationPlan;
-
-        /// <summary>
-        /// [Kotlin 3.266.0] 旧RSIPlusから改称。211秒以上はRSI++クローン群でなく、ALNS/RSI/RSI++の
-        /// 異種非同期適応ポートフォリオ（<c>V6Algorithm.PORTFOLIO</c>、フェーズ5で移植済み）を使う
-        /// （<c>HypothesisDiversityPolicy.AutoAlgorithmForBudget</c> と同じ閾値・同じ意図。旧実装は
-        /// ここが独立した別ロジックのままで、<c>V6NativeOptimizer.ChooseAlgorithm</c>側だけを直しても
-        /// 実際のAUTOフローには反映されなかった、というKotlin原本の過去の回帰の教訓）。
-        /// </summary>
-        public sealed record Portfolio(int Seconds) : OptimizationPlan;
     }
 
     /// <summary>
@@ -85,16 +75,9 @@ public static partial class V6FinalPort
         // [実機指摘「60秒予算を1つだけのアルゴリズムで使用」, Kotlin原本] 旧: 31〜90s は ALNS 単発で、
         //   詰まった HARD 族（c3n 等）を狙う RSI フェーズが一度も走らなかった。短予算でも複合
         //   （RSI=違反集中 2/3 → ALNS=研磨 1/3）へ。各段は入力比 keep-best 番兵つき＝退化なし。
-        if (s <= 210)
-        {
-            var rsi = s * 2 / 3;
-            return new OptimizationPlan.RSIThenALNS(rsi, s - rsi, 2);
-        }
-        // [Kotlin 3.266.0] 211秒以上は同型RSI++クローン8本でなく、ALNS/RSI/RSI++の異種非同期適応
-        //   ポートフォリオ(V6Algorithm.PORTFOLIO)を使う。旧実装はここが一貫してRSIPlusを返すため、
-        //   V6NativeOptimizer.chooseAlgorithm側の同種の変更だけでは実際のAUTOフローに反映されず、
-        //   本来の狙い（長時間AUTOでの基盤/役割多様化）が発現しない欠陥があった。
-        return new OptimizationPlan.Portfolio(s);
+        // 211 秒以上は、この複合を短く何回か走らせて選ぶ（MultiStart）。
+        var rsi = s * 2 / 3;
+        return new OptimizationPlan.RSIThenALNS(rsi, s - rsi, 2);
     }
 
     /// <summary>Faithful port of Kotlin's <c>fun getAlgorithmLabel(seconds: Int): AlgorithmLabel</c>.</summary>
@@ -105,11 +88,8 @@ public static partial class V6FinalPort
         if (seconds <= 30) return new AlgorithmLabel("★", "高速", "速さと品質のバランス", "v5");
         // [実機指摘, Kotlin原本] 31〜210s は複合（違反集中→研磨）に統一。表示ラベルもプランと同期。
         // [Kotlin 3.551.0] Desc は利用者向け文（内部名 RSI/ALNS を出さない）。Tech は内部用・テスト固定。
-        if (seconds <= 210) return new AlgorithmLabel("🧬", "違反集中→組み替え", "違反集中のあと組み替えで仕上げ", "RSI→ALNS");
-        // [Kotlin 3.266.0] 表示ラベルもプラン(Portfolio)と同期。同型RSI++クローン8本でなく、
-        //   ALNS/RSI/RSI++が異なる基盤・役割から非同期に探索し、停滞/重複を検知して再配属する。
-        if (seconds <= 300) return new AlgorithmLabel("🌈", "方式ミックス", "複数の方式を同時に走らせて最良を採用", "PORTFOLIO");
-        return new AlgorithmLabel("🌈", "方式ミックス", $"最大限の品質 ({seconds / 60}分)", "PORTFOLIO拡張");
+        if (seconds < MultiStart.MinSec) return new AlgorithmLabel("🧬", "違反集中→組み替え", "違反集中のあと組み替えで仕上げ", "RSI→ALNS");
+        return new AlgorithmLabel("🧬", $"{MultiStart.Runs}回つくって選ぶ", $"短い作成を{MultiStart.Runs}回して、一番良い表を仕上げる", "MULTI_START");
     }
 
     /// <summary>Kotlin <c>runLabel</c> と 1 対 1: 実際に動かす方式の名前（手で方式を選んだら選んだ方式。おまかせは予算で決まる <see cref="GetAlgorithmLabel"/>）。

@@ -84,43 +84,38 @@ public class DayCapHardReliefTest
         Assert.Fail("救済の起きる盤面が無い");
     }
 
-    /// <summary>入力以外の段が上限 0 の日に置いて必須を減らしていたら、そのセルを残した版も候補に足す（Android 3.727.131、sept2026）。入力は足さない。</summary>
+    /// <summary>上限 0 の日に在る勤務のうち、外しても必須違反が増えないものは残さない。</summary>
     [Fact]
-    public void DayCapKeptStagesAddsTheKeptBoardOnlyWhenItHasFewerHard()
+    public void TrimKeepsOnlyWhatPreventsHardViolations()
     {
-        var st0 = LoadWithoutPins("sample_state_v6.json");
-        var p0 = new Problem(st0);
-        var rest = p0.RestIdx!.Value;
-        var board = st0.Schedule.ToIntArray2D();
-        var baseRep = UnifiedViolationChecker.Check(st0, board);
-        foreach (var cell in baseRep.Violations.Where(kv => kv.Value == "vio-c3n").Select(kv => kv.Key))
-        {
-            var ij = cell.Split(',').Select(int.Parse).ToArray();
-            int i = ij[0], j = ij[1];
-            if (p0.WishLocked(i, j) || p0.Pinned(i, j) || board[i][j] == rest || !p0.MayPlace(i, rest)) continue;
-            var st = CapRest(st0, rest, j);
-            var p = new Problem(st);
-            var r = DayCapHardRelief.Apply(st, board, UnifiedViolationChecker.Check(st, board), long.MaxValue);
-            if (r.Placed.Count == 0) continue;
-            var stages = new List<V6FinalPort.StageCandidate>
+        var st = Load("sept2026_state.json"); var p = new Problem(st);
+        var board = st.Schedule.ToIntArray2D();
+        var before = UnifiedViolationChecker.Check(st, board);
+        var (trimmed, rep) = DayCapHardRelief.Trim(st, board, before);
+        var left = p.CapZeroCells(trimmed);
+        Assert.True(p.CapZeroCells(board).Count > 0, "前提: 元の表に上限 0 の日の休がある");
+        Assert.True(rep.Hard <= before.Hard, "必須が増えた");
+        Assert.True(left.Count < p.CapZeroCells(board).Count, "減っていない");
+        Assert.Equal(rep.Hard, UnifiedViolationChecker.Check(st, trimmed).Hard);
+        foreach (var (i, j) in left)
+            foreach (var k in p.AllowedShiftsForStaff(i))
             {
-                new("入力", r.Schedule, r.Report),
-                new("探索", board, UnifiedViolationChecker.Check(st, board)),
-                new("後処理", r.Schedule, r.Report),
-            };
-            var added = V6FinalPort.DayCapKeptStages(st, p, stages, false);
-            Assert.DoesNotContain(added, a => a.Label.StartsWith("入力"));
-            var kept = Assert.Single(added, a => a.Label == "後処理（上限0の日を保つ）");
-            Assert.Equal(r.Report.Hard, kept.Report.Hard);
-            var cleared = V6FinalPort.ClearedCapZeroStages(st, p, stages, false);
-            foreach (var a in added)
-            {
-                var c = Assert.Single(cleared, x => x.Label == a.Label.Replace("上限0の日を保つ", "上限0を外す"));
-                Assert.True(a.Report.Hard < c.Report.Hard, $"{a.Label}: 外した版より必須が少ないときだけ足す");
+                if (!p.MayPlaceAt(i, j, k)) continue;
+                var c = trimmed.Copy2D(); c[i][j] = k;
+                Assert.True(UnifiedViolationChecker.Check(st, c).Hard > rep.Hard || V6SearchOperators.ExactPinRegression(p, board, c), $"外せるのに残した ({i},{j})");
             }
-            return;
-        }
-        Assert.Fail("救済の起きる盤面が無い");
+    }
+
+    /// <summary>作成は元の表の上限 0 の日の休を引き継がない: 結果に残る休は、どれも外すと必須違反が増える。必須は元の表より増やさない。</summary>
+    [Fact]
+    public async Task OptimizeDoesNotCarryOverCapZeroCellsOfTheInput()
+    {
+        var st = Load("sept2026_state.json"); var p = new Problem(st);
+        var board = st.Schedule.ToIntArray2D();
+        var outRes = await V6FinalPort.HandleOptimize(st, secondsRaw: 2, schedule: board.Copy2D(), workers: 1,
+            requestedAlgorithm: V6Algorithm.V5, allowImpossible: true, seed: 7L);
+        Assert.True(outRes.Report.Hard <= UnifiedViolationChecker.Check(st, board).Hard);
+        Assert.Equal(p.CapZeroCells(outRes.Schedule).Count, p.CapZeroCells(DayCapHardRelief.Trim(st, outRes.Schedule, outRes.Report).Schedule).Count);
     }
 
     /// <summary>救済の 1 行（<see cref="DayCapHardRelief.LogLine"/>）: 新しく置いたセル・置かずに減った回・前から在るセル・最少と言えない断り。必須が減らなければ出さない。</summary>
