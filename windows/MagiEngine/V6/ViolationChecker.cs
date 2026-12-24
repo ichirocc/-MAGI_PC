@@ -767,19 +767,24 @@ public static class UnifiedViolationChecker
             }
             // 窓の照合は職員×シフトの勤務日ビットの AND と popcount で（T≤64・シフトが範囲内のとき）。窓の開始日の昇順に
             //   inc/mark を呼ぶので、数も印の順もスカラーの走査と同じ。`C3FamilyBitTest` が両者の一致を固定する。
-            if (masks is not null && seq.All(x => x >= 0 && x < p.K))
+            if (masks is not null && list.All(r => r.Seq.All(x => x >= 0 && x < p.K)))
             {
                 int kk = p.K;
                 int n = p.T - d + 1;
                 long starts = n >= 64 ? -1L : (1L << n) - 1;
+                var covers = forbidden ? Array.Empty<int>() : C3Run.CoverRules(list, seq);
                 for (int i = 0; i < p.S; i++)
                 {
                     int bas = i * kk;
-                    long rest = -1L;
-                    for (int l = 1; l < d; l++) rest &= masks[bas + seq[l]] >>> l;
-                    long first = masks[bas + seq[0]] & starts;
-                    long full = first & rest;
-                    long fires = forbidden ? full : C3Run.WantFireMask(first, full, d) & starts;
+                    long fires = masks[bas + seq[0]] & starts;
+                    if (forbidden) { for (int l = 1; l < d; l++) fires &= masks[bas + seq[l]] >>> l; }
+                    else foreach (int e in covers)
+                    {
+                        var q = list[e].Seq;
+                        long full = -1L;
+                        for (int l = 0; l < q.Length; l++) full &= masks[bas + q[l]] >>> l;
+                        fires &= ~C3Run.CoverMask(full, q.Length);
+                    }
                     while (fires != 0L)
                     {
                         int j = System.Numerics.BitOperations.TrailingZeroCount(fires);
@@ -800,7 +805,7 @@ public static class UnifiedViolationChecker
                     {
                         int z = 0;
                         for (int l = 1; l < d; l++) if (schedule[i][j + l] == seq[l]) z++;
-                        bool fire = forbidden ? (z == d - 1) : C3Run.WantFires(schedule[i], j, seq);
+                        bool fire = forbidden ? (z == d - 1) : C3Run.WantFires(schedule[i], j, seq, list);
                         if (fire)
                         {
                             inc(key, 1);

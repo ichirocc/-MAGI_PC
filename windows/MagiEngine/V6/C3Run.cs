@@ -54,22 +54,45 @@ public static class C3Run
         return true;
     }
 
-    /// <summary>
-    /// 複数シフトの推奨の並び（c3・c3m）で、日 <paramref name="js"/> の窓を 1 件と数えるか: 先頭が一致して並び全体は一致しない窓。
-    /// ただし前の日に始まって並び全体が一致した窓の中（2 つ目以降のセル）は数えない（Kotlin <c>C3Run.wantFires</c>、Android 3.727.102）。
-    /// </summary>
-    public static bool WantFires(int[] row, int js, int[] seq)
+    /// <summary><paramref name="list"/> のうち、<paramref name="seq"/> と同じシフトで始まる複数シフトの並び（自身を含む）の添字（Kotlin <c>C3Run.coverRules</c>）。</summary>
+    public static int[] CoverRules(IReadOnlyList<C3> list, int[] seq)
     {
-        if (row[js] != seq[0] || MatchAt(row, js, seq)) return false;
-        for (int l = 1; l < seq.Length; l++) if (js - l >= 0 && MatchAt(row, js - l, seq)) return false;
-        return true;
+        var res = new List<int>();
+        for (int e = 0; e < list.Count; e++) if (IsCover(list[e].Seq, seq[0])) res.Add(e);
+        return res.ToArray();
     }
 
-    /// <summary><see cref="WantFires"/> のビット版。<paramref name="first"/>＝先頭が一致する開始日、<paramref name="full"/>＝並び全体が一致する開始日。</summary>
-    public static long WantFireMask(long first, long full, int d)
+    private static bool IsCover(int[] s, int first) => s.Length > 0 && s[0] == first && !IsSingleShiftSeq(s);
+
+    /// <summary>日 <paramref name="js"/> が、「シフト <paramref name="first"/> で始まる複数シフトの並び」のどれかが完成した窓の中（先頭の日を含む）にあるか。</summary>
+    private static bool Covered(int[] row, int js, int first, IReadOnlyList<C3> list)
+    {
+        for (int e = 0; e < list.Count; e++)
+        {
+            var s = list[e].Seq;
+            if (!IsCover(s, first)) continue;
+            for (int l = 0; l < s.Length; l++)
+            {
+                int st = js - l;
+                if (st >= 0 && st + s.Length <= row.Length && MatchAt(row, st, s)) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 複数シフトの推奨の並び（c3・c3m）で、日 <paramref name="js"/> の窓を 1 件と数えるか: 先頭が一致して並び全体は一致しない窓。
+    /// ただし、同じ族 <paramref name="list"/>（<paramref name="seq"/> を含む）で同じシフトから始まる並びが完成した窓の中は数えない
+    /// （Kotlin <c>C3Run.wantFires</c>、自分の並び＝Android 3.727.102、別の並び＝3.727.177）。
+    /// </summary>
+    public static bool WantFires(int[] row, int js, int[] seq, IReadOnlyList<C3> list) =>
+        row[js] == seq[0] && !Covered(row, js, seq[0], list);
+
+    /// <summary><see cref="WantFires"/> のビット版の部品: 開始日の集合 <paramref name="full"/> で完成した長さ <paramref name="d"/> の窓に入る日の集合（先頭の日を含む）。</summary>
+    public static long CoverMask(long full, int d)
     {
         long covered = 0L;
-        for (int l = 1; l < d; l++) covered |= full << l;
-        return first & ~full & ~covered;
+        for (int l = 0; l < d; l++) covered |= full << l;
+        return covered;
     }
 }

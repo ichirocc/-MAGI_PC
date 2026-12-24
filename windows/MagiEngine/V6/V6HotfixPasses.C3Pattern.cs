@@ -48,26 +48,21 @@ public static partial class V6HotfixPasses
         //   （3.183.0 LightMirrorOptimizer と同型のバグ）。wishLocked は canDo ガード込みで正しい。
         bool Movable(int i, int j) => !p.WishLocked(i, j);
 
-        // アンカー: 各規則(seq,d)で「schedule[i][j]==seq[0]かつ残りd-1日が全一致しない(z<d-1)」窓の
+        // アンカー: 各規則(seq,d)で数える窓（C3Run.WantFires）の
         //   先頭(i,j,seq[0])。CheckC3Familyの非forbidden複数シフト分岐と同一の意味論。
         List<(int I, int J, int CurK)> CollectAnchors()
         {
             var outp = new List<(int, int, int)>();
-            foreach (var c in rules)
+            foreach (var list in new[] { p.Cons3, p.Cons3m }) foreach (var c in list)
             {
                 var seq = c.Seq; var d = seq.Length;
-                if (d > p.T) continue;
+                if (d < 2 || d > p.T || C3Run.IsSingleShiftSeq(seq)) continue;
                 for (var i = 0; i < p.S; i++)
                 {
                     var j = 0;
                     while (j <= p.T - d)
                     {
-                        if (work[i][j] == seq[0])
-                        {
-                            var z = 0;
-                            for (var l = 1; l < d; l++) if (work[i][j + l] == seq[l]) z++;
-                            if (C3Run.WantFires(work[i], j, seq)) outp.Add((i, j, seq[0]));
-                        }
+                        if (C3Run.WantFires(work[i], j, seq, list)) outp.Add((i, j, seq[0]));
                         j++;
                     }
                 }

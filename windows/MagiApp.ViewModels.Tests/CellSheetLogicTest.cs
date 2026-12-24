@@ -491,4 +491,47 @@ public class CellSheetLogicTest
         Assert.Equal(0, CellSheetLogic.HomeDiagnosisCount(new UiState()));
         Assert.Equal(1, CellSheetLogic.HomeDiagnosisCount(new UiState { ObservedPinBlockedAttempts = 3 }));
     }
+
+    private static int[][] WithRow0(params int[] head)
+    {
+        var b = S.Select(r => (int[])r.Clone()).ToArray();
+        head.CopyTo(b[0], 0);
+        return b;
+    }
+
+    /// <summary>同じシフトで始まる並びが 2 つあるとき、できている並びでなく、途切れている並びと途切れた日を言う。できている窓の中は言わない。</summary>
+    [Fact]
+    public void WantPatternLineNamesTheBrokenRuleNotTheFirstOne()
+    {
+        var rest = P.RestIdx!.Value;
+        var k = Enumerable.Range(0, St.Shifts.Count).First(x => x != rest);
+        string n = St.Shifts[rest].Kigou, d = St.Shifts[k].Kigou;
+        var st2 = St with { Cons3m = new List<C3Row> { new(new[] { d, d, n, n }), new(new[] { d, d, d, n, n }) } };
+        var p2 = ScheduleUtil.CachedProblem(st2);
+        Assert.Null(CellSheetLogic.BrokenWantAt(p2, WithRow0(k, k, rest, rest, rest)[0], 0, p2.Cons3m));
+        var b = WithRow0(k, k, rest, k, rest);
+        Assert.Equal($"⚠ 要調整：推奨の並び {d}→{d}→{n}→{n} がこの日から続かない（{DayText.Short(st2.StartDate, 3)}は{d}）",
+            CellSheetLogic.StatusLine(st2, p2, b, 0, 0, new[] { "c3m" }, _ => "推奨の並び").Text);
+        Assert.Equal(3, CellSheetLogic.BrokenWantAt(p2, b[0], 0, p2.Cons3m)!.Value.End);
+    }
+
+    /// <summary>休→休 が真ん中の勤務で切れているとき、両側は「1日だけ」、真ん中は「この日で途切れています」と、同じ事実を言う。</summary>
+    [Fact]
+    public void BrokenRestRunReadsTheSameFromEverySide()
+    {
+        var rest = P.RestIdx!.Value;
+        var w = Enumerable.Range(0, St.Shifts.Count).First(x => x != rest);
+        var n = St.Shifts[rest].Kigou;
+        var st2 = St with { Cons3 = new List<C3Row> { new(new[] { n, n }) }, Cons3m = new List<C3Row>() };
+        var p2 = ScheduleUtil.CachedProblem(st2);
+        var b = WithRow0(w, rest, w, rest, w, rest, rest);
+        foreach (var j in new[] { 1, 3 })
+        {
+            Assert.Equal($"⚠ 要調整：守る {n}→{n} に足りない（{n}は1日だけ、あと1日）", CellSheetLogic.StatusLine(st2, p2, b, 0, j, new[] { "c3" }, _ => "守る").Text);
+            Assert.Null(CellSheetLogic.WantBreakLine(st2, p2, b[0], j));
+            Assert.Equal(new[] { j - 1, j + 1 }, CellSheetLogic.ViolationPartnerDays(p2, b, 0, j, new[] { "c3" }, new Dictionary<string, IReadOnlyList<string>>()));
+        }
+        Assert.Equal($"{DayText.Short(st2.StartDate, 1)}・{DayText.Short(st2.StartDate, 3)}の並び {n}→{n} は、この日で途切れています", CellSheetLogic.WantBreakLine(st2, p2, b[0], 2));
+        Assert.Null(CellSheetLogic.WantBreakLine(st2, p2, b[0], 6));
+    }
 }

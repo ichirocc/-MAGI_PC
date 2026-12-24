@@ -414,15 +414,21 @@ internal sealed class CpsatModel
     private void AddC3(IReadOnlyList<C3> list, bool forbidden, long w, bool hard)
     {
         void Add(Lin e) { if (hard) AddHard(e, HC3n); else AddSoft(e, w); }
-        foreach (var c in list)
+        // 推奨の並び（複数シフト）の、規則ごと・職員ごとの「完成した窓」。覆いは同じシフトで始まる規則どうしで共有する。
+        var full = new Lin[list.Count][][];
+        if (!forbidden)
+            for (var e = 0; e < list.Count; e++)
+                if (list[e].Seq is { Length: > 0 } s && !C3Run.IsSingleShiftSeq(s)) full[e] = Enumerable.Range(0, S).Select(i => FullMatches(i, s)).ToArray();
+        for (var self = 0; self < list.Count; self++)
         {
+            var c = list[self];
             var seq = c.Seq;
             var D = seq.Length;
             if (D == 0) continue;
-            if (!forbidden && seq.All(x => x == seq[0])) { AddRunDeficit(seq[0], D, Add); continue; }
+            var covers = forbidden ? Array.Empty<int>() : C3Run.CoverRules(list, seq);
+            if (!forbidden && C3Run.IsSingleShiftSeq(seq)) { AddRunDeficit(seq[0], D, Add); continue; }
             for (var i = 0; i < S; i++)
             {
-                var full = forbidden ? null : FullMatches(i, seq);
                 for (var j = 0; j + D <= T; j++)
                 {
                     if (!MayBe(i, j, seq[0])) continue;
@@ -439,11 +445,12 @@ internal sealed class CpsatModel
                         Add(fb);
                         continue;
                     }
-                    // fire＝先頭が一致し、残りのどれかが一致しない（前の日に始まって一致した窓の中なら数えない、3.727.102）。
+                    // fire＝先頭が一致し、残りのどれかが一致しない（同じシフトで始まる並びが完成した窓の中なら数えない、C3Run.WantFires）。
                     var x0 = X(i, j, seq[0]);
                     var rest = Enumerable.Range(1, D - 1).Select(l => X(i, j + l, seq[l])).ToList();
                     var cover = new Lin();
-                    for (var l = 1; l < D && j - l >= 0; l++) cover.Add(full![j - l]);
+                    foreach (var q in covers)
+                        for (var l = q == self ? 1 : 0; l < list[q].Seq.Length && j - l >= 0; l++) cover.Add(full[q][i][j - l]);
                     var coverConst = cover.IsConst(out var cv);
                     if (coverConst && cv >= 1) continue;
                     if (!coverConst)

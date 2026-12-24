@@ -81,13 +81,23 @@ public sealed class DeltaEvaluator
         }
 
         _c3Lists = new[] { p.Cons3, p.Cons3n, p.Cons3m, p.Cons3mn };
-        _c3Index = new ShiftIndex[4]; _c3Single = new bool[4][];
+        _c3Index = new ShiftIndex[4]; _c3Single = new bool[4][]; _c3Reach = new int[4][];
         for (int f = 0; f < 4; f++)
         {
             var l = _c3Lists[f];
-            _c3Index[f] = BuildShiftIndex(l.Count, e => l[e].Seq);
             _c3Single[f] = new bool[l.Count];
-            for (int e = 0; e < l.Count; e++) _c3Single[f][e] = C3Run.IsSingleShiftSeq(l[e].Seq);
+            _c3Reach[f] = new int[l.Count];
+            // 推奨の並び（複数シフト）の件数は、同じシフトで始まる別の並びが完成したかにもよる（C3Run.WantFires）＝その並びのシフトでも引く。
+            var refs = new int[l.Count][];
+            for (int e = 0; e < l.Count; e++)
+            {
+                var seq = l[e].Seq;
+                _c3Single[f][e] = C3Run.IsSingleShiftSeq(seq);
+                var covers = f is 1 or 3 || _c3Single[f][e] || seq.Length == 0 ? Array.Empty<int>() : C3Run.CoverRules(l, seq);
+                refs[e] = seq.Concat(covers.SelectMany(q => l[q].Seq)).ToArray();
+                _c3Reach[f][e] = covers.Select(q => l[q].Seq.Length).Append(seq.Length).Max();
+            }
+            _c3Index[f] = BuildShiftIndex(l.Count, e => refs[e]);
         }
         _c1Index = BuildShiftIndex(p.Cons1.Count, e => new[] { p.Cons1[e].ShiftIdx });
         _fairCur = new long[p.G * K];
@@ -120,6 +130,7 @@ public sealed class DeltaEvaluator
     private readonly IReadOnlyList<C3>[] _c3Lists;
     private readonly ShiftIndex[] _c3Index;
     private readonly bool[][] _c3Single;
+    private readonly int[][] _c3Reach;   // 規則ごと、同じシフトで始まる並び（自分を含む）の最長
     private readonly ShiftIndex _c1Index;
     // _fairCur[g*K+k]＝群 g・シフト k の公平化偏差の現在値（Rebuild が全件、Commit が動いた 2 件を更新）。
     private readonly long[] _fairCur;
@@ -736,8 +747,9 @@ public sealed class DeltaEvaluator
         // (before/after via the caller's swap captures the delta correctly).
         if (!fbd && _c3Single[f][e]) return C3Run.RowDeficit(_a, i, seq[0], d);
         long sub = 0L;
-        // 推奨の並びは前に始まって一致した窓の中を数えない（C3Run.WantFires）＝セル j は j+d−1 に始まる窓まで影響する。
-        int js0 = Math.Max(0, j - d + 1), js1 = Math.Min(T - d, fbd ? j : j + d - 1);
+        // 推奨の並びは完成した窓の中を数えない（C3Run.WantFires）＝セル j は、いちばん長い相手の長さ m で j±(m−1) に始まる窓まで影響する。
+        int m = _c3Reach[f][e];
+        int js0 = Math.Max(0, j - m + 1), js1 = Math.Min(T - d, fbd ? j : j + m - 1);
         int js = js0;
         while (js <= js1)
         {
@@ -745,7 +757,7 @@ public sealed class DeltaEvaluator
             {
                 int z = 0;
                 for (int l = 1; l < d; l++) if (_a[i][js + l] == seq[l]) z++;
-                bool fire = fbd ? (z == d - 1) : C3Run.WantFires(_a[i], js, seq);
+                bool fire = fbd ? (z == d - 1) : C3Run.WantFires(_a[i], js, seq, _c3Lists[f]);
                 if (fire) sub += 1; // [統一] #fire 計上。重みは soft 集約で適用
             }
             js++;
@@ -872,7 +884,7 @@ public sealed class DeltaEvaluator
                     {
                         int z = 0;
                         for (int l = 1; l < d; l++) if (_a[i][j + l] == seq[l]) z++;
-                        bool fire = fbd ? (z == d - 1) : C3Run.WantFires(_a[i], j, seq);
+                        bool fire = fbd ? (z == d - 1) : C3Run.WantFires(_a[i], j, seq, list);
                         if (fire) sub += 1; // [統一] #fire 計上。重みは soft 集約で適用
                     }
                     j++;

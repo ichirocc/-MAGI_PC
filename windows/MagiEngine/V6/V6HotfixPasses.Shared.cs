@@ -195,7 +195,7 @@ public static partial class V6HotfixPasses
                 {
                     var z = 0;
                     for (var l = 1; l < d; l++) if (sched[i][j + l] == seq[l]) z++;
-                    var fire = forbidden ? z == d - 1 : C3Run.WantFires(sched[i], j, seq);
+                    var fire = forbidden ? z == d - 1 : C3Run.WantFires(sched[i], j, seq, list);
                     if (fire) c++;
                 }
                 j++;

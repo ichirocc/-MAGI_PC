@@ -37,7 +37,26 @@ public class CpsatModelParityTest : IDisposable
     public void ModelScoresAnyBoardLikeTheChecker(string fixture, bool priority)
     {
         ObjectiveWeights.Method = priority ? ObjectiveMethod.Priority : ObjectiveMethod.Weights;
+        CheckBoards(StateJsonSerializer.Parse(FixtureLoader.ReadRaw(fixture + ".json")));
+    }
+
+    /// <summary>同じシフトで始まる並びを足した規則でも一致する（できている並びの中は、別の並びの違反にも数えない＝Android 3.727.177）。</summary>
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void SameStartPatternsScoreLikeTheChecker(string fixture, bool priority)
+    {
+        ObjectiveWeights.Method = priority ? ObjectiveMethod.Priority : ObjectiveMethod.Weights;
         var st = StateJsonSerializer.Parse(FixtureLoader.ReadRaw(fixture + ".json"));
+        var rest = st.Shifts[new Problem(st).RestIdx!.Value].Kigou;
+        // 盤面に多い勤務 2 つから始まる並びにして、完成した窓が必ず出るようにする。
+        var common = st.Schedule.SelectMany(r => r).Where(k => k >= 0 && st.Shifts[k].Kigou != rest).GroupBy(k => k)
+            .OrderByDescending(g => g.Count()).Take(2).Select(g => st.Shifts[g.Key].Kigou);
+        var extra = common.SelectMany(d => new[] { new C3Row(new[] { d, rest }), new C3Row(new[] { d, d, rest }), new C3Row(new[] { d, d, rest, rest }) }).ToList();
+        CheckBoards(st with { Cons3 = st.Cons3.Concat(extra).ToList(), Cons3m = st.Cons3m.Concat(extra).ToList() });
+    }
+
+    private static void CheckBoards(MagiState st)
+    {
         var p = new Problem(st);
         var input = ScheduleUtil.NormalizeSchedule(st.Schedule.Select(r => r.ToArray()).ToArray(), p);
         var fairW = ObjectiveWeights.Table().First(kv => kv.Key == "fair").Weight;
