@@ -198,6 +198,9 @@ public sealed partial class ScheduleView : UserControl
         ProblemPanel.MaxHeight = side ? double.PositiveInfinity : CellSheetLogic.PanelMaxHeight(ActualHeight, 480);
     }
 
+    /// <summary>右の欄はいつも出ているので、塗りは上の帯の主ボタンに譲る（塗りは画面に 1 つ、INV-09）。</summary>
+    private Style PanelPrimaryStyle() => (Style)Application.Current.Resources[_sidePanel ? "MagiOutlinedButtonStyle" : "MagiFilledButtonStyle"];
+
     private const double MinCellWidth = 40;
     private const double MaxCellWidth = 64;
     private double _cellWidth = MinCellWidth;
@@ -329,7 +332,7 @@ public sealed partial class ScheduleView : UserControl
             {
                 Content = $"{b.Label} {n}", IsChecked = _vioEnabled.Contains(b.Key),
                 BorderThickness = new Thickness(_vioEnabled.Contains(b.Key) ? 2 : 1),
-                Opacity = n == 0 ? 0.5 : 1.0,
+                Opacity = n == 0 ? 0.7 : 1.0,
             };
             var key = b.Key;
             chip.Click += (_, _) =>
@@ -339,7 +342,7 @@ public sealed partial class ScheduleView : UserControl
             };
             BucketChips.Children.Add(chip);
         }
-        var more = new HyperlinkButton { MinHeight = 40 };
+        var more = new HyperlinkButton { MinHeight = 44 };
         Disclosure.Set(more, VioBuckets.MoreLabel, _bucketsMoreOpen);
         more.Click += (_, _) => { _bucketsMoreOpen = !_bucketsMoreOpen; _renderCoalescer.Request(); };
         BucketChips.Children.Add(more);
@@ -861,7 +864,7 @@ public sealed partial class ScheduleView : UserControl
             ProblemPanelListButton.Visibility = Visibility.Collapsed;
             if (rows.Any(r => r.Hard))
             {
-                var start = new Button { Content = CellSheetLogic.HardListStartButton, HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 48, Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"] };
+                var start = new Button { Content = CellSheetLogic.HardListStartButton, HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 48, Style = PanelPrimaryStyle() };
                 var first = rows.First(r => r.Hard).Cell;
                 start.Click += (_, _) => OpenCellSheet(first.I, first.J);
                 body.Children.Add(start);
@@ -1031,7 +1034,7 @@ public sealed partial class ScheduleView : UserControl
         host.Children.Add(title);
         host.Children.Add(new Border { Background = (Brush)Application.Current.Resources["MagiTertiaryContainerBrush"], CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"], Padding = new Thickness(12),
             Child = new TextBlock { Text = "✓ " + CellSheetLogic.FixMoveLine(dayShort, sym(best)), Foreground = (Brush)Application.Current.Resources["MagiOnTertiaryContainerBrush"] } });
-        var apply = new Button { Content = CellSheetLogic.FixMoveApply, MinHeight = 48, HorizontalAlignment = HorizontalAlignment.Stretch, Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"] };
+        var apply = new Button { Content = CellSheetLogic.FixMoveApply, MinHeight = 48, HorizontalAlignment = HorizontalAlignment.Stretch, Style = PanelPrimaryStyle() };
         apply.Click += (_, _) => _vm.SetCell(i, j, best);
         host.Children.Add(apply);
     }
@@ -1040,7 +1043,7 @@ public sealed partial class ScheduleView : UserControl
     {
         var ui = _vm.Ui;
         StatusText.Text = ui.Loaded
-            ? $"{ui.Message}（必須={ui.BestHard} 合計={ui.BestSoft}・{ui.Staff}名×{ui.Days}日×{ui.Shifts}シフト）"
+            ? (ui.Message is { Length: > 0 } said ? said + " ・ " : "") + $"必須 {DisplaySnapshots.DisplayHardText(ui)} ・ 合計 {ui.BestSoft} ・ {ui.Staff}名 × {ui.Days}日 × {ui.Shifts}シフト"
             : ui.Message ?? "読込中…";
         // [まとめて割当] SetCell と同じ二重防御——EditBlockedNow が最終防御、ここは押せるのに拒否されるだけの
         // ボタンを見せないための表示上の抑止（EditView/HomeView と同じ方針）。
@@ -1622,7 +1625,7 @@ public sealed partial class ScheduleView : UserControl
             Detach();
             fixHost.Children.Clear();
             if (person is { } p)
-                fixHost.Children.Add(new TextBlock { Text = $"{(p < _vm.Ui.StaffNames.Count ? _vm.Ui.StaffNames[p] : $"#{p}")}さんに絞って探しています", FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+                fixHost.Children.Add(new TextBlock { Text = $"{(p < _vm.Ui.StaffNames.Count ? _vm.Ui.StaffNames[p] : $"#{p}")}さんに絞って探しています", FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
             fixHost.Children.Add(AttachFixSearch(dialog.Hide, a => detach.Add(a), new FixFocus(person ?? focusStaff, shift, day)));
         }
         panel.Children.Add(fixHost);
@@ -1649,7 +1652,7 @@ public sealed partial class ScheduleView : UserControl
                 foreach (var i in (_vm.Ui.FixSearching ? Array.Empty<int>() : assigned ?? Array.Empty<int>()).Where(i => !pinned.Contains(i)))
                 {
                     var name = i < _vm.Ui.StaffNames.Count ? _vm.Ui.StaffNames[i] : $"#{i}";
-                    if (person == i) { people.Children.Add(new TextBlock { Text = $"{name}さん（選択中）", FontSize = 13 }); continue; }
+                    if (person == i) { people.Children.Add(new TextBlock { Text = $"{name}さん（選択中）", FontSize = 14 }); continue; }
                     var fix = new Button
                     {
                         Content = new TextBlock { Text = $"{name}さんの変更案を探す", MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis }, HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 48,
@@ -1720,7 +1723,7 @@ public sealed partial class ScheduleView : UserControl
             host.Children.Clear();
             if (Resolve() is not { } resolved)
             {
-                host.Children.Add(new TextBlock { Text = CellSheetLogic.FixStaffGoneNote, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+                host.Children.Add(new TextBlock { Text = CellSheetLogic.FixStaffGoneNote, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
                 return;
             }
             focus = resolved;
@@ -1739,7 +1742,7 @@ public sealed partial class ScheduleView : UserControl
             // 問題が 2 件以上なら、選ぶまで案を出さない（どの問題を直す案かを先頭の問題で埋めない＝統合仕様 INV-01）。
             if (problems is { Count: >= 2 } && picked is null)
             {
-                host.Children.Add(new TextBlock { Text = CellSheetLogic.PickProblemFirstNote, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+                host.Children.Add(new TextBlock { Text = CellSheetLogic.PickProblemFirstNote, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
                 return;
             }
             var state = CellSheetLogic.PanelState(ui.Running, ui.FixSearching, ui.FixDoneKey, ui.FixFailedKey, focus.Key, ui.FixCancelledKey);
@@ -1772,7 +1775,7 @@ public sealed partial class ScheduleView : UserControl
                 var waiting = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
                 if (CellSheetLogic.PanelTarget(ui, focus, _vm.StaffCellLimits, _vm.NeedCellLimits) is { } st)
                     foreach (var l in CellSheetLogic.TargetSearchingLines(st, CellSheetLogic.FixTargetLabel(st, st.Shift >= 0 && st.Shift < ui.ShiftSymbols.Count ? ui.ShiftSymbols[st.Shift] : "", ui.StartDate)))
-                        waiting.Children.Add(new TextBlock { Text = l, FontSize = 13, TextWrapping = TextWrapping.Wrap });
+                        waiting.Children.Add(new TextBlock { Text = l, FontSize = 14, TextWrapping = TextWrapping.Wrap });
                 waiting.Children.Add(new TextBlock { Text = CellSheetLogic.FixSearchingText(quick), TextWrapping = TextWrapping.Wrap, Opacity = 0.8 });
                 Grid.SetColumn(waiting, 1);
                 row.Children.Add(waiting);
@@ -1814,8 +1817,8 @@ public sealed partial class ScheduleView : UserControl
                 var res = Application.Current.Resources;
                 var fg = (Brush)res["MagiOnSecondaryContainerBrush"];
                 var col = new StackPanel { Spacing = 4 };
-                TextBlock Small(string t) => new() { Text = t, FontSize = 13, Foreground = fg, TextWrapping = TextWrapping.Wrap };
-                TextBlock Caption(string t) => new() { Text = t, FontSize = 12, Opacity = 0.8 };
+                TextBlock Small(string t) => new() { Text = t, FontSize = 14, Foreground = fg, TextWrapping = TextWrapping.Wrap };
+                TextBlock Caption(string t) => new() { Text = t, FontSize = 14, Opacity = 0.8 };
                 // 先頭＝いま見ている問題がどう変わるか。変更する勤務、ほかの問題への影響、操作の順。
                 // 日の人員の対象は、同じ勤務の期間全体の過不足も前後で言う（見ている日だけ直って別の日へ移る案を、解消と読ませない）。
                 IReadOnlyList<string> remain = Array.Empty<string>();
@@ -1884,9 +1887,9 @@ public sealed partial class ScheduleView : UserControl
                         others.AddRange(CellSheetLogic.NewCountBreakLines(ui.Schedule, s.Ops, target.Staff, _vm.StaffCellLimits, ui.StaffNames, ui.ShiftSymbols, LabelOf));
                     if (others.Count > 0) col.Children.Add(Caption("ほかの問題への影響"));
                     foreach (var l in others)
-                        col.Children.Add(new TextBlock { Text = "・" + l, FontSize = 13, Foreground = fg, TextWrapping = TextWrapping.Wrap });
+                        col.Children.Add(new TextBlock { Text = "・" + l, FontSize = 14, Foreground = fg, TextWrapping = TextWrapping.Wrap });
                 }
-                else col.Children.Add(new TextBlock { Text = NextActionGuide.FixImpactLines(s, LabelOf).HardLine, FontSize = 13, Foreground = fg, TextWrapping = TextWrapping.Wrap });
+                else col.Children.Add(new TextBlock { Text = NextActionGuide.FixImpactLines(s, LabelOf).HardLine, FontSize = 14, Foreground = fg, TextWrapping = TextWrapping.Wrap });
                 if (ex is not null) foreach (var l in FixExplain.ExtraReasonLines(ex, ui.Schedule, ui.StaffNames, ui.ShiftSymbols, ui.StartDate)) col.Children.Add(Small(l));
                 var review = new Button { Content = CellSheetLogic.ReviewChangeButton, MinHeight = 48, HorizontalAlignment = HorizontalAlignment.Right, IsEnabled = !ui.Running };
                 var chosen = s;
@@ -1916,12 +1919,12 @@ public sealed partial class ScheduleView : UserControl
                 var banner = new StackPanel { Spacing = 4 };
                 banner.Children.Add(new TextBlock { Text = "変更を反映しました", FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = fg });
                 foreach (var l in CellSheetLogic.AppliedLines(ui, applied, at, atLabel, _vm.NeedCellLimits, LabelOf))
-                    banner.Children.Add(new TextBlock { Text = l, FontSize = 13, Foreground = fg, TextWrapping = TextWrapping.Wrap });
+                    banner.Children.Add(new TextBlock { Text = l, FontSize = 14, Foreground = fg, TextWrapping = TextWrapping.Wrap });
                 if (appliedChangesOpen)
                 {
                     var asFix = new FixSuggestion(FixKind.ChangeMulti, applied.Ops, applied.Label, 0, 0, Array.Empty<(string, int)>());
                     foreach (var c in ChainFixPreview.Of(asFix, applied.Before.Select(r => r.ToArray()).ToArray(), ui.StaffNames, ui.ShiftSymbols, ui.StartDate).Changes)
-                        banner.Children.Add(new TextBlock { Text = "・" + c, FontSize = 13, Foreground = fg, TextWrapping = TextWrapping.Wrap });
+                        banner.Children.Add(new TextBlock { Text = "・" + c, FontSize = 14, Foreground = fg, TextWrapping = TextWrapping.Wrap });
                 }
                 // 保存に失敗している間は、追加の変更より保存のやり直しを先に（統合仕様 §11）。
                 if (ui.SaveState == SaveState.Failed)
@@ -1968,7 +1971,7 @@ public sealed partial class ScheduleView : UserControl
             {
                 // 段に分けた案: 範囲の中の 1 セル → 適用できない 1 セルの理由（1 行、ボタンなし）→ 崩れた分も整える案。
                 if (!quick && CellSheetLogic.OtherDaysGapLine(ui.NeedFamilies, ui.Schedule, target, _vm.NeedCellLimits, ui.ShiftSymbols, ui.StartDate) is { } od)
-                    host.Children.Add(new TextBlock { Text = od, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+                    host.Children.Add(new TextBlock { Text = od, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
                 var t1 = tv.Of(FixTier.T1); var t2 = tv.Of(FixTier.T2);
                 // 争点カード（D03）: 主一覧の上位 2 件を推奨A／案B として先に。選ぶと各案と同じ変更の確認へ（一覧は下にそのまま）。
                 if (!quick && CellSheetLogic.ContestCardOf(target, label, t1.Concat(t2).Select(x => x.Sug).ToList(), ui.Schedule, ui.StaffNames, ui.ShiftSymbols) is { } cc)
@@ -1985,7 +1988,7 @@ public sealed partial class ScheduleView : UserControl
                     var ccol = new StackPanel { Spacing = 4 };
                     ccol.Children.Add(new TextBlock { Text = cc.Title, FontWeight = Microsoft.UI.Text.FontWeights.Bold, TextWrapping = TextWrapping.Wrap });
                     ccol.Children.Add(new TextBlock { Text = cc.A.Label, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-                    if (cc.A.Reason is { } rs) ccol.Children.Add(new TextBlock { Text = rs, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+                    if (cc.A.Reason is { } rs) ccol.Children.Add(new TextBlock { Text = rs, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
                     if (cc.B is { } cb) ccol.Children.Add(new TextBlock { Text = cb.Label, TextWrapping = TextWrapping.Wrap });
                     var aBtn = new Button { Content = CellSheetLogic.ContestAButton, MinHeight = 48, HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = !ui.Running,
                         Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"] };
@@ -2005,7 +2008,7 @@ public sealed partial class ScheduleView : UserControl
                     if (!quick) host.Children.Add(new TextBlock { Text = FixTiers.Tier1Heading(target), Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
                     foreach (var x in t1.Take(limit)) host.Children.Add(Card(++n, x.Sug));
                 }
-                foreach (var b in tv.Blocked.Take(quick ? 1 : 3)) host.Children.Add(new TextBlock { Text = b, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+                foreach (var b in tv.Blocked.Take(quick ? 1 : 3)) host.Children.Add(new TextBlock { Text = b, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
                 if (t2.Count > 0 && !(quick && t1.Count > 0))
                 {
                     if (!quick) host.Children.Add(new TextBlock { Text = FixTiers.Tier2Heading, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
@@ -2018,7 +2021,7 @@ public sealed partial class ScheduleView : UserControl
             {
                 // 同じ勤務のほかの日の過不足はここに 1 回だけ（カードごとに繰り返すと判断に要る行が下へ押し出される）。
                 if (target is not null && !quick && CellSheetLogic.OtherDaysGapLine(ui.NeedFamilies, ui.Schedule, target, _vm.NeedCellLimits, ui.ShiftSymbols, ui.StartDate) is { } od)
-                    host.Children.Add(new TextBlock { Text = od, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+                    host.Children.Add(new TextBlock { Text = od, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
                 if (target is not null && !quick) host.Children.Add(new TextBlock { Text = CellSheetLogic.ThisFixHeading(label, target), Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
                 var n = 0;
                 foreach (var s in fixing.Take(limit)) host.Children.Add(Card(++n, s));
@@ -2028,7 +2031,7 @@ public sealed partial class ScheduleView : UserControl
             {
                 var head = new StackPanel();
                 head.Children.Add(new TextBlock { Text = title, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], TextWrapping = TextWrapping.Wrap });
-                head.Children.Add(new TextBlock { Text = note, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+                head.Children.Add(new TextBlock { Text = note, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
                 var list = new StackPanel { Spacing = 6 };
                 var n = startN;
                 foreach (var x in items.Take(limit)) list.Children.Add(Card(++n, x.Sug, x.Explain, purposeOverride));
@@ -2053,7 +2056,7 @@ public sealed partial class ScheduleView : UserControl
             {
                 var head = new StackPanel();
                 head.Children.Add(new TextBlock { Text = CellSheetLogic.OtherFixHeading(others.Count), Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
-                head.Children.Add(new TextBlock { Text = target is not null ? CellSheetLogic.OtherFixNote(label, target) : $"{addressLabel ?? "選んだ問題"}は解消しません", FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+                head.Children.Add(new TextBlock { Text = target is not null ? CellSheetLogic.OtherFixNote(label, target) : $"{addressLabel ?? "選んだ問題"}は解消しません", FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
                 var list = new StackPanel { Spacing = 6 };
                 var n = Math.Min(fixing.Count, limit);
                 foreach (var s in others.Take(limit)) list.Children.Add(Card(++n, s));
@@ -2120,7 +2123,7 @@ public sealed partial class ScheduleView : UserControl
                 var (nfStaff, nfDay) = (focus.Staff, focus.Day);
                 var nfPrev = nfStaff is not null && nfDay is { } nfD0 && nfSingle is not null ? CellSheetLogic.AdjacentDayLabel(ui.StartDate, ui.Days, nfD0 - 1) : null;
                 var nfNext = nfStaff is not null && nfDay is { } nfD1 && nfSingle is not null ? CellSheetLogic.AdjacentDayLabel(ui.StartDate, ui.Days, nfD1 + 1) : null;
-                host.Children.Add(new TextBlock { Text = CellSheetLogic.CompactNoFixLine(body, nfSingle, nfPrev, nfNext), TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 13 });
+                host.Children.Add(new TextBlock { Text = CellSheetLogic.CompactNoFixLine(body, nfSingle, nfPrev, nfNext), TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 14 });
                 if (nfStaff is { } nfI && nfDay is { } nfJ && (nfPrev is not null || nfNext is not null))
                 {
                     var nfAdj = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -2147,13 +2150,13 @@ public sealed partial class ScheduleView : UserControl
                 {
                     Header = "探した範囲", IsExpanded = scopeOpen, MinHeight = 48,
                     HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                    Content = new TextBlock { Text = FixSearchText.SearchedScopeDetail, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap },
+                    Content = new TextBlock { Text = FixSearchText.SearchedScopeDetail, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap },
                 };
                 scope.Expanding += (_, _) => scopeOpen = true;
                 scope.Collapsed += (_, _) => scopeOpen = false;
                 host.Children.Add(scope);
             }
-            host.Children.Add(new TextBlock { Text = "設定を確認する", FontSize = 12, Opacity = 0.8 });
+            host.Children.Add(new TextBlock { Text = "設定を確認する", FontSize = 14, Opacity = 0.8 });
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             // 希望への行き先は 1 つ（日があればその日を選んだ状態で開く。職員が無くても日は渡す）。
             var needUnder = target is { Staff: null, Under: true };
@@ -2208,8 +2211,8 @@ public sealed partial class ScheduleView : UserControl
             {
                 var item = new StackPanel { Spacing = 2 };
                 item.Children.Add(new TextBlock { Text = FixSearchText.AddCandidateHead(c, ui, target.Shift), Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
-                item.Children.Add(new TextBlock { Text = "変更できない理由：" + (c.Reason ?? "この画面では確かめられませんでした"), FontSize = 13, TextWrapping = TextWrapping.Wrap });
-                item.Children.Add(new TextBlock { Text = $"解消するために確認すること：{c.Check}", FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+                item.Children.Add(new TextBlock { Text = "変更できない理由：" + (c.Reason ?? "この画面では確かめられませんでした"), FontSize = 14, TextWrapping = TextWrapping.Wrap });
+                item.Children.Add(new TextBlock { Text = $"解消するために確認すること：{c.Check}", FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
                 var see = new HyperlinkButton { Content = "該当する勤務を見る", MinHeight = 48 };
                 var day = c.Day;
@@ -2492,7 +2495,7 @@ public sealed partial class ScheduleView : UserControl
                 if (marks.Count >= 2 && marks.Any(m => m.Shift == r.Shift))
                 {
                     FrameworkElement act;
-                    if (picked == r.Shift) act = new TextBlock { Text = "選択中", FontSize = 13, Foreground = (Brush)Application.Current.Resources["MagiPrimaryBrush"], VerticalAlignment = VerticalAlignment.Center };
+                    if (picked == r.Shift) act = new TextBlock { Text = "選択中", FontSize = 14, Foreground = (Brush)Application.Current.Resources["MagiPrimaryBrush"], VerticalAlignment = VerticalAlignment.Center };
                     else
                     {
                         var see = new HyperlinkButton { Content = CellSheetLogic.ViewFixesButton, MinHeight = 48 };
@@ -2580,7 +2583,7 @@ public sealed partial class ScheduleView : UserControl
                 if (days.Count >= 2)
                 {
                     FrameworkElement act;
-                    if (picked == j && !multi) act = new TextBlock { Text = "選択中", FontSize = 13, Foreground = (Brush)Application.Current.Resources["MagiPrimaryBrush"], VerticalAlignment = VerticalAlignment.Center };
+                    if (picked == j && !multi) act = new TextBlock { Text = "選択中", FontSize = 14, Foreground = (Brush)Application.Current.Resources["MagiPrimaryBrush"], VerticalAlignment = VerticalAlignment.Center };
                     else
                     {
                         var see = new HyperlinkButton { Content = "変更案を見る", MinHeight = 48 };
@@ -2612,7 +2615,7 @@ public sealed partial class ScheduleView : UserControl
             multiSlot.Children.Clear();
             if (ct.UnderDays.Count < 2) return;
             var name = CellSheetLogic.MultiFixButton(ct.UnderDays.Count);
-            if (multi) multiSlot.Children.Add(new TextBlock { Text = "選択中：" + (name.EndsWith("案を探す", StringComparison.Ordinal) ? name[..^4] : name), FontSize = 13, Foreground = (Brush)Application.Current.Resources["MagiPrimaryBrush"], TextWrapping = TextWrapping.Wrap });
+            if (multi) multiSlot.Children.Add(new TextBlock { Text = "選択中：" + (name.EndsWith("案を探す", StringComparison.Ordinal) ? name[..^4] : name), FontSize = 14, Foreground = (Brush)Application.Current.Resources["MagiPrimaryBrush"], TextWrapping = TextWrapping.Wrap });
             else
             {
                 var all = new Button { Content = new TextBlock { Text = name, TextWrapping = TextWrapping.Wrap }, MinHeight = 48 };
@@ -2663,7 +2666,7 @@ public sealed partial class ScheduleView : UserControl
         var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = title, Content = new ScrollViewer { Content = panel }, CloseButtonText = "閉じる" };
         if (sheet.IsEmpty) panel.Children.Add(new TextBlock { Text = "回数・偏りの違反はありません。" });
         foreach (var l in sheet.C1) panel.Children.Add(new TextBlock { Text = l, TextWrapping = TextWrapping.Wrap });
-        if (CellSheetLogic.PeriodLine(ui.StartDate, ui.Days) is { } period) panel.Children.Add(new TextBlock { Text = period, FontSize = 13, Opacity = 0.8 });
+        if (CellSheetLogic.PeriodLine(ui.StartDate, ui.Days) is { } period) panel.Children.Add(new TextBlock { Text = period, FontSize = 14, Opacity = 0.8 });
         // 選んだ勤務の回数の問題を同じダイアログで探す。切り替えたら前の探索の購読を外してから付け直す（閉じたときも外す）。
         // 行を選ぶまで案は探さない。選べる行が 1 つだけなら最初から選んでおく（Android 3.683.0）。
         int? pick = focus.Staff is not null ? CellSheetLogic.StaffSheetPreselect(sheet.Chips.Select(c => c.ShiftIdx)) : null;
@@ -2713,7 +2716,7 @@ public sealed partial class ScheduleView : UserControl
                 if (c.ShiftIdx >= 0)
                 {
                     FrameworkElement act;
-                    if (pick == c.ShiftIdx) act = new TextBlock { Text = "選択中", Foreground = (Brush)res[fg], FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+                    if (pick == c.ShiftIdx) act = new TextBlock { Text = "選択中", Foreground = (Brush)res[fg], FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
                     else
                     {
                         var see = SurfaceText.On(new HyperlinkButton { Content = "見る", MinHeight = 48 }, (Brush)res[fg]);
@@ -2863,7 +2866,7 @@ public sealed partial class ScheduleView : UserControl
         if (step == 0 && CellSheetLogic.TourHeading(tourItems, tourAt) is not null)
         {
             if (CellSheetLogic.TourCovULine(ui.Breakdown.GetValueOrDefault("covU")) is { } covLine)
-                panel.Children.Add(new TextBlock { Text = covLine, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+                panel.Children.Add(new TextBlock { Text = covLine, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
         }
 
         if (!_cellSheetExpanded)
@@ -2956,7 +2959,7 @@ public sealed partial class ScheduleView : UserControl
                 var mk = new TextBlock { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
                 g.Children.Add(mk);
                 marks[k] = mk;
-                var b = new Button { Content = g, MinHeight = 48, Width = 56, Margin = new Thickness(0, 0, 6, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(sbg), BorderThickness = new Thickness(sel ? 4 : 1) };
+                var b = new Button { Content = g, MinHeight = 48, Width = 56, Padding = new Thickness(2), Margin = new Thickness(0, 0, 6, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(sbg), BorderThickness = new Thickness(sel ? 4 : 1) };
                 var kk = k;
                 b.Click += (_, _) =>
                 {
@@ -2979,7 +2982,7 @@ public sealed partial class ScheduleView : UserControl
                 sb.Click += (_, _) => { _cellSheetExpanded = true; _searchOnOpen = true; Reopen(i, j, 0); };
                 peek.Children.Add(sb);
             }
-            var riskNote = new TextBlock { Text = CellSheetLogic.PeekHardRiskNote, FontSize = 12, Opacity = 0.8, Visibility = Visibility.Collapsed };
+            var riskNote = new TextBlock { Text = CellSheetLogic.PeekHardRiskNote, FontSize = 14, Opacity = 0.8, Visibility = Visibility.Collapsed };
             peek.Children.Add(riskNote);
             flyout.Content = peek;
             _marksCts?.Cancel();
@@ -3016,7 +3019,7 @@ public sealed partial class ScheduleView : UserControl
         var marksByShift = new Dictionary<int, TextBlock>();
         var dilemmaChoice = mode == 2 ? 2 : 0;
         if (mode == 2) mode = 0;
-        TextBlock Caption(string t) => new() { Text = t, FontSize = 12, Opacity = 0.8, Margin = new Thickness(0, 4, 0, 0) };
+        TextBlock Caption(string t) => new() { Text = t, FontSize = 14, Opacity = 0.8, Margin = new Thickness(0, 4, 0, 0) };
         TextBlock Body(string t, bool bold = false, double size = 14) => new()
             { Text = t, FontSize = size, TextWrapping = TextWrapping.Wrap, FontWeight = bold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal };
         Button Wide(string text, bool accent = false)
@@ -3052,7 +3055,7 @@ public sealed partial class ScheduleView : UserControl
                     marksByShift[k] = mark;
                     var btn = new Button
                     {
-                        Content = content, MinHeight = 52, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                        Content = content, MinHeight = 52, Padding = new Thickness(4), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                         Background = new SolidColorBrush(sbg), BorderThickness = new Thickness(sel ? 4 : 1), IsEnabled = mode == 1 || sl.CanDo,
                     };
                     var kk = k;
@@ -3191,7 +3194,7 @@ public sealed partial class ScheduleView : UserControl
                 details.Children.Add(Body(CellSheetLogic.CellProblemSentence(fams[0], LabelOf), size: 13));
                 foreach (var f in fams.Skip(1)) details.Children.Add(Body("・" + CellSheetLogic.CellProblemSentence(f, LabelOf), size: 13));
                 foreach (var l in _vm.CellDetailLinesFor(i, j, LabelOf)) details.Children.Add(Body(l, size: 13));
-                if (_vm.RelatedCellsLineFor(i, j, partners) is { } related) details.Children.Add(new TextBlock { Text = related, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+                if (_vm.RelatedCellsLineFor(i, j, partners) is { } related) details.Children.Add(new TextBlock { Text = related, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
                 var openLabel = fams.Count >= 2 ? $"関連する問題（ほか{fams.Count - 1}件） ▸" : CellSheetLogic.CellDetailButton;
                 var closeLabel = fams.Count >= 2 ? "関連する問題 ▾" : CellSheetLogic.CellDetailClose;
                 var toggle = new HyperlinkButton { Content = openLabel, MinHeight = 48 };
@@ -3256,7 +3259,7 @@ public sealed partial class ScheduleView : UserControl
                     var searchSlot = new StackPanel();
                     // 主は 1 つ（INV-09）: 人員不足だけのセルは足りない側の人探しが主。
                     var search = Wide(CellSheetLogic.PeekSearchButton, accent: !(shortSide.Contains("covU") && CellSheetLogic.ShortSideFilled(fams)));
-                    var searchNote = new TextBlock { Text = "この日・前後の日・関連する勤務の変更案を比較します。", FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap };
+                    var searchNote = new TextBlock { Text = "この日・前後の日・関連する勤務の変更案を比較します。", FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap };
                     closeCell = () => { searchSlot.Children.Clear(); search.Visibility = Visibility.Visible; searchNote.Visibility = Visibility.Visible; };
                     void OpenCellSearch()
                     {
@@ -3284,7 +3287,7 @@ public sealed partial class ScheduleView : UserControl
             {
                 if (_vm.WishTabInvolvedLineFor(i, j) is { } involved) panel.Children.Add(Body(involved, size: 13));
                 if (zeroCaps.Contains(wish.Value)) panel.Children.Add(Body(CellSheetLogic.WishZeroCapLine(Sym(wish)), size: 13));
-                panel.Children.Add(new TextBlock { Text = pinned ? CellSheetLogic.WishTabPinnedNote : NextActionGuide.WishTabKeepNote, FontSize = 13, TextWrapping = TextWrapping.Wrap, Opacity = 0.8 });
+                panel.Children.Add(new TextBlock { Text = pinned ? CellSheetLogic.WishTabPinnedNote : NextActionGuide.WishTabKeepNote, FontSize = 14, TextWrapping = TextWrapping.Wrap, Opacity = 0.8 });
             }
             if (mode == 0 && status.Severity == CellSeverity.Hard)
             {
@@ -3320,7 +3323,7 @@ public sealed partial class ScheduleView : UserControl
                 if (cur >= 0)
                 {
                     moreOps.Children.Add(Caption(CellSheetLogic.PinTitle));
-                    moreOps.Children.Add(new TextBlock { Text = CellSheetLogic.PinNote, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+                    moreOps.Children.Add(new TextBlock { Text = CellSheetLogic.PinNote, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
                     var pin = new Button { Content = pinned ? "手動固定を外す" : "手動固定する", MinHeight = 48 };
                     pin.Click += (_, _) => { _vm.TogglePin(i, j); Reopen(i, j, 0); };
                     moreOps.Children.Add(pin);
@@ -3345,7 +3348,7 @@ public sealed partial class ScheduleView : UserControl
                     panel.Children.Add(moreToggle);
                     panel.Children.Add(moreOps);
                 }
-                panel.Children.Add(new TextBlock { Text = CellSheetLogic.PickMarksLegend, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+                panel.Children.Add(new TextBlock { Text = CellSheetLogic.PickMarksLegend, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
             }
             if (mode == 1)
             {

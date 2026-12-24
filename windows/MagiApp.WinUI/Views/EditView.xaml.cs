@@ -2878,6 +2878,7 @@ public sealed partial class EditView : UserControl
 
     private void OnSectionNavChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (!_syncingFromModel && SectionNav.SelectedItem is null) { RenderSection(); return; }   // Ctrl＋クリックで選択を外せない
         if (_syncingFromModel || (SectionNav.SelectedItem as ListViewItem)?.Tag is not string key || key == _section) return;
         ShowSection(key);
     }

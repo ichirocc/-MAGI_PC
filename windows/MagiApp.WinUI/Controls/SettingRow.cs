@@ -38,7 +38,16 @@ public sealed class SettingRow : Grid
         SizeChanged += (_, e) => Place(e.NewSize.Width);
     }
 
-    public string Title { get => _title.Text; set => _title.Text = value; }
+    public string Title
+    {
+        get => _title.Text;
+        set
+        {
+            foreach (var c in Children.OfType<Control>())
+                if (_title.Text.Length > 0 && AutomationProperties.GetName(c) == _title.Text) AutomationProperties.SetName(c, value);   // 値で変わる題（同時に計算する数 N）
+            _title.Text = value;
+        }
+    }
 
     public string Note
     {

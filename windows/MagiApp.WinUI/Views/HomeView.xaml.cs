@@ -34,7 +34,7 @@ public sealed partial class HomeView : UserControl
     private long _autoFixHard = -1;
 
     /// <summary>「途中経過を見る」の開閉と、前回描いた途中盤面（赤枠＝今回変化、の比較元）。</summary>
-    private bool _liveOpen;
+    private bool _liveOpen = true;   // 作成中のホームはほかに出すものが無いので、開いておく
     private IReadOnlyList<IReadOnlyList<int>>? _livePrev;
 
     public HomeView(MagiViewModel vm, MainWindow window)
@@ -128,12 +128,12 @@ public sealed partial class HomeView : UserControl
         if (AgentText.PendingLineFor(ui, _vm.RelaxTrialFor() is not null) is { } pending)
         {
             AgentHost.Children.Add(new TextBlock { Text = pending, TextWrapping = TextWrapping.Wrap, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            AgentHost.Children.Add(new TextBlock { Text = AgentText.ResumeNote, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+            AgentHost.Children.Add(new TextBlock { Text = AgentText.ResumeNote, TextWrapping = TextWrapping.Wrap, FontSize = 14 });
         }
         if (_agentStepsOpen)
-            AgentHost.Children.Add(new TextBlock { Text = AgentText.SoftDetail(rec), TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+            AgentHost.Children.Add(new TextBlock { Text = AgentText.SoftDetail(rec), TextWrapping = TextWrapping.Wrap, FontSize = 14 });
         if (_agentStepsOpen)
-            for (var k = 0; k < rec.Steps.Count; k++) AgentHost.Children.Add(new TextBlock { Text = $"{k + 1}. {rec.Steps[k]}", TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+            for (var k = 0; k < rec.Steps.Count; k++) AgentHost.Children.Add(new TextBlock { Text = $"{k + 1}. {rec.Steps[k]}", TextWrapping = TextWrapping.Wrap, FontSize = 14 });
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var steps = SurfaceText.On(new HyperlinkButton { MinHeight = 48 }, fg);
         Disclosure.Set(steps, "当てた手", _agentStepsOpen);
@@ -250,8 +250,8 @@ public sealed partial class HomeView : UserControl
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
             var text = new StackPanel();
             text.Children.Add(new TextBlock { Text = (c.Held ? $"【{ConsultList.HeldLabel}】" : "") + c.Subject, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-            text.Children.Add(new TextBlock { Text = c.Note, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
-            if (note is not null) text.Children.Add(new TextBlock { Text = note, FontSize = 13, Foreground = BrushOf("MagiErrorBrush"), TextWrapping = TextWrapping.Wrap });
+            text.Children.Add(new TextBlock { Text = c.Note, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+            if (note is not null) text.Children.Add(new TextBlock { Text = note, FontSize = 14, Foreground = BrushOf("MagiErrorBrush"), TextWrapping = TextWrapping.Wrap });
             // 回答は記録だけ（了承でも違反は減らさない）。押すたびに 回答待ち→了承→不可（Kotlin ConsultCard）。
             var answer = new HyperlinkButton { Content = ConsultList.AnswerLine(c, _vm.ConsultAnswerOf(c)), MinHeight = 44, Padding = new Thickness(0) };
             answer.Click += (_, _) => _vm.CycleConsultAnswer(c);
@@ -1089,7 +1089,7 @@ public sealed partial class HomeView : UserControl
                         panel.Children.Add(b);
                         var impact = FixOutcomeText.GuidedCandidateImpact(fromSym,
                             fromK is { } gk2 ? ui.Schedule[c.StaffIndex].Count(v => v == gk2) : 0, fromK is { } gk3 ? _vm.StaffCellLimits(c.StaffIndex, gk3).Lo : null);
-                        if (impact is not null) panel.Children.Add(new TextBlock { Text = impact, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+                        if (impact is not null) panel.Children.Add(new TextBlock { Text = impact, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
                     }
                     if (cands.Count > GuidedFixRules.GuidedFixPreview)
                     {
@@ -1341,7 +1341,7 @@ public sealed partial class HomeView : UserControl
                 Text = CellSheetLogic.ShortageRowTag(infeasible, s.BlockedNow),
                 Style = StyleOf("MagiLabelMediumTextStyle"), VerticalAlignment = VerticalAlignment.Center,
                 // [3.716.0] Android と同じ 3 色: 担当が足りない＝赤、今の希望では埋まらない＝橙、動かせば埋まる＝青。
-                Foreground = infeasible ? BrushOf("MagiErrorBrush") : s.BlockedNow ? new SolidColorBrush(ColorHex.Parse(MagiAccent.Orange, Colors.Gray)) : BrushOf("MagiPrimaryBrush"),
+                Foreground = infeasible ? BrushOf("MagiErrorBrush") : s.BlockedNow ? BrushOf("MagiOnWarnContainerBrush") : BrushOf("MagiPrimaryBrush"),
             };
             Grid.SetColumn(chip, 1);
             head.Children.Add(chip);
@@ -1518,15 +1518,15 @@ public sealed partial class HomeView : UserControl
         }
         // [Android 3.704.0 P-1] 上は必須違反・相談・保存（未評価なら評価も）、要調整と注記は「詳しく」に畳む。要対応を上・済みを下（3.727.1）。
         foreach (var r in CellSheetLogic.PreDistributionOrder(PreDistributionCheck.Top(rows))) panel.Children.Add(RowView(r));
-        panel.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 13, Opacity = 0.75, Text = PreDistributionCheck.EdgeFoot });
+        panel.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14, Opacity = 0.75, Text = PreDistributionCheck.EdgeFoot });
         var details = new StackPanel { Spacing = 8 };
         foreach (var r in CellSheetLogic.PreDistributionOrder(PreDistributionCheck.Details(rows))) details.Children.Add(RowView(r));
-        details.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 13, Opacity = 0.75, Text = PreDistributionCheck.MonthEdgeNote });
-        details.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 13, Opacity = 0.75, Text = PreDistributionCheck.Note });
+        details.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14, Opacity = 0.75, Text = PreDistributionCheck.MonthEdgeNote });
+        details.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14, Opacity = 0.75, Text = PreDistributionCheck.Note });
         panel.Children.Add(new Expander { Header = "詳しく", Content = details, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch });
         var title = new StackPanel();
         title.Children.Add(new TextBlock { Text = CellSheetLogic.PreDistTitle });
-        title.Children.Add(new TextBlock { Text = PreDistributionCheck.PeriodLine(_vm.Ui), FontSize = 13, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
+        title.Children.Add(new TextBlock { Text = PreDistributionCheck.PeriodLine(_vm.Ui), FontSize = 14, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot, Title = title, Content = new ScrollViewer { Content = panel },

@@ -80,6 +80,7 @@ public sealed partial class SettingsView : UserControl
 
     private void OnSectionNavChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (SectionNav.SelectedItem is null) SectionNav.SelectedItem = e.RemovedItems.FirstOrDefault();   // Ctrl＋クリックで選択を外せない
         if ((SectionNav.SelectedItem as ListViewItem)?.Tag is not string key) return;
         foreach (var (pane, tag) in new (FrameworkElement, string)[] { (CalcPane, "calc"), (DisplayPane, "display"), (DataPane, "data"), (AdvancedPane, "advanced"), (LogPane, "log") })
             pane.Visibility = tag == key ? Visibility.Visible : Visibility.Collapsed;
@@ -155,7 +156,7 @@ public sealed partial class SettingsView : UserControl
             // [2026-09-02, 配線] RestorePreviousData（フェーズ9で移植・テスト済み）はこれまで
             // 呼び出し口が無かった。Ui.PrevBackupAvailable（「データを開く」直前の1世代退避が
             // 存在するか）が false の間はボタンごと隠す＝押しても何も起きないボタンを見せない。
-            RestorePreviousDataButton.Visibility = ui.PrevBackupAvailable ? Visibility.Visible : Visibility.Collapsed;
+            RestorePreviousDataRow.Visibility = ui.PrevBackupAvailable ? Visibility.Visible : Visibility.Collapsed;
             RestorePreviousDataButton.IsEnabled = !ui.Running;
             NewBlankDataButton.IsEnabled = !ui.Running;
 
@@ -353,7 +354,7 @@ public sealed partial class SettingsView : UserControl
             var selected = string.Equals(hex, currentHex?.Trim(), StringComparison.OrdinalIgnoreCase);
             var tile = new Button
             {
-                Width = 32, Height = 32, MinWidth = 0, MinHeight = 0, Padding = new Thickness(0), CornerRadius = new CornerRadius(16),
+                Width = 44, Height = 44, Padding = new Thickness(0), CornerRadius = new CornerRadius(22),
                 Background = new SolidColorBrush(ColorHex.Parse(hex, Colors.Gray)),
                 BorderBrush = selected ? (Brush)Application.Current.Resources["MagiPrimaryBrush"] : new SolidColorBrush(Colors.Gray),
                 BorderThickness = new Thickness(selected ? 3 : 1),
@@ -381,7 +382,7 @@ public sealed partial class SettingsView : UserControl
 
         var customTile = new Button
         {
-            Width = 32, Height = 32, MinWidth = 0, MinHeight = 0, Padding = new Thickness(0), CornerRadius = new CornerRadius(16),
+            Width = 44, Height = 44, Padding = new Thickness(0), CornerRadius = new CornerRadius(22),
             Background = new SolidColorBrush(Colors.Transparent),
             BorderBrush = new SolidColorBrush(Colors.Gray), BorderThickness = new Thickness(1),
             Content = new TextBlock { Text = "+", FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },

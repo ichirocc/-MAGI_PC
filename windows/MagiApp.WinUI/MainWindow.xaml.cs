@@ -510,7 +510,7 @@ public sealed partial class MainWindow : Window
         // [3.713.0] 最初は「Nか所変わります」と変わるセルの行だけ（top）。目的・回数・判断材料・注記は「詳しく」の中（body）。
         var top = new StackPanel { Spacing = 6 };
         var body = new StackPanel { Spacing = 6, Visibility = Visibility.Collapsed };
-        TextBlock Caption(string t) => new() { Text = t, FontSize = 12, Opacity = 0.8 };
+        TextBlock Caption(string t) => new() { Text = t, FontSize = 14, Opacity = 0.8 };
         TextBlock Line(string t, bool bold = false, double size = 14) => new()
             { Text = t, FontSize = size, TextWrapping = TextWrapping.Wrap, FontWeight = bold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal };
         if (p.ApplyError is { } err)
@@ -584,8 +584,8 @@ public sealed partial class MainWindow : Window
         body.Children.Add(Line("・" + wishLine, size: 13));
         if (caution is not null) body.Children.Add(Line("・" + caution, size: 13));
         body.Children.Add(Line("・" + consultLine, size: 13));
-        body.Children.Add(new TextBlock { Text = ChainFixPreview.PreviewGateNote, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
-        body.Children.Add(new TextBlock { Text = CellSheetLogic.ConsultNotContactNote, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(new TextBlock { Text = ChainFixPreview.PreviewGateNote, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(new TextBlock { Text = CellSheetLogic.ConsultNotContactNote, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
         if (consulted) top.Children.Add(TagChip.Create(ConsultList.Done, MagiEngine.V6.MagiAccent.Orange));   // 相談済み＝札で返し、第 2 ボタンは出さない
         var schedule = _tabCache.TryGetValue("schedule", out var sv) ? sv as ScheduleView : null;
         var backToFixes = false;
@@ -738,12 +738,12 @@ public sealed partial class MainWindow : Window
         // [Android 3.683.0] 期間・人数・時間の 1 行と登録条件の 1 行を先に。担当者が判断するのは、ここと作成後の問題の対応。
         panel.Children.Add(new TextBlock { Text = CellSheetLogic.PreRunPlanLine(ui.StartDate, ui.Days, ui.Staff, ui.BudgetSec,
             MagiEngine.V6.V6FinalPort.PostReserveSec + MagiEngine.V6.V6FinalPort.ChainReserveSec), TextWrapping = TextWrapping.Wrap });
-        panel.Children.Add(new TextBlock { Text = CellSheetLogic.PreRunConditionLine(t.FloorRows.Count, t.RerunRows.Count, sum.WishOverCaps.Count, ui.ManualPins.Count), FontSize = 13, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
-        if (ui.PreRunRepeatHint is { } hint) panel.Children.Add(new TextBlock { Text = hint, FontSize = 13, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = CellSheetLogic.PreRunConditionLine(t.FloorRows.Count, t.RerunRows.Count, sum.WishOverCaps.Count, ui.ManualPins.Count), FontSize = 14, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
+        if (ui.PreRunRepeatHint is { } hint) panel.Children.Add(new TextBlock { Text = hint, FontSize = 14, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
         Action? after = null;
         var toConditions = false;   // 設定へ着地する閉じ方＝「条件を確認する」として記録する（Kotlin onOpenLanding/onFixData）
         void Head(string text) => panel.Children.Add(new TextBlock { Text = "■ " + text, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
-        void Note(string text) => panel.Children.Add(new TextBlock { Text = text, FontSize = 13, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
+        void Note(string text) => panel.Children.Add(new TextBlock { Text = text, FontSize = 14, Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
         void Link(string label, Action go)
         {
             var b = new HyperlinkButton { Content = label, MinHeight = 44 };
@@ -767,7 +767,7 @@ public sealed partial class MainWindow : Window
                     // [3.644.0] セルを持たない行は、その原因の入力箇所へ（押す前に行き先を 1 行で示す）。
                     var text = new StackPanel();
                     text.Children.Add(new TextBlock { Text = r.Text, TextWrapping = TextWrapping.Wrap });
-                    text.Children.Add(new TextBlock { Text = "→ " + GuidedFixRules.LandingButtonLabel(l), FontSize = 13, Opacity = 0.8 });
+                    text.Children.Add(new TextBlock { Text = "→ " + GuidedFixRules.LandingButtonLabel(l), FontSize = 14, Opacity = 0.8 });
                     var b = new HyperlinkButton { Content = text, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, MinHeight = 44 };
                     b.Click += (_, _) => { after = () => GoEditLandingFrom(l, PreRunReturn()); toConditions = true; dialog.Hide(); };
                     main = b;

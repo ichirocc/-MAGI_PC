@@ -124,7 +124,7 @@
                             <controls:SettingRow Title="問題がないか調べる">
                                 <Button x:Name="CheckProblemsButton" Content="調べる" Click="OnCheckProblemsClick" AutomationProperties.Name="問題がないか調べる" MinWidth="112" />
                             </controls:SettingRow>
-                            <controls:SettingRow Title="「データを開く」前の状態に戻す">
+                            <controls:SettingRow x:Name="RestorePreviousDataRow" Title="「データを開く」前の状態に戻す">
                                 <Button x:Name="RestorePreviousDataButton" Content="戻す" Click="OnRestorePreviousDataClick" AutomationProperties.Name="「データを開く」前の状態に戻す" MinWidth="112" />
                             </controls:SettingRow>
                             <controls:SettingRow Title="新規作成（空のデータから始める）">
@@ -167,7 +167,7 @@
                         <StackPanel Style="{StaticResource MagiCardStackStyle}">
                             <TextBlock Text="計算のしかた" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
                             <controls:SettingRow x:Name="WorkersRow" Title="同時に計算する数">
-                                <Slider x:Name="WorkersSlider" Minimum="1" Maximum="16" StepFrequency="1" Width="240" ValueChanged="OnWorkersChanged" />
+                                <Slider x:Name="WorkersSlider" Minimum="1" Maximum="16" StepFrequency="1" Width="240" MinHeight="44" ValueChanged="OnWorkersChanged" />
                             </controls:SettingRow>
                             <controls:SettingRow x:Name="AgentAutoRow">
                                 <ToggleSwitch x:Name="AgentAutoToggle" OnContent="ON" OffContent="OFF" Toggled="OnAgentAutoToggled" />
