@@ -94,6 +94,14 @@
                         <Button x:Name="IssuesGoEditButton" Content="設定・希望を編集する" HorizontalAlignment="Left" Click="OnIssuesGoEditClick" />
                     </StackPanel>
 
+                    <!-- 必須違反の原因（CP-SAT が証明した最小の組、Kotlin原本 HardCauseCard）。求めた盤面と条件のままの間だけ出す。 -->
+                    <StackPanel x:Name="HardCauseSection" Style="{StaticResource MagiCardStackStyle}">
+                        <TextBlock x:Name="HardCauseTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
+                        <TextBlock x:Name="HardCauseLead" Style="{StaticResource MagiBodyMediumTextStyle}" TextWrapping="Wrap" Opacity="0.8" />
+                        <StackPanel x:Name="HardCauseList" Spacing="8" />
+                        <Button x:Name="HardCauseMoreButton" MinHeight="48" FontSize="14" Click="OnHardCauseMoreClick" />
+                    </StackPanel>
+
                     <!-- [phase9 #20] 期間の制約(c1)がなぜ直せなかったか（Kotlin原本 C1PlateauCard）。観測が無ければ「原因未確定」とだけ言う。 -->
                     <StackPanel x:Name="C1PlateauSection" Style="{StaticResource MagiCardStackStyle}">
                         <TextBlock x:Name="C1Title" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />

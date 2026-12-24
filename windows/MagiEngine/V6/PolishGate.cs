@@ -131,6 +131,12 @@ public static class PolishGate
     /// <summary>[Android 3.727.19 同期] 膜の細胞 LNS（<see cref="MembraneCellLns"/>）を後処理の最終段に入れるか。既定 true（Android 3.727.20）。</summary>
     public static volatile bool MembraneCellLns = true;
 
+    /// <summary>[Android <c>cpsatCoRun</c>] 作成と同時に CP-SAT（OR-Tools）を走らせ、下限・証明と良い盤面をもらうか。既定 true。</summary>
+    public static volatile bool CpsatCoRun = true;
+
+    /// <summary>[Android <c>cpsatCohortPolish</c>] 出来上がった勤務表を、最後に 3 人の組と日の窓ごとに CP-SAT で解き直すか。既定 true。</summary>
+    public static volatile bool CpsatCohortPolish = true;
+
     /// <summary>[Android 同名] シーソーの Path Relinking（<see cref="SeesawRelink"/>、docs/seesaw.md §6.3）を後処理の後に入れ、交換の候補を「他の案」にする。既定 <b>false</b>（測ってから採否）。</summary>
     public static volatile bool SeesawRelink = false;
 

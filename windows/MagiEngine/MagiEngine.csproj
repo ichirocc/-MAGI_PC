@@ -18,4 +18,9 @@
                        ReferenceOutputAssembly="false" />
   </ItemGroup>
 
+  <!-- CP-SAT（OR-Tools、Apache-2.0）。Android の magi_native へ組み込んでいる版（v9.12）と同じにする。 -->
+  <ItemGroup>
+    <PackageReference Include="Google.OrTools" Version="9.12.4544" />
+  </ItemGroup>
+
 </Project>

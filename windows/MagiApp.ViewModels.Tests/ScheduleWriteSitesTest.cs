@@ -14,6 +14,7 @@ public class ScheduleWriteSitesTest
         "RunV6FullOptimizeCoreAsync", "RunSoftPolishCoreAsync", "RunInBackgroundCoreAsync", "ApplyBgResult",   // 最適化の採用
         "GenerateSmartInitialCoreAsync", "ApplyAlternative", "ApplyWishes",   // 下書き・別案・希望の反映
         "ApplyGroupEqualize",   // グループ内の回数をそろえる（希望の反映と同じく押して上書き。EqualizeGroupCounts が裏で計算して呼ぶ）
+        "EqualizeAndResolveCoreAsync",   // そろえたあと、回数を固定して組み直す（押した操作。違反の前後は結果の文が言う）
         "ApplyStructure", "ApplyStructureWithMessage",                   // 編集タブ
         "RelaxAndApply", "RestoreBeforeRelax", "Restore",                // 設定の緩和と、その事後確認・保存失敗の復旧（Restore＝RelaxRollback の控え）
         "ApplyFixSuggestion",                                            // 改善手（FixApplyGate を通る）

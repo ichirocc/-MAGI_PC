@@ -81,22 +81,30 @@ public static partial class V6FinalPort
     /// このファイル（<c>V6HotfixPasses</c> の外）から参照するには完全修飾が要る。
     /// </summary>
     /// <summary>探索がどう終わったか（画面の説明用、Kotlin <c>StopKind</c>、3.643.0）。採否・探索・早期終了には配線しない。種別の決め方は <see cref="StopKindOf"/>。</summary>
-    public enum StopKind { Deadline, PlateauFloor, WishFloor, C3nWallCertified, C3nWallEmpirical, NormalStall }
+    public enum StopKind { Deadline, PlateauFloor, WishFloor, HardFloorProven, C3nWallCertified, C3nWallEmpirical, NormalStall }
 
     /// <summary>Kotlin <c>V6FinalPort.StopSummary</c>: 早期終了の有無・種別・使用秒・予算秒・探索終了時の無改善秒・残る必須件数。
-    /// PinHold＝回数固定を優先して残した必須（固定をゆるめれば上限 0 の日に置いて減る）。Kotlin の <c>provenHard</c>・<c>capDays</c> は CP-SAT の証明の文だけが読む＝C# には無い。</summary>
-    public sealed record StopSummary(bool EarlyStop, StopKind Kind, int UsedSec, int BudgetSec, int StalledSec, int RemainingHard, DayCapHardRelief.PinHold? PinHold = null);
+    /// PinHold＝回数固定を優先して残した必須（固定をゆるめれば上限 0 の日に置いて減る）。ProvenHard＝早く終えた根拠にした必須の最少（<see cref="StopKind.HardFloorProven"/> のときだけ。上限 0 の日に置かない範囲の件数＝
+    /// 最終段がその日に置いて減らすと RemainingHard はこれより少ない）。CapDays＝上限 0 の日がある。</summary>
+    public sealed record StopSummary(bool EarlyStop, StopKind Kind, int UsedSec, int BudgetSec, int StalledSec, int RemainingHard,
+        DayCapHardRelief.PinHold? PinHold = null, int? ProvenHard = null, bool CapDays = false);
+
+    /// <summary>採用した勤務表の根拠: 必須の件数の下限（証明済みか）と、重み（WeightedScore）の下限・ギャップ。下限は必ず実際の値以下（Kotlin <c>BoundSummary</c>）。
+    /// CapDays＝上限 0 の日がある（下限はその日に置かない範囲のもの）。</summary>
+    public sealed record BoundSummary(long HardBound, bool HardProven, long WeightedBound, double AdoptedWeighted, double? Gap, bool StoppedByGap, bool CapDays = false);
 
     /// <summary>
-    /// 終わり方の種別（Kotlin <c>stopKindOf</c>、Android 3.727.168）。条件と順序は Watchdog 行の「実効閾値の種別」と同じ（人員不足の床 → 希望衝突の床 → c3n 壁 → 通常。CP-SAT の証明は C# に無い）。
-    /// ただし <paramref name="reliefCut"/>＝上限 0 の日の救済（<see cref="DayCapHardRelief"/>）が必須を減らした回は先に分ける: 「床」「壁」は上限 0 の日に置かない前提＝残った必須の説明にならない。
+    /// 終わり方の種別（Kotlin <c>stopKindOf</c>、Android 3.727.168）。条件と順序は Watchdog 行の「実効閾値の種別」と同じ（人員不足の床 → 希望衝突の床 → CP-SAT の証明 → c3n 壁 → 通常）。
+    /// ただし <paramref name="reliefCut"/>＝上限 0 の日の救済（<see cref="DayCapHardRelief"/>）が必須を減らした回は先に分ける: 「床」「壁」は上限 0 の日に置かない前提＝残った必須の説明にならない
+    /// （証明 <paramref name="floorProven"/> だけは「置かない範囲の最少」として言える＝<see cref="StopSummary.ProvenHard"/>）。
     /// 壁は最終盤面の診断で証明相当（全セル希望固定）と経験的に分ける。
     /// </summary>
-    internal static StopKind StopKindOf(bool fired, bool reliefCut, bool covUFloor, bool wishFloor, bool wall, Func<bool> wallCertified) =>
+    internal static StopKind StopKindOf(bool fired, bool reliefCut, bool floorProven, bool covUFloor, bool wishFloor, bool wall, Func<bool> wallCertified) =>
         !fired ? StopKind.Deadline
-        : reliefCut ? StopKind.NormalStall
+        : reliefCut ? (floorProven ? StopKind.HardFloorProven : StopKind.NormalStall)
         : covUFloor ? StopKind.PlateauFloor
         : wishFloor ? StopKind.WishFloor
+        : floorProven ? StopKind.HardFloorProven
         : wall ? (wallCertified() ? StopKind.C3nWallCertified : StopKind.C3nWallEmpirical)
         : StopKind.NormalStall;
 
@@ -114,7 +122,9 @@ public static partial class V6FinalPort
         /// <summary>この実行の所要時間の内訳。最適化以外の操作では null。</summary>
         TimeSummary? Time = null,
         /// <summary>回数固定だけが止めた手: 後処理の記録（その盤面を採ったときだけ＝<see cref="Post"/> と同じ）と、上限 0 の日の救済の記録。無ければ null。</summary>
-        PinBlockAttribution? PinBlocks = null)
+        PinBlockAttribution? PinBlocks = null,
+        /// <summary>CP-SAT の下限とギャップ。CP-SAT を使わなかった実行では null。</summary>
+        BoundSummary? Bound = null)
     {
         public IReadOnlyList<int[][]> Alternatives { get; init; } = Alternatives ?? Array.Empty<int[][]>();
     }

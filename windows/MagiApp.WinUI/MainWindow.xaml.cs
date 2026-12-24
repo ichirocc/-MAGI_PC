@@ -314,7 +314,7 @@ public sealed partial class MainWindow : Window
         {
             string label, bg, fg;
             var status = CellSheetLogic.BoardStatusLines(ui.EngineRan, ui.HasResult, ui.CheckRev > 0, ui.BestHard, ui.BestSoft, ui.Breakdown, ui.RanBeforeEdit);
-            if (ui.Running) (label, bg, fg) = (AnalysisTriage.RunningBadgeLabel(ui.Breakdown, ui.BestHard), "MagiPrimaryContainerBrush", "MagiOnPrimaryContainerBrush");
+            if (ui.Running) (label, bg, fg) = (AnalysisTriage.RunningBadgeLabel(ui.Breakdown, ui.BestHard, ui.Equalizing), "MagiPrimaryContainerBrush", "MagiOnPrimaryContainerBrush");
             else if (ui.HasResult && ui.BestHard == 0) (label, bg, fg) = (CellSheetLogic.ReadyBadgeLabel(ui.BestSoft, ui.Breakdown), "MagiTertiaryContainerBrush", "MagiOnTertiaryContainerBrush");
             else if (ui.HasResult) (label, bg, fg) = ($"必須違反 {DisplaySnapshots.DisplayHardText(ui)}", "MagiErrorContainerBrush", "MagiOnErrorContainerBrush");
             else (label, bg, fg) = (status.Second, "MagiSurfaceVariantBrush", "MagiOnSurfaceVariantBrush");
@@ -449,7 +449,8 @@ public sealed partial class MainWindow : Window
                 // 「設定へ」は種類に対応する節（回数→③・決まり→⑤）、必要人数・希望・種類なしは月次条件の先頭（3.646.0 L04）。
                 // セルの行は巡回と同じくそのセルのシートを開く（Android 3.705.0）。
                 "analysis" => new AnalysisView(_vm, OpenCellSheet, kind => GoEditLandingFrom(
-                    VioBuckets.YearSectionForIssueKind(kind) is { } sec ? new EditLanding(2, sec) : null, new EditReturn("問題の一覧", EditReturn.Analysis))),
+                    VioBuckets.YearSectionForIssueKind(kind) is { } sec ? new EditLanding(2, sec) : null, new EditReturn("問題の一覧", EditReturn.Analysis)),
+                    (landing, title) => GoEditLandingFrom(landing, new EditReturn(title, EditReturn.Analysis))),
                 "settings" => new SettingsView(_vm, this),
                 _ => PlaceholderTab(tag),
             };

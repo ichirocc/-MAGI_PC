@@ -15,7 +15,7 @@ public sealed record StopExplanation(string Line, StopNext Next)
         var used = $"使った時間 {s.UsedSec} 秒・組む時間 {s.BudgetSec} 秒";
         // 必須 0 なら早く終えた理由は言わない（結果カードの見出しで足りる）。
         if (s.RemainingHard == 0) return null;
-        // 回数固定を優先して残した必須は、種別の説明より先に言う（床・壁の文は「もう減らせない」と読める、Android 3.727.170）。合計は人員不足の人数も 1 件ずつ数える。
+        // 回数固定を優先して残した必須は、種別の説明より先に言う（床・壁・証明の文は「もう減らせない」と読める、Android 3.727.170）。合計は人員不足の人数も 1 件ずつ数える。
         if (s.PinHold is { } h)
         {
             var lead = s.Kind == V6FinalPort.StopKind.Deadline ? $"組む時間（{s.BudgetSec} 秒）いっぱい探しました" : $"{s.UsedSec} 秒で終えました";
@@ -34,6 +34,15 @@ public sealed record StopExplanation(string Line, StopNext Next)
                 new StopExplanation($"{s.UsedSec} 秒で終えました。残る必須違反 {hard}は担当できる職員が足りない人員不足です。担当条件か職員を見直してください。", StopNext.ReviewStaffing),
             V6FinalPort.StopKind.WishFloor =>
                 new StopExplanation($"{s.UsedSec} 秒で終えました。残る必須違反 {hard}は同時に満たせない希望によるものです。希望の調整が必要です。", StopNext.ReviewWishes),
+            // 証明したのは「上限 0 の日に置かない」範囲の最少。最終段がその日に置いて減らしたら、残った件数の証明ではない（残りをもう減らせないとは言わない）。
+            //   証明の件数は人員不足の人数も 1 件ずつ数えた合計＝比べる残りも同じ数え方で言い、単位ごとの内訳は括弧で添える。
+            V6FinalPort.StopKind.HardFloorProven when s.ProvenHard is { } proven && s.RemainingHard < proven =>
+                new StopExplanation($"{s.UsedSec} 秒で終えました。上限 0 の日に置かない範囲では必須違反 {proven} 件が最少と証明できたので、上限 0 の日に置いて {s.RemainingHard} 件まで減らしました" +
+                    (hard == $"{s.RemainingHard}件" ? "" : $"（残りは {hard}）") + "。希望か、上限 0 の日の見直しが必要です。", StopNext.ReviewWishes),
+            V6FinalPort.StopKind.HardFloorProven =>
+                new StopExplanation($"{s.UsedSec} 秒で終えました。残る必須違反 {hard}は" +
+                    (s.CapDays ? "、上限 0 の日に置かない範囲ではこれ以上減らせないと証明済みで、上限 0 の日に置いても減らせませんでした" : "これ以上減らせないと証明済みです") +
+                    "（希望・必要人数・担当の組み合わせで同時に満たせない）。希望の調整が必要です。", StopNext.ReviewWishes),
             V6FinalPort.StopKind.C3nWallCertified =>
                 new StopExplanation($"{s.UsedSec} 秒で終えました。残る必須違反 {hard}は希望で固定された禁止の並びです。希望の調整が必要です。", StopNext.ReviewWishes),
             V6FinalPort.StopKind.C3nWallEmpirical =>
@@ -64,4 +73,20 @@ public sealed record StopExplanation(string Line, StopNext Next)
 
     private static DayCapHardRelief.PinNeed? PinNeedOf(PinTargetView t, V6FinalPort.StopSummary? s) =>
         s?.PinHold?.Pins.FirstOrDefault(n => n.Staff == t.Staff && n.Shift == t.Shift);
+
+    /// <summary>
+    /// 採用した勤務表の根拠の一行（Kotlin <c>boundLineOf</c>、CP-SAT）。必須の件数が証明済みの最少と同じなら「これ以上減らせない」（上限 0 の日があれば「その日に置かない範囲では最少」）、
+    /// 重みのギャップがあれば「最良との差は多くても X%」。下限は fair を実際の値以下の近似で数える＝ギャップは実際より大きく出る（「多くても」）。言えることが無ければ null。
+    /// </summary>
+    public static string? BoundLineOf(V6FinalPort.BoundSummary? b, int hard)
+    {
+        if (b is null) return null;
+        var parts = new List<string>(2);
+        if (b.HardProven && b.HardBound == hard)
+            parts.Add(hard == 0 ? "必須違反なし"
+                : b.CapDays ? $"必須違反 {hard} 件は、上限 0 の日に置かない範囲では最少と証明済み" : $"必須違反 {hard} 件はこれ以上減らせないと証明済み");
+        if (b.Gap is { } g)
+            parts.Add(g <= 0.01 ? "最良との差は 1% 以下" : $"最良との差は多くても {(g * 100).ToString("F1", System.Globalization.CultureInfo.InvariantCulture)}%");
+        return parts.Count == 0 ? null : "根拠: " + string.Join("・", parts);
+    }
 }

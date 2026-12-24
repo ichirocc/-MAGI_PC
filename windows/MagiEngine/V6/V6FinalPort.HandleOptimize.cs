@@ -348,6 +348,48 @@ public static partial class V6FinalPort
         //   測定の基準腕（[PolishGate.C3nWallLegacy]）は HEAD と同じ判定（[C3nWallProof.Legacy]）。
         bool C3nWallProven() => PolishGate.C3nWallLegacy ? wallProof.Legacy() : wallProof.Bound();
 
+        // [CP-SAT 併走] 下限・ギャップを得て、差が 1% 以下（必須は証明済みの最少と同じ件数）なら予算の途中でも止める。
+        //   モデルは既定の採点（quantitativeRangeEval=false）だけを表す。
+        var cpsat = PolishGate.CpsatCoRun && !quantitativeRangeEval && CpsatBridge.Available ? new CpsatCoRun(baseProblem) : null;
+        var cpsatLock = new object();
+        long cpsatPolledAt = 0L;
+        var cpsatGapHit = false;
+        // 併走の CP-SAT が必須の最少を証明し、いまの最良がその件数＝必須はもう減らない（ほかの床と同じく頭打ちとみなす）。
+        var cpsatHardFloorReached = false;
+        // CP-SAT が自分の前の盤面より良い勤務表を出した最後の時刻。停滞は探索と CP-SAT の両方が改善しなくなってから。
+        //   良し悪しはチェッカーで採点して比べる（CP-SAT の返す重みは fair を含まない）。
+        long cpsatImprovedAt = 0L;
+        var cpsatClockResets = 0;
+        int[][]? cpsatSeenBoard = null;
+        ViolationReport? cpsatSeenReport = null;
+        bool CpsatGapReached(long now)
+        {
+            if (cpsat is null) return false;
+            lock (cpsatLock)
+            {
+                if (cpsatGapHit || now - cpsatPolledAt < 1_000L) return cpsatGapHit;
+                cpsatPolledAt = now;
+                var snap = cpsat.Poll();
+                if (snap.Hard >= 0 && snap.Board is { } board && !ReferenceEquals(board, cpsatSeenBoard))
+                {
+                    cpsatSeenBoard = board;
+                    var r = UnifiedViolationChecker.Check(state, board);
+                    if (cpsatSeenReport is null || UnifiedViolationChecker.BetterReport(r, cpsatSeenReport))
+                    {
+                        cpsatSeenReport = r; Volatile.Write(ref cpsatImprovedAt, now); cpsatClockResets++;
+                        // 途中経過（と復旧の退避）へ。探索の最良より良いときだけ置き換わる（PublishLiveBest が比べる）
+                        if (!cancellationToken.IsCancellationRequested && baseProblem.HoldsManualPins(board) && baseProblem.KeepsWishPins(cappedInput, board)) V6NativeOptimizer.PublishLiveBest(r, board);
+                    }
+                }
+                if (wd.BestReport is not { } best) return false;
+                var atFloor = snap.HardProven && snap.HardBound >= 0 && best.Hard == snap.HardBound;
+                Volatile.Write(ref cpsatHardFloorReached, atFloor);
+                if (atFloor && CpsatCoRun.Gap(best.WeightedScore, snap.WeightedBound) is { } g && g <= CpsatGapStop) cpsatGapHit = true;
+                return cpsatGapHit;
+            }
+        }
+        bool CpsatFloor() => PolishGate.FloorShortStall && Volatile.Read(ref cpsatHardFloorReached);
+
         bool ShouldStop()
         {
             var now = NowMs();
@@ -362,11 +404,12 @@ public static partial class V6FinalPort
                 now - wd.LastBestImproveMs > stallHardMs && C3nWallProven();
             var effStall = EffectiveStallMs(
                 wd.BestHard, hardFloor, nonCovU, wd.BestNonCovUAllC3n, wall, stallHardMs, stallMs,
-                wishOn && wd.BestHard == wishFloorLogged && BestWishReached(),
+                (wishOn && wd.BestHard == wishFloorLogged && BestWishReached()) || CpsatFloor(),
                 floorShort: PolishGate.FloorShortStall);
             if (now >= searchDeadlineMs || cancellationToken.IsCancellationRequested) return true;
+            if (CpsatGapReached(now)) return true;
             if (WatchdogStagnationFired(now, startMs, minRunMs, Volatile.Read(ref lastPhaseChangeMs), phaseGraceMs,
-                    wd.LastBestImproveMs, effStall))
+                    Math.Max(wd.LastBestImproveMs, Volatile.Read(ref cpsatImprovedAt)), effStall))
             {
                 // 判定の世代のままなら確定する。判定後に改善が届いていれば発火しない（ProgressWatch の Observe と同じロック）。
                 bool fired;
@@ -375,7 +418,7 @@ public static partial class V6FinalPort
                     fired = wd.FireIfGeneration(gen, now, Volatile.Read(ref observedIters),
                         byOverride: now - Volatile.Read(ref lastPhaseChangeMs) <= phaseGraceMs, wall: wall);
                 }
-                if (fired) Volatile.Write(ref e0Fired, wishOn && wd.BestHard == wishFloorLogged && BestWishReached());
+                if (fired) Volatile.Write(ref e0Fired, (wishOn && wd.BestHard == wishFloorLogged && BestWishReached()) || CpsatFloor());
                 return fired;
             }
             return false;
@@ -389,6 +432,9 @@ public static partial class V6FinalPort
         bool E0bSkip() => wishFloorMode == WishFloorMode.E0B && wd.StagnationFired && Volatile.Read(ref e0Fired);
         bool PostShouldStop() => NowMs() >= hardDeadlineMs || cancellationToken.IsCancellationRequested || E0bSkip();
 
+        cpsat?.Start(cappedInput, Math.Max((searchDeadlineMs - NowMs()) / 1000.0, 1.0), CpsatWorkers, optsR.Seed);
+        // 併走の途中で例外（停止・失敗）になっても CP-SAT を走らせたまま置いていかない。止める合図だけで待たない。
+        using var cpsatGuard = new StopOnDispose(cpsat);
         var tFirst0 = NowMs();
         var first = await V6NativeOptimizer.Optimize(state, sched, optsR, ShouldStop, ProgressWatch, StopIsFinal, cancellationToken)
             .ConfigureAwait(false);
@@ -411,6 +457,12 @@ public static partial class V6FinalPort
         var lastPhaseAtSearchEnd = Volatile.Read(ref lastPhaseChangeMs);
         var itersAtSearchEnd = Volatile.Read(ref observedIters);
         var lastImpItersAtSearchEnd = wd.LastBestImproveIters;
+        // CP-SAT を止めて最良を読む。良ければ統合の起点にする（手動固定・希望固定を崩した盤面は使わない＝最終番兵と同じ多重防御）。
+        var cpsatSnap = cpsat?.Finish();
+        var cpsatStage = cpsatSnap?.Board is { } cb && baseProblem.HoldsManualPins(cb) && baseProblem.KeepsWishPins(cappedInput, cb)
+            ? new StageCandidate("CP-SAT", cb, UnifiedViolationChecker.Check(state, cb)) : null;
+        var searchStage = new StageCandidate("探索", chained.Schedule, chained.Report);
+        var searchRoot = PickBestStage(cpsatStage is null ? new[] { searchStage } : new[] { searchStage, cpsatStage }).Sched;
 
         // [3.268.0/エリート統合] 旧「エリート再結合(Path Relinking)」を置換。8役の最終1解だけでなく、
         //   非同期適応ポートフォリオが全epochから保存した品質/距離/橋渡しエリート(FusionElites)を統合する。
@@ -434,7 +486,7 @@ public static partial class V6FinalPort
                 .ToList();
         var integrated = EliteIntegrationPolish.Apply(
             state: state,
-            rootSchedule: chained.Schedule,
+            rootSchedule: searchRoot,
             elites: fusionElites,
             shouldStop: IntegrationStop,
             deadlineMs: integrationDeadline,
@@ -479,9 +531,49 @@ public static partial class V6FinalPort
         }
         var tSeesaw1 = NowMs();
         var seesawReport = refReport;   // スコア収支の行
+        // 探索のあとの段（組の解き直し・上限 0 の日の救済）を待つ間は 1 秒ごとに、盤面の採点つきで直に知らせる。
+        //   監視（ProgressWatch）には通さない＝探索の最良と停滞の判定を動かさない。
+        long toldMs = 0L;
+        void TellAfterSearch(string phase, ViolationReport r)
+        {
+            var now = NowMs();
+            if (now - toldMs >= 1_000L) { toldMs = now; progress(phase, r, Volatile.Read(ref observedIters), now - startMs); }
+        }
+        bool Cancelled() => cancellationToken.IsCancellationRequested;
+        // 組の解き直し: 最終盤面の一部（違反の多い職員から順に 3 人の組×全日と、職員数人×数日の窓）を、残り時間（60 秒まで）で CP-SAT に解き直させる。
+        //   採るのは本命より良く固定を守る盤面だけ。上限 0 の日の救済で必須が減る盤面では飛ばして、その時間 forReliefMs を救済のあとの
+        //   磨き直しへ回す（救済が盤面を大きく組み替えるので、先に磨いても残らない）。
+        IReadOnlyList<MirrorLog> cohortLog = Array.Empty<MirrorLog>();
+        var cohortRan = false;
+        var forReliefMs = 0L;
+        if (PolishGate.CpsatCohortPolish && !quantitativeRangeEval && CpsatBridge.Available && !Cancelled() && refReport.Total > 0)
+        {
+            long LeftMs() => Math.Min(CohortMaxMs, hardDeadlineMs - NowMs() - CohortEndMarginMs);
+            // 試しは 5 秒まで（ふつうは 0.3 秒）。残りがそれと最後の段の最短（2 秒）に足りない回は、試さずに最後の段へ。
+            var reliefAhead = LeftMs() >= 7_000L && DayCapHardRelief.Lowers(state, refSched, refReport, optsR.Seed, Cancelled);
+            var capMs = LeftMs();
+            if (capMs >= 2_000L && reliefAhead)
+            {
+                forReliefMs = capMs;
+                cohortLog = new[] { new MirrorLog(level: "I", tag: "CP-SAT", message: $"組の解き直し: 上限 0 の日の救済のあとへ回した（{capMs / 1000}秒）") };
+            }
+            else if (capMs >= 2_000L)
+            {
+                cohortRan = true;
+                var shown = refReport;
+                if (CpsatResolve.Polish(state, baseProblem, cappedInput, refSched, refReport, capMs, optsR.Seed, Cancelled,
+                        onWait: () => TellAfterSearch($"{CohortPhase} 最大{capMs / 1000}秒", shown)) is { } r)
+                {
+                    cohortLog = new[] { new MirrorLog(level: "I", tag: "CP-SAT", message: "組の解き直し: " + r.Line) };
+                    refSched = r.Board; refReport = r.Report;
+                }
+            }
+        }
+        var tExtra0 = cohortRan || forReliefMs > 0L ? NowMs() : tSeesaw1;
+        var cohortReport = refReport;   // 組の解き直しまでの盤面の採点（スコア収支の行）
         {
             // [監査(3e)] 上限は後処理予約枠(postReserveMs, 8〜25s)＝「未使用の予約を再利用する」設計意図に固定。
-            var extraMs = Math.Min(hardDeadlineMs - tSeesaw1, postReserveMs);
+            var extraMs = Math.Min(hardDeadlineMs - tExtra0 - forReliefMs, postReserveMs);
             // [3.378.0] 予算が残っているのに走らせなかったときは理由を残す。判定は1回だけ評価して分岐と
             //   説明で共有する（isActive相当を2度読むと食い違い得るため）。
             var stopRequested = cancellationToken.IsCancellationRequested;
@@ -504,16 +596,16 @@ public static partial class V6FinalPort
                 // [3.379.0/レビュー] extraMs は予約枠(postReserveMs)でクランプ済みなので「予算残」と呼ぶと
                 //   未使用の予算を過小に報告する（300s 予算で 150s に停滞終了すると実際は約145s 余るのに
                 //   「予算残25s」と出る）。実測の残りを主に出す。
-                var leftMs = Math.Max(hardDeadlineMs - tSeesaw1, 0L);
+                var leftMs = Math.Max(hardDeadlineMs - tExtra0, 0L);
                 extraLog = new List<MirrorLog>
                 {
                     new(level: "I", tag: "ExtraRefine",
-                        message: $"締切まで残り{leftMs / 1000}s（うち探索予算{seconds}sの残り{Math.Max(0L, startMs + budgetMs - tSeesaw1) / 1000}s・残りは後置の予約枠。追加精製に使える上限は予約枠の{extraMs / 1000}s）だが実行せず: {why}"),
+                        message: $"締切まで残り{leftMs / 1000}s（うち探索予算{seconds}sの残り{Math.Max(0L, startMs + budgetMs - tExtra0) / 1000}s・残りは後置の予約枠。追加精製に使える上限は予約枠の{extraMs / 1000}s）だが実行せず: {why}"),
                 };
             }
             if (extraMs >= 5_000 && canExtra)
             {
-                var extraDeadline = tSeesaw1 + extraMs;
+                var extraDeadline = tExtra0 + extraMs;
                 bool ExtraStop() => NowMs() >= extraDeadline || cancellationToken.IsCancellationRequested;
                 // [3.335.0] 「他の案」は chained.Alternatives（この実行の返り値）で保持済みなので、
                 //   追加精製が static を上書きしても失われない＝旧来の退避/復元は不要になった。
@@ -590,6 +682,8 @@ public static partial class V6FinalPort
                 ? $"plateau=短{stallHardMs / 1000}s"
                 : wishOn && wishReachedEnd
                     ? $"希望衝突の床=短{stallHardMs / 1000}s"
+                : CpsatFloor()
+                    ? $"CP-SAT の必須の最少=短{stallHardMs / 1000}s"
                 : wd.StagnationWall && wd.BestNonCovUAllC3n
                     ? $"c3n壁=短{stallHardMs / 1000}s"
                     : $"通常=長{stallMs / 1000}s";
@@ -627,7 +721,8 @@ public static partial class V6FinalPort
                         $"入力超えの最終改善={(lastBeatInputAtSearchEnd < 0 ? "なし" : $"経過{Math.Max((lastBeatInputAtSearchEnd - startMs) / 1000, 0)}s")}・" +
                         $"探索終了時の停滞{endStallS}s・実効閾値({kind})・" +
                         $"希望衝突の床{wishFloorLogged}={(wishReachedEnd ? "到達" : "未到達")}(best {wd.BestHard})・" +
-                        $"covU床{hardFloor}={(covUPlateau ? "到達" : "未到達")}・発火={(wd.StagnationFired ? "あり" : "なし")}" +
+                        $"covU床{hardFloor}={(covUPlateau ? "到達" : "未到達")}・" +
+                        $"CP-SAT の必須の最少={(Volatile.Read(ref cpsatHardFloorReached) ? "到達" : "未到達")}・発火={(wd.StagnationFired ? "あり" : "なし")}" +
                         $"・反復(進捗報告ぶん・目安)=最終改善時{FmtIter(lastImpItersAtSearchEnd)}→" +
                         $"探索終了時{FmtIter(itersAtSearchEnd)}（無改善のまま約{FmtIter(itersAtSearchEnd - lastImpItersAtSearchEnd)}転・" +
                         $"総量はAdaptivePortfolioの合計iter参照）{blockNote}{afterNote}{wallNote}"),
@@ -640,7 +735,8 @@ public static partial class V6FinalPort
             {
                 new(level: "I", tag: "EarlyStop",
                     message: $"停滞検知: 改善が無いため早期終了（予算{seconds}s中 主探索を{(tChain1 - startMs) / 1000}sで停止{(tChain1 >= searchDeadlineMs - 1_000L ? "＝探索の締切と同時で時間の節約なし" : "")}・後処理の終了{(tPost1 - startMs) / 1000}s・" +
-                        $"発火時点の停滞{wd.StagnationDurationMs / 1000}s無改善" +
+                        $"発火時点の停滞{wd.StagnationDurationMs / 1000}s無改善{(cpsat is null ? "" : "(探索とCP-SATの両方)")}" +
+                        (cpsatClockResets > 0 ? $"・CP-SAT が自分の前の解より良くなり停滞の時計を戻した{cpsatClockResets}回(最終 経過{(cpsatImprovedAt - startMs) / 1000}s)" : "") +
                         // [3.375.0] 何回転ぶん空回りしたか。ここは検索終了時のスナップショットでなく
                         //   ログ構築時点の**最新値**を読む（Kotlin原本 stagnationIters.get() -
                         //   lastBestImproveIters.get() と同じ、後処理/追加精製の改善まで反映する）。
@@ -649,7 +745,7 @@ public static partial class V6FinalPort
                             : "") +
                         $"・{(wd.StagnationByOverride ? $"段の切替直後の猶予中だが無改善が閾値の{StallOverrideFactor}倍を超えたので発火" : "無改善が閾値に達したので発火")}・解は最良を維持）" +
                         (Volatile.Read(ref e0Fired)
-                            ? $"（必須の下限に到達＝希望衝突の床{(wishFloorMode == WishFloorMode.E0B ? "・後処理の研磨を省略" : "")}）"
+                            ? $"（必須の下限に到達＝{(CpsatFloor() ? "CP-SAT の証明" : "希望衝突の床")}{(wishFloorMode == WishFloorMode.E0B ? "・後処理の研磨を省略" : "")}）"
                             : "") +
                         // [3.281.0/A] c3n構造壁（証明つき）が短い閾値への移行理由だった場合はそれを明示。
                         (wd.StagnationWall
@@ -668,7 +764,7 @@ public static partial class V6FinalPort
             new StageCandidate("探索", chained.Schedule, chained.Report),
             new StageCandidate("統合", integrated.Schedule, integrated.Report),
             new StageCandidate("後処理", refSched, refReport),
-        };
+        }.Concat(cpsatStage is null ? Array.Empty<StageCandidate>() : new[] { cpsatStage }).ToArray();
         var pinSafeStages = stages.Where(c => baseProblem.HoldsManualPins(c.Sched)).ToList();
         var pinLog = stages.Where(c => !pinSafeStages.Contains(c)).Select(c => new MirrorLog(level: "W", tag: "Sentinel",
             message: $"{c.Label}の盤面が手動固定を崩していたため候補から外しました（多重防御）")).ToList();
@@ -692,7 +788,22 @@ public static partial class V6FinalPort
             && baseProblem.KeepsExtWishBan(cappedInput, c.Sched) && baseProblem.KeepsWishPins(cappedInput, c.Sched))).ToList());
         // [Android 3.727.95] 上限 0 の日を守るせいで残る必須違反は、その日に置いて減らす（必須が減り、回数固定が崩れないときだけ）。
         var tRelief0 = NowMs();
-        var relief = DayCapHardRelief.Apply(state, bestStage.Sched, bestStage.Report, tRelief0 + DayCapReliefMs);
+        var relief1 = DayCapHardRelief.Apply(state, bestStage.Sched, bestStage.Report, tRelief0 + DayCapReliefMs);
+        // 1〜2 セルの手で減らない分は CP-SAT で（必須が減るときだけ。止める操作のあとは走らせない）。
+        var reliefPhase = $"{DayCapReliefPhase} 最大{(long)DayCapCpsatReliefSec + forReliefMs / 1000}秒";
+        var tReliefCp0 = NowMs();
+        var reliefCp = DayCapHardRelief.ApplyCpsat(state, relief1.Schedule, relief1.Report, DayCapCpsatReliefSec, CpsatBridge.SolveThreads, optsR.Seed, Cancelled,
+            onWait: () => TellAfterSearch(reliefPhase, relief1.Report));
+        // ここまでの救済は必須の件数だけを見て置き換えた＝ほかの違反は増えている。減ったときは、残りの時間でその盤面を磨き直す
+        //   （上限 0 の日に新しくは置かない）。最後の段から回した時間 forReliefMs は、必須が減らなかったときも磨き直しに使う。
+        var lowered = reliefCp.Report.Hard < bestStage.Report.Hard;
+        var reliefPolish = !lowered && forReliefMs == 0L ? null
+            : CpsatResolve.Polish(state, baseProblem, reliefCp.Schedule, reliefCp.Schedule, reliefCp.Report,
+                (lowered ? tReliefCp0 + (long)(DayCapCpsatReliefSec * 1000) - NowMs() : 0L) + forReliefMs, optsR.Seed, Cancelled,
+                onWait: () => TellAfterSearch(reliefPhase, reliefCp.Report));
+        // 1〜2 セルの手のあとで盤面が変わったなら、もう一度その手を見る（時間切れの取りこぼしと、残りを止めている回数固定を確かめる）。
+        var relief = reliefCp.Report.Hard >= relief1.Report.Hard && reliefPolish?.Took != true ? relief1
+            : DayCapHardRelief.Apply(state, reliefPolish?.Board ?? reliefCp.Schedule, reliefPolish?.Report ?? reliefCp.Report, NowMs() + DayCapReliefMs, pinBase: bestStage.Sched);
         var tRelief1 = NowMs();
         var finalSched = relief.Schedule;
         var finalReport = relief.Report;
@@ -703,23 +814,35 @@ public static partial class V6FinalPort
             tag: "TIME",
             message: $"総{SecF(tRelief1 - startMs)}s (予算{seconds}s＋後処理{PostReserveSec}s＋玉突き{ChainReserveSec}s{(overBudget ? " 超過" : "")}): " +
                 $"探索{SecF(tFirst1 - tFirst0)}s + 連鎖{SecF(tChain1 - tFirst1)}s + 統合{SecF(tIntegration1 - tChain1)}s + " +
-                $"後処理{SecF(tPost1 - tIntegration1)}s + 他の案からの仕上げ{SecF(tSeesaw1 - tPost1)}s + 追加精製{SecF(tExtra1 - tSeesaw1)}s + 上限0の日の救済{SecF(tRelief1 - tRelief0)}s " +
+                $"後処理{SecF(tPost1 - tIntegration1)}s + 他の案からの仕上げ{SecF(tSeesaw1 - tPost1)}s + 組の解き直し{SecF(tExtra0 - tSeesaw1)}s + 追加精製{SecF(tExtra1 - tExtra0)}s + 上限0の日の救済{SecF(tRelief1 - tRelief0)}s " +
                 $"/ workers設定{effWorkers} " +
                 (opts.Algorithm == V6Algorithm.V5
                     ? $"SAチェーン{effWorkers}本"
                     : $"実効仮説{effHypotheses}{(effHypotheses < plannedHypotheses ? $"（設定{plannedHypotheses}をコア数まで縮小）" : "")}"));
         var timeSummary = new TimeSummary(tRelief1 - startMs,
             new[] { ("探索", tFirst1 - tFirst0), ("連鎖", tChain1 - tFirst1), ("統合", tIntegration1 - tChain1),
-                ("後処理", tPost1 - tIntegration1), ("他の案からの仕上げ", tSeesaw1 - tPost1), ("追加精製", tExtra1 - tSeesaw1), ("上限0の日の救済", tRelief1 - tRelief0) },
+                ("後処理", tPost1 - tIntegration1), ("他の案からの仕上げ", tSeesaw1 - tPost1), ("組の解き直し", tExtra0 - tSeesaw1), ("追加精製", tExtra1 - tExtra0), ("上限0の日の救済", tRelief1 - tRelief0) },
             (post.PassMs ?? new Dictionary<string, long>()).OrderByDescending(kv => kv.Value).Take(TimePostTopN)
                 .Where(kv => kv.Value >= 1000L).Select(kv => (kv.Key, kv.Value)).ToList(),
             overBudget);
-        // CP-SAT が無い＝必須の件数も置いた数も最少とは証明できない（Android の CP-SAT の無いビルドと同じ文）。
         var reliefLog = new[]
         {
-            DayCapHardRelief.LogLine(state, bestStage.Sched, bestStage.Report.Hard, finalSched, finalReport.Hard, leastPlaced: false, leastHard: false),
+            DayCapHardRelief.LogLine(state, bestStage.Sched, bestStage.Report.Hard, finalSched, finalReport.Hard,
+                reliefCp.LeastPlaced && relief.Placed.Count == 0, reliefCp.LeastHard),
             relief.PinHold is { } held ? DayCapHardRelief.PinHoldLine(finalReport.Hard, held) : null,
         }.Where(m => m is not null).Select(m => new MirrorLog(level: "W", tag: "上限0の日", message: m!)).ToList();
+        if (reliefPolish is not null) reliefLog.Add(new MirrorLog(level: "I", tag: "上限0の日", message: "救済のあとの磨き直し: " + reliefPolish.Line));
+        // CP-SAT の下限は CP-SAT の定義域（探索と同じ置ける値＋入力の値）の盤面についての値＝外れた盤面（上限 0 の日に置いた最終段など）には
+        //   当てはまらないので、根拠に使わない。
+        var boundApplies = cpsatSnap is not null && CpsatCoRun.InDomain(baseProblem, cappedInput, finalSched);
+        var boundSummary = cpsatSnap is { HardBound: >= 0 } bs && boundApplies
+            ? new BoundSummary(bs.HardBound, bs.HardProven, bs.WeightedBound, finalReport.WeightedScore,
+                finalReport.Hard == bs.HardBound ? CpsatCoRun.Gap(finalReport.WeightedScore, bs.WeightedBound) : null, cpsatGapHit, CapDays: baseProblem.DayCapZero is not null)
+            : null;
+        var cpsatLog = new List<MirrorLog>();
+        if (cpsatSnap is not null) cpsatLog.Add(new MirrorLog(level: "I", tag: "CP-SAT", message: CpsatLogLine(cpsatSnap, boundSummary, cpsatStage, chained.Report, outOfDomain: !boundApplies)));
+        if (cpsat?.Lingered == true) cpsatLog.Add(new MirrorLog(level: "W", tag: "CP-SAT", message: "併走の CP-SAT が止める合図から 10 秒で止まらなかった"));
+        if (CpsatBridge.UnavailableReason is { } whyNot) cpsatLog.Add(new MirrorLog(level: "W", tag: "CP-SAT", message: $"CP-SAT を使えないため、探索だけで作成した（{whyNot}）"));
         // [レビュー修正/3.575.0, Kotlin原本] 全段が同値（無改善）のときも Aggregate は最初の候補（入力）を
         //   残す＝label が「後処理」でなくなるが、これは退化ではないので警告しない。実際に refReport
         //   （後処理の最終値）が bestStage より悪いとき（= CheckResultWorse が非null）だけ多重防御ログを出す。
@@ -930,6 +1053,7 @@ public static partial class V6FinalPort
                 ("追加精製", refReport),
                 (bestStage.Label == "後処理" ? "採用" : $"採用(=" + bestStage.Label + ")", finalReport),
             };
+            if (cohortRan) stages.Insert(4, ("組の解き直し", cohortReport));
             if (seesawLog.Count > 0) stages.Insert(4, ("他の案からの仕上げ", seesawReport));
             var sb = new StringBuilder("スコア収支（各段の採用値・必須/合計/重み）: ");
             ViolationReport? prev = null;
@@ -966,7 +1090,8 @@ public static partial class V6FinalPort
                 ["統合"] = tIntegration1 - tChain1,
                 ["後処理"] = tPost1 - tIntegration1,
                 ["他の案からの仕上げ"] = tSeesaw1 - tPost1,
-                ["追加精製"] = tExtra1 - tSeesaw1,
+                ["組の解き直し"] = tExtra0 - tSeesaw1,
+                ["追加精製"] = tExtra1 - tExtra0,
             };
             var wasted = idle
                 .Where(n => ms.TryGetValue(n, out var v) && v >= 1_000)
@@ -986,25 +1111,29 @@ public static partial class V6FinalPort
             var nonCovU = wd.BestNonCovUHard;
             var wishReachedEnd = wd.BestHard == wishFloorLogged && (BestWishReached() || WishReachedOn(chained.Schedule, wd.BestHard));
             // 発火しても探索が締切まで走った（発火が締切の直前で、離脱の確認窓のあいだに締切が来た）なら時間は節約されていない＝締切どおりの終わり方（Android 3.727.129）
-            var fired = wd.StagnationFired && tChain1 < searchDeadlineMs - 1_000L;
+            // ギャップが 1% 以下になって探索を終えた回も早く終えた回。必須は証明済みの最少と同じ件数＝説明は証明の床。
+            var gapEnded = cpsatGapHit && tChain1 < searchDeadlineMs - 1_000L;
+            var fired = (wd.StagnationFired && tChain1 < searchDeadlineMs - 1_000L) || gapEnded;
             // 壁で止まったときだけ最終盤面を診断する（約 20 ms）。
             bool WallCertified()
             {
                 try { return V6PortAnalyzer.DiagnoseForbiddenRuns(state, finalSched).AllBlockedCertified; }
                 catch (Exception) { return false; }
             }
-            var kind = StopKindOf(fired, reliefCut: finalReport.Hard < bestStage.Report.Hard,
+            var kind = StopKindOf(fired, reliefCut: finalReport.Hard < bestStage.Report.Hard, floorProven: gapEnded || CpsatFloor(),
                 covUFloor: PolishGate.FloorShortStall && wd.BestHard <= hardFloor && nonCovU == 0,
                 wishFloor: wishOn && wishReachedEnd, wall: wd.StagnationWall && wd.BestNonCovUAllC3n, WallCertified);
             return new StopSummary(fired, kind, (int)((NowMs() - startMs) / 1000), seconds,
-                (int)(Math.Max(0L, tChain1 - lastImpAtSearchEnd) / 1000), finalReport.Hard, PinHold: relief.PinHold);
+                (int)(Math.Max(0L, tChain1 - lastImpAtSearchEnd) / 1000), finalReport.Hard, PinHold: relief.PinHold,
+                ProvenHard: kind == StopKind.HardFloorProven ? (int?)cpsatSnap?.HardBound : null, CapDays: baseProblem.DayCapZero is not null);
         }
         var stopLog = new MirrorLog(level: "I", tag: "StopSummary",
-            message: $"終わり方: {KotlinName(stopSummary.Kind)}（早期終了={(stopSummary.EarlyStop ? "あり・停滞" : "なし")}）・使用{stopSummary.UsedSec}s／予算{stopSummary.BudgetSec}s" +
-                $"・探索終了時の無改善{stopSummary.StalledSec}s・必須{stopSummary.RemainingHard}件");
+            message: $"終わり方: {KotlinName(stopSummary.Kind)}（早期終了={(!stopSummary.EarlyStop ? "なし" : cpsatGapHit ? $"あり・ギャップ {(int)(CpsatGapStop * 100)}% 以下" : "あり・停滞")}）・使用{stopSummary.UsedSec}s／予算{stopSummary.BudgetSec}s" +
+                $"・探索終了時の無改善{stopSummary.StalledSec}s・必須{stopSummary.RemainingHard}件{(stopSummary.ProvenHard is { } ph0 ? $"（上限 0 の日に置かない範囲の最少 {ph0}件を証明）" : "")}");
         static string KotlinName(StopKind k) => k switch
         {
             StopKind.Deadline => "DEADLINE", StopKind.PlateauFloor => "PLATEAU_FLOOR", StopKind.WishFloor => "WISH_FLOOR",
+            StopKind.HardFloorProven => "HARD_FLOOR_PROVEN",
             StopKind.C3nWallCertified => "C3N_WALL_CERTIFIED", StopKind.C3nWallEmpirical => "C3N_WALL_EMPIRICAL", _ => "NORMAL_STALL",
         };
         var logs = new List<MirrorLog> { timingLog, budgetPlanLog, tuningLog };
@@ -1015,10 +1144,12 @@ public static partial class V6FinalPort
         // [MAGI-021/022, Android 3.727.46] 採否は必須の件数で比べる＝入れ替わり（例: 人員不足 1 を解いて禁止連続 1）は件数で見えない。採否は変えずログに出す。
         logs.AddRange(IdentitySwapLog(state, inputReport, finalReport));
         logs.AddRange(reliefLog);
+        logs.AddRange(cpsatLog);
         logs.AddRange(adoptedLog);
         logs.AddRange(sentinelLog);
         logs.AddRange(integrationLog);
         logs.AddRange(seesawLog);
+        logs.AddRange(cohortLog);
         logs.AddRange(extraLog);
         logs.AddRange(watchdogLog);
         logs.AddRange(contentionLog);
@@ -1050,6 +1181,26 @@ public static partial class V6FinalPort
             // 交換の候補を先に、空いた枠（最大 3）を探索の他の案で埋める（Android 3.727.43）。
             Alternatives: finalTradeoffs.Count == 0 ? chained.Alternatives
                 : finalTradeoffs.Concat(chained.Alternatives).Where(a => !a.ContentDeepEquals(finalSched)).DistinctBy(a => new BoardKey(a)).Take(SeesawRelink.MaxTradeoffs).ToList(),
-            CapZero: capZero, Stop: stopSummary, Time: timeSummary, PinBlocks: MergedPinBlocks(postForResult?.PinBlocks, relief.PinBlocks));
+            CapZero: capZero, Stop: stopSummary, Time: timeSummary, PinBlocks: MergedPinBlocks(postForResult?.PinBlocks, relief.PinBlocks), Bound: boundSummary);
+    }
+
+    private sealed class StopOnDispose : IDisposable
+    {
+        private readonly CpsatCoRun? _run;
+        public StopOnDispose(CpsatCoRun? run) { _run = run; }
+        public void Dispose() => _run?.RequestStop();
+    }
+
+    /// <summary>CP-SAT の結果の 1 行（下限・証明・ギャップ・CP-SAT の最良と探索の最良の比較、Kotlin <c>cpsatLogLine</c>）。</summary>
+    internal static string CpsatLogLine(CpsatCoRun.Snapshot s, BoundSummary? b, StageCandidate? stage, ViolationReport searchBest, bool outOfDomain = false)
+    {
+        var hard = $"必須の下限 {s.HardBound}{(s.HardProven ? "（最少と証明）" : "（未証明）")}";
+        var weight = s.WeightedBound >= 0 ? $"重みの下限 {s.WeightedBound}（fair 込み）" : "重みの下限なし";
+        var gap = outOfDomain ? "ギャップ —（採用した勤務表は下限を出した範囲の外＝上限 0 の日に置いたなど。比べない）"
+            : b?.Gap is { } g ? $"採用した勤務表とのギャップ {(g * 100).ToString("0.0", CultureInfo.InvariantCulture)}%" : "ギャップ —（必須の件数が下限と違う）";
+        var own = stage is null ? "CP-SAT の解なし"
+            : $"CP-SAT の最良 必須{stage.Report.Hard}・重み{(long)stage.Report.WeightedScore}（探索の最良 必須{searchBest.Hard}・重み{(long)searchBest.WeightedScore}" +
+              (UnifiedViolationChecker.BetterReport(stage.Report, searchBest) ? "より良い＝統合の起点に採用）" : "）");
+        return $"{hard}・{weight}・{gap}・{own}" + (b?.StoppedByGap == true ? $"・ギャップ {(int)(CpsatGapStop * 100)}% 以下で探索を早く終えた" : "");
     }
 }

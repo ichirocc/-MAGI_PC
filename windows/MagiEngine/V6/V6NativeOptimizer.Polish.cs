@@ -24,6 +24,8 @@ public static partial class V6NativeOptimizer
     /// [ソフト研磨専用, Kotlin原本] 現在の盤面をHARDガード付きで局所研磨し、SOFTのみ削減する公開エントリ。
     /// 破壊/多様化フェーズは行わず、<see cref="Hf80PostPolish"/> の keep-best＋退化防止により入力以上の
     /// 盤面のみ返す（HARD=0 は壊さない）。最適化(再作成する)と違い、必須が一時的に増えることはない。下限＝上限の回数固定も動かさない。
+    /// <paramref name="relink"/>＝先に、作成の最後の段と同じ解き直し（<see cref="CpsatResolve.Polish"/>）をかける: 何人もの行をまとめて組み直す改善は、1 マス・2 マスの手の研磨では届かない。
+    /// <paramref name="onLine"/> は操作ログへ書く 1 行。
     ///
     /// [C#移植上の判断] <see cref="Hf80PostPolish"/> 自体は（<see cref="RunAlnsSingle"/> と同じ理由で）
     /// 純粋な同期メソッドだが、この公開エントリは呼出側（UI/ViewModel）から素直に await できる必要が
@@ -42,8 +44,21 @@ public static partial class V6NativeOptimizer
         long seed = 0x50F11L,
         Func<bool>? shouldStop = null,
         CancellationToken cancellationToken = default,
-        bool quantitativeRangeEval = false) =>
-        Task.Run(() => Hf80PostPolish(state, ScheduleUtil.CachedProblem(state, quantitativeRangeEval).WithManualPins(schedule), Math.Max(1, seconds), seed, shouldStop, cancellationToken, quantitativeRangeEval, keepPins: true).Schedule);
+        bool quantitativeRangeEval = false,
+        bool relink = false,
+        Action<string>? onLine = null) =>
+        Task.Run(() =>
+        {
+            var p = ScheduleUtil.CachedProblem(state, quantitativeRangeEval);
+            var start = p.WithManualPins(schedule);
+            var t0 = NowMs();
+            var totalMs = Math.Max(1, seconds) * 1000L;
+            bool Stop() => shouldStop?.Invoke() == true || cancellationToken.IsCancellationRequested;
+            var re = !relink ? null : CpsatResolve.Polish(state, p, start, start, UnifiedViolationChecker.Check(state, start), Math.Min(V6FinalPort.CohortMaxMs, totalMs), seed, Stop);
+            if (re is not null) onLine?.Invoke(re.Line);
+            var leftSec = re is null ? Math.Max(1, seconds) : (int)Math.Max(1L, (totalMs - (NowMs() - t0)) / 1000L);
+            return Hf80PostPolish(state, re?.Board ?? start, leftSec, seed, shouldStop, cancellationToken, quantitativeRangeEval, keepPins: true).Schedule;
+        });
 
     /// <summary>
     /// [差分化移植, Kotlin原本] 最終研磨フェーズ。DeltaEvaluator を生スコア源にして直接評価で回す

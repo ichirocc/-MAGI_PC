@@ -52,8 +52,9 @@ public static class OptimizationRepository
         /// <summary>前景と同じ、結果に付く説明（終わり方・所要・直せなかった窓・回数の固定が止めた手）。</summary>
         RunNotes? Notes = null);
 
-    /// <summary>エンジンの結果のうち、盤面と採点のほかに画面が使うもの（<see cref="V6FinalPort.ActionResult"/> から写す）。Kotlin の根拠の行（<c>bound</c>）は CP-SAT が要るので無い。</summary>
-    public sealed record RunNotes(V6FinalPort.StopSummary? Stop, V6FinalPort.TimeSummary? Time, C1PlateauDiagnosis? Plateau, PinBlockAttribution? PinBlocks);
+    /// <summary>エンジンの結果のうち、盤面と採点のほかに画面が使うもの（<see cref="V6FinalPort.ActionResult"/> から写す）。</summary>
+    public sealed record RunNotes(V6FinalPort.StopSummary? Stop, V6FinalPort.TimeSummary? Time, C1PlateauDiagnosis? Plateau, PinBlockAttribution? PinBlocks,
+        V6FinalPort.BoundSummary? Bound = null);
 
     public static volatile RequestPayload? Request;
     public static volatile int Seconds = 60;

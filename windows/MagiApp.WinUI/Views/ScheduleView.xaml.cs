@@ -119,7 +119,7 @@ public sealed partial class ScheduleView : UserControl
         var soft = ui.Display is { } d && d.FreshFor(ui) ? d.SoftText : AnalysisTriage.UnitTotals(ui.Breakdown, MirrorKeys.Soft) ?? "なし";
         var next = first is null ? null
             : $"{DayMD(ui.StartDate, first.Days[0])} {(first.Staff < ui.StaffNames.Count ? ui.StaffNames[first.Staff] : $"職員{first.Staff + 1}")}";
-        var line = CellSheetLogic.ScheduleStateLineOf(ui.HasResult, ui.Running, ui.BestHard, DisplaySnapshots.DisplayHardText(ui), soft, next);
+        var line = CellSheetLogic.ScheduleStateLineOf(ui.HasResult, ui.Running, ui.BestHard, DisplaySnapshots.DisplayHardText(ui), soft, next, ui.Equalizing);
         StateLineButton.Visibility = Visibility.Visible;
         StateLineButton.IsHitTestVisible = line.TourFirst;
         StateLineText.Text = line.Text;

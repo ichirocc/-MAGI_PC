@@ -88,7 +88,7 @@ public class MagiViewModelOptimizeTest : IDisposable
         public Func<MagiState, int[][], int[][]>? PolishedSchedule { get; set; }
         public Exception? ThrowInsteadOnSoftPolish { get; set; }
 
-        public Task<int[][]> SoftPolishAsync(MagiState state, int[][] schedule, int seconds, CancellationToken cancellationToken)
+        public Task<int[][]> SoftPolishAsync(MagiState state, int[][] schedule, int seconds, CancellationToken cancellationToken, Action<string>? onLine = null)
         {
             SoftPolishCallCount++;
             if (ThrowInsteadOnSoftPolish is not null) throw ThrowInsteadOnSoftPolish;

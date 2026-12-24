@@ -83,7 +83,7 @@ public class MagiViewModelBackgroundTest : IDisposable
             return Result!(state, schedule);
         }
 
-        public Task<int[][]> SoftPolishAsync(MagiState state, int[][] schedule, int seconds, CancellationToken cancellationToken) =>
+        public Task<int[][]> SoftPolishAsync(MagiState state, int[][] schedule, int seconds, CancellationToken cancellationToken, Action<string>? onLine = null) =>
             throw new NotSupportedException("背景実行では使わない経路");
     }
 
