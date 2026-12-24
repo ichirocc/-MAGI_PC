@@ -93,6 +93,9 @@ public sealed partial class HomeView : UserControl
 
     private void OnDiagFoldClick(object sender, RoutedEventArgs e) { _diagOpen = !_diagOpen; Render(); }
 
+    /// <summary>作り直しの判定に使う字の色（<see cref="PanelCache"/>）。</summary>
+    private static string FgSig(Brush b) => b is SolidColorBrush sb ? sb.Color.ToString() : b.GetHashCode().ToString();
+
     /// <summary>主カードの字の色（<see cref="RenderNextAction"/> が決める）。代行の記録も同じカードの中に出る。</summary>
     private Brush? _cardFg;
 
@@ -521,11 +524,12 @@ public sealed partial class HomeView : UserControl
         var statusLines = CellSheetLogic.HomeStatusLines(kind, sentence, consultLine, savedLine, saveFailed);
 
         // CREATION: 作成の完了（見出しと同じ対象なら完了の 1 行だけ）。保存の失敗は状態の行へ（SF-1）。
-        CreationHost.Children.Clear();
         CreationHost.Visibility = Vis(Has(HomeSection.Creation));
-        if (Has(HomeSection.Creation))
+        var creationLines = Has(HomeSection.Creation) ? CellSheetLogic.CreationTopLines(nextTarget, ui.KeptPrevious, headlineTarget: nextTarget) : Array.Empty<string>();
+        if (!PanelCache.Same(CreationHost, $"{FgSig(fgBrush)}|{string.Join("\n", creationLines)}"))
         {
-            foreach (var l in CellSheetLogic.CreationTopLines(nextTarget, ui.KeptPrevious, headlineTarget: nextTarget))
+            CreationHost.Children.Clear();
+            foreach (var l in creationLines)
                 CreationHost.Children.Add(new TextBlock { Text = l, TextWrapping = TextWrapping.Wrap, Foreground = fgBrush, Style = StyleOf("MagiBodyMediumTextStyle") });
         }
 
@@ -534,10 +538,10 @@ public sealed partial class HomeView : UserControl
         HeadlineText.Foreground = fgBrush;
 
         // BADGES: 札は見出しと同じ語で検査の結果だけを言う（「完成」とは言わない＝人の確認と分ける）。件と人は足さない（INV-07）。
-        BadgeHost.Children.Clear();
         BadgeHost.Visibility = Vis(Has(HomeSection.Badges));
-        if (Has(HomeSection.Badges))
+        if (Has(HomeSection.Badges) && !PanelCache.Same(BadgeHost, CellSheetLogic.HomeHardPill(ui.BestHard, hardNow)))
         {
+            BadgeHost.Children.Clear();
             var badgeColor = ColorHex.Parse(MagiAccent.Orange, Colors.Gray);
             foreach (var b in new[] { CellSheetLogic.HomeHardPill(ui.BestHard, hardNow) })
             {
@@ -550,10 +554,11 @@ public sealed partial class HomeView : UserControl
         }
 
         // STATUS: 2 行まで。先頭は必須ありの段だけ大きく。作成直後の自動探索はカードの中の文字ボタンで止める（下部バーは外枠のまま。3.402.0 の止められる性質は保つ）。
-        StatusHost.Children.Clear();
         StatusHost.Visibility = Vis(Has(HomeSection.Status) && (statusLines.Count > 0 || kind == HomePlanKind.Searching));
-        if (Has(HomeSection.Status))
+        if (!Has(HomeSection.Status)) { StatusHost.Children.Clear(); PanelCache.Forget(StatusHost); }
+        else if (!PanelCache.Same(StatusHost, $"{FgSig(fgBrush)}|{kind}|{ui.Running}|{saveFailed}|{string.Join("\n", statusLines)}"))
         {
+            StatusHost.Children.Clear();
             // 段の 1 文は大きく、保存の失敗の行（段に関係なく先頭）は本文の太字。
             var lead = -1;
             for (var i = 0; i < statusLines.Count; i++) if (statusLines[i] != CellSheetLogic.HomeSaveFailedLine) { lead = i; break; }
@@ -575,10 +580,13 @@ public sealed partial class HomeView : UserControl
         }
 
         // NEXT_ITEMS: 必須違反の上位 3 件（Android 3.727.9、画面案）。押すとそのセルのシート、最後の行は問題一覧。
-        NextItemsHost.Children.Clear();
         var nextItems = Has(HomeSection.NextItems) ? NextItemsOf(ui) : Array.Empty<HomeNextItem>();
         NextItemsHost.Visibility = Vis(nextItems.Count > 0);
-        if (nextItems.Count > 0) RenderNextItems(nextItems, fgBrush);
+        if (!PanelCache.Same(NextItemsHost, $"{FgSig(fgBrush)}|{string.Join("\n", nextItems)}"))
+        {
+            NextItemsHost.Children.Clear();
+            if (nextItems.Count > 0) RenderNextItems(nextItems, fgBrush);
+        }
 
         // PROGRESS: 何をしているかの語を先頭に。ProgressSummary（改善率/残り時間/探索数）はそのまま。
         ProgressRow.Visibility = Vis(Has(HomeSection.Progress));
@@ -595,7 +603,8 @@ public sealed partial class HomeView : UserControl
         SurfaceText.Set(RunningConsultOpen, ConsultList.ListOpen, fgBrush);
 
         BigButton.Visibility = Vis(Has(HomeSection.Primary) && bigEnabled);
-        BigButton.Content = new TextBlock { Text = bigLabel, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 };
+        if (BigButton.Content is not TextBlock { } bigText || bigText.Text != bigLabel)
+            BigButton.Content = new TextBlock { Text = bigLabel, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 };
         var sameNotice = Has(HomeSection.Primary) ? _vm.SameResultNoticeNow() : null;
         SameResultText.Text = sameNotice ?? "";
         SameResultText.Foreground = fgBrush;
@@ -698,29 +707,28 @@ public sealed partial class HomeView : UserControl
         }
         _livePrev = cur;
         LiveCaption.Text = $"状態遷移  赤枠＝今回変化 ({changed.Count})";
-        LiveGridHost.Children.Clear();
         var rest = BrushOf("MagiSurfaceVariantBrush");
         var err = BrushOf("MagiErrorBrush");
+        // 形が同じなら既存のタイルの色と枠だけ書き換える（毎回 930 個を作り直すと途中経過がちらついていた）。
+        var reuse = LiveGridHost.Children.Count == cur.Count;
+        for (var i = 0; reuse && i < cur.Count; i++)
+            reuse = LiveGridHost.Children[i] is StackPanel r0 && r0.Children.Count == cur[i].Count;
+        if (!reuse) LiveGridHost.Children.Clear();
         for (var i = 0; i < cur.Count; i++)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1 };
+            var row = reuse ? (StackPanel)LiveGridHost.Children[i] : new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1 };
             for (var j = 0; j < cur[i].Count; j++)
             {
                 var k = cur[i][j];
                 var hex = k >= 0 && k < ui.ShiftColorHex.Count ? ui.ShiftColorHex[k] : null;
-                var tile = new Border
-                {
-                    Width = 11, Height = 11, CornerRadius = new CornerRadius(2),
-                    Background = k < 0 ? rest : new SolidColorBrush(ColorHex.Parse(hex, Colors.Transparent)),
-                };
-                if (changed.Contains((i, j)))
-                {
-                    tile.BorderBrush = err;
-                    tile.BorderThickness = new Thickness(2);
-                }
-                row.Children.Add(tile);
+                var tile = reuse ? (Border)row.Children[j] : new Border { Width = 11, Height = 11, CornerRadius = new CornerRadius(2) };
+                tile.Background = k < 0 ? rest : SolidBrushes.Of(ColorHex.Parse(hex, Colors.Transparent));
+                var mark = changed.Contains((i, j));
+                tile.BorderBrush = mark ? err : null;
+                tile.BorderThickness = new Thickness(mark ? 2 : 0);
+                if (!reuse) row.Children.Add(tile);
             }
-            LiveGridHost.Children.Add(row);
+            if (!reuse) LiveGridHost.Children.Add(row);
         }
     }
 
