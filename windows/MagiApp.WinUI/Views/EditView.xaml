@@ -64,11 +64,12 @@
             <ListViewItem Tag="staffRange" Content="個人別の回数" FontSize="16" MinHeight="44" />
             <ListViewItem IsEnabled="False" IsHitTestVisible="False" MinHeight="36"><TextBlock Text="年間マスター" Style="{StaticResource MagiSectionNavHeaderStyle}" /></ListViewItem>
             <ListViewItem Tag="master" Content="全体の確認・日数" FontSize="16" MinHeight="44" />
-            <ListViewItem Tag="shift" Content="シフト" FontSize="16" MinHeight="44" />
-            <ListViewItem Tag="group" Content="グループ・スキル" FontSize="16" MinHeight="44" />
-            <ListViewItem Tag="canDo" Content="担当できるシフト" FontSize="16" MinHeight="44" />
-            <ListViewItem Tag="apt" Content="適切回数" FontSize="16" MinHeight="44" />
-            <ListViewItem Tag="rule" Content="ルール" FontSize="16" MinHeight="44" />
+            <!-- 番号は診断や知らせの文が場所を言うときの番号（「年間マスターの③」など、Android の節と同じ）。 -->
+            <ListViewItem Tag="shift" Content="① シフト" FontSize="16" MinHeight="44" />
+            <ListViewItem Tag="group" Content="①② グループ・スキル" FontSize="16" MinHeight="44" />
+            <ListViewItem Tag="canDo" Content="① 担当できるシフト" FontSize="16" MinHeight="44" />
+            <ListViewItem Tag="apt" Content="③ 適切回数" FontSize="16" MinHeight="44" />
+            <ListViewItem Tag="rule" Content="④⑤ ルール" FontSize="16" MinHeight="44" />
         </ListView>
         <Grid Grid.Column="1" Padding="20,16,0,0" RowDefinitions="Auto,*">
             <!-- [3.707.0 3a-6] 着地の呼出元へ戻る帯はスクロールの外に固定（2 行まで）。理由の 1 文を先に言う。MainWindow.GoEditLandingFrom が出し、タブを離れたら消す。 -->
@@ -110,7 +111,7 @@
                                     <!-- [UI-S5] よく使う 3 つ目の「回数の目標」は入口だけ（中身は年間マスター③＝制度の設定。Android 3.727.12）。 -->
                                     <Button x:Name="EditCountRow" Content="回数の目標 ›" MinHeight="52" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                             AutomationProperties.Name="回数の目標" Click="OnEditCountRowClick" />
-                                    <TextBlock Text="年間マスターの③で設定します（制度の設定。毎月は変えません）。" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap" />
+                                    <TextBlock Text="個人別の回数を開きます。グループの目標は、年間マスターの「③ 適切回数」です（毎月は変えません）。" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap" />
                                 </StackPanel>
                             </StackPanel>
                         </controls:ResponsiveColumns>
@@ -240,10 +241,10 @@
                     <StackPanel x:Name="StaffPane" Spacing="20" Visibility="Collapsed">
                         <controls:ResponsiveColumns MinColumnWidth="420">
                             <StackPanel Style="{StaticResource MagiCardStackStyle}">
-                                <StackPanel x:Name="StaffListHost" Spacing="2" />
+                                <ListView x:Name="StaffListView" SelectionMode="Single" AutomationProperties.Name="職員の一覧" SelectionChanged="OnStaffListSelectionChanged" />
                             </StackPanel>
                             <StackPanel Style="{StaticResource MagiCardStackStyle}">
-                                <TextBlock Text="上の「対象の職員」を選んで変えます。追加は、名前と所属を入れてから。" Style="{StaticResource MagiBodyMediumTextStyle}" Foreground="{StaticResource MagiOnSurfaceVariantBrush}" TextWrapping="Wrap" />
+                                <TextBlock Text="左の一覧で職員を押すと、ここで変えられます。追加は、名前と所属を入れてから。" Style="{StaticResource MagiBodyMediumTextStyle}" Foreground="{StaticResource MagiOnSurfaceVariantBrush}" TextWrapping="Wrap" />
                         <TextBlock Text="名前" />
                                 <TextBox x:Name="StaffNameBox" HorizontalAlignment="Stretch" />
 
@@ -281,7 +282,7 @@
                                 <!-- [phase9 #12] 回数マトリクス（Kotlin原本 StaffShiftMatrixCard, 3.477.0）: 行=職員・列=シフトに担当可否・目標・上下限・実績を統合。 -->
                                 <TextBlock Text="回数マトリクス（職員 × シフト：月に何回か）" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
                                 <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8"
-                                           Text="セルをタップで目標・上下限を編集。「—」＝担当不可（担当可否は年間マスターで変更）。薄色＝目安の回数との差(やわらかい)、濃色＝個人の上下限(かたい)の逸脱。" />
+                                           Text="セルを押すと目標・上下限を編集。「—」＝担当不可（担当可否は年間マスターで変更）。薄色＝目安の回数との差(やわらかい)、濃色＝個人の上下限(かたい)の逸脱。" />
                                 <Border x:Name="AptOverloadBanner" Background="{StaticResource MagiErrorContainerBrush}"
                                         CornerRadius="{StaticResource MagiCornerXS}" Padding="10,6">
                                     <TextBlock x:Name="AptOverloadText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Foreground="{StaticResource MagiOnErrorContainerBrush}" />
@@ -350,11 +351,11 @@
                         <controls:ResponsiveColumns MinColumnWidth="420">
                             <StackPanel Style="{StaticResource MagiCardStackStyle}">
                                 <TextBlock x:Name="MasterShiftSectionTitle" Text="シフト" Style="{StaticResource MagiTitleMediumTextStyle}" />
-                                <TextBlock Text="行を長押しして上下に動かすと並びを変えられます。"
+                                <TextBlock Text="行を押すと右で変えられます。行をつかんで上下に動かすと、並びが変わります。"
                                            Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.7" />
                                 <ListView x:Name="ShiftListView" SelectionMode="Single" IsItemClickEnabled="False"
                                           CanDragItems="True" CanReorderItems="True" AllowDrop="True"
-                                          DragItemsStarting="OnShiftListDragItemsStarting" DragItemsCompleted="OnShiftListDragItemsCompleted" />
+                                          SelectionChanged="OnShiftListSelectionChanged" DragItemsStarting="OnShiftListDragItemsStarting" DragItemsCompleted="OnShiftListDragItemsCompleted" />
                             </StackPanel>
                             <StackPanel Style="{StaticResource MagiCardStackStyle}">
                                 <TextBlock Text="シフトの追加・改名・削除" Style="{StaticResource MagiTitleMediumTextStyle}" />
@@ -386,10 +387,10 @@
                         <controls:ResponsiveColumns MinColumnWidth="360">
                             <StackPanel Style="{StaticResource MagiCardStackStyle}">
                                 <TextBlock Text="グループ" Style="{StaticResource MagiTitleMediumTextStyle}" />
-                                <TextBlock Text="行を長押しして上下に動かすと並びを変えられます。" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.7" />
+                                <TextBlock Text="行を押すと右で変えられます。行をつかんで上下に動かすと、並びが変わります。" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.7" />
                                 <ListView x:Name="GroupListView" SelectionMode="Single" IsItemClickEnabled="False"
                                           CanDragItems="True" CanReorderItems="True" AllowDrop="True"
-                                          DragItemsStarting="OnGroupListDragItemsStarting" DragItemsCompleted="OnGroupListDragItemsCompleted" />
+                                          SelectionChanged="OnGroupListSelectionChanged" DragItemsStarting="OnGroupListDragItemsStarting" DragItemsCompleted="OnGroupListDragItemsCompleted" />
                             </StackPanel>
                             <StackPanel Style="{StaticResource MagiCardStackStyle}">
                                 <TextBlock Text="グループの追加・改名・削除" Style="{StaticResource MagiTitleMediumTextStyle}" />
@@ -431,7 +432,7 @@
                         <StackPanel Style="{StaticResource MagiCardStackStyle}">
                             <TextBlock Text="担当できるシフト（グループ × シフト）" Style="{StaticResource MagiTitleMediumTextStyle}" />
                             <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8"
-                                       Text="セルをタップで担当ON/OFF（✓=担当できる）。グループ名をタップでそのグループを一括、シフト名をタップで全グループへ一括。「休」は外せません。" />
+                                       Text="セルを押すと担当ON/OFF（✓=担当できる）。グループ名を押すとそのグループを一括、シフト名を押すと全グループへ一括。「休」は外せません。" />
                             <ToggleSwitch x:Name="Use2Toggle" Visibility="Collapsed" Header="上限人数（2パターン目）を使う" OnContent="ON" OffContent="OFF"
                                           Toggled="OnUse2Toggled" />
                             <!-- [マトリックス] 左列（群名）は固定、右側（シフト名ヘッダ＋セル）だけ横スクロール。

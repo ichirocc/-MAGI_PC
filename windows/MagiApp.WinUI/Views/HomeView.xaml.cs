@@ -1357,7 +1357,7 @@ public sealed partial class HomeView : UserControl
         }
         var moreShort = diag.Shortfalls.Count - MaxCoverageSlots;
         ShortageMoreText.Visibility = moreShort > 0 ? Visibility.Visible : Visibility.Collapsed;
-        ShortageMoreText.Text = moreShort > 0 ? $"ほか {moreShort} 枠（詳細はログ出力を参照）" : "";
+        ShortageMoreText.Text = moreShort > 0 ? $"ほか {moreShort} 枠（全件は「設定」の「ログ」から書き出せます）" : "";
         RelaxationPanel.Visibility = diag.Relaxations.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         foreach (var r in diag.Relaxations.Take(MaxRelaxations))
         {
@@ -1411,7 +1411,7 @@ public sealed partial class HomeView : UserControl
         }
         var moreSurplus = diag.Surpluses.Count - MaxCoverageSlots;
         SurplusMoreText.Visibility = moreSurplus > 0 ? Visibility.Visible : Visibility.Collapsed;
-        SurplusMoreText.Text = moreSurplus > 0 ? $"ほか {moreSurplus} 枠（詳細はログ出力を参照）" : "";
+        SurplusMoreText.Text = moreSurplus > 0 ? $"ほか {moreSurplus} 枠（全件は「設定」の「ログ」から書き出せます）" : "";
     }
 
     private static Border SlotCard(UIElement child, string brushKey) => new()

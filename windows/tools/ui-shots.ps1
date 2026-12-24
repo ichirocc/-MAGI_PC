@@ -1,9 +1,11 @@
 ﻿# 画面の見た目の確認: unpackaged の exe を起動し、左の画面切り替えと編集・設定の一覧を順に選んで、画面を PNG に撮る（windows-ui-shots.yml が使う）。
-param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$State, [Parameter(Mandatory)][string]$Out, [int]$Width = 1920, [int]$Height = 1080)
+param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$State, [Parameter(Mandatory)][string]$Out, [int]$Width = 1920, [int]$Height = 1080, [int]$Scale = 100)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Windows.Forms, System.Drawing
 New-Item -ItemType Directory -Force $Out | Out-Null
 try { Set-DisplayResolution -Width $Width -Height $Height -Force; Start-Sleep 3 } catch { Write-Host "resolution unchanged: $_" }
+Add-Type -Namespace Win -Name Dpi -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, int b, System.IntPtr c, uint d); [DllImport("user32.dll")] public static extern bool MoveWindow(System.IntPtr h, int x, int y, int w, int t, bool r); [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c); [DllImport("user32.dll")] public static extern uint GetDpiForWindow(System.IntPtr h);'
+if ($Scale -ne 100) { Write-Host "scale request: $([Win.Dpi]::SystemParametersInfo(0x9F, ($Scale - 100) / 25, [IntPtr]::Zero, 1))"; Start-Sleep 3 }
 $data = Join-Path $env:LOCALAPPDATA "Magi"
 New-Item -ItemType Directory -Force $data | Out-Null
 Copy-Item $State (Join-Path $data "magi_autosave.json") -Force
@@ -12,6 +14,15 @@ Start-Sleep 15
 $p.Refresh(); Write-Host "started: responding=$($p.Responding) cpu=$($p.CPU)"
 # 画面が固まると下の操作は戻ってこない。別プロセスで見張り、固まったら画面のスレッドの居場所を残して終わらせる。
 $watch = Start-Process powershell -PassThru -NoNewWindow -ArgumentList "-NoProfile", "-Command", "Start-Sleep 280; dotnet-stack report -p $($p.Id); Stop-Process -Id $($p.Id) -Force"
+
+# 倍率を変えられないランナーでは、同じ広さ（画面 ÷ 倍率、タスクバー 48 を除く）の窓にして確かめる。
+if ($Scale -ne 100) {
+    $dpi = [Win.Dpi]::GetDpiForWindow($p.MainWindowHandle); Write-Host "window dpi: $dpi"
+    if ($dpi -eq 96) {
+        $null = [Win.Dpi]::ShowWindow($p.MainWindowHandle, 9); Start-Sleep 1
+        $null = [Win.Dpi]::MoveWindow($p.MainWindowHandle, 0, 0, [int]($Width * 100 / $Scale), [int]($Height * 100 / $Scale) - 48, $true); Start-Sleep 3
+    }
+}
 
 function Shot([string]$name) {
     $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -63,18 +74,40 @@ function Dump([string]$at) {
     }
 }
 
+# 月の全日が横に見切れずに見えているか（見えているマスの右端と、画面に出ている日数）。
+function Write-MonthFit([string]$at) {
+    $win = $A::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $byPid)
+    $isCell = New-Object System.Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([System.Windows.Automation.ControlType]::DataItem)
+    $rows = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, $isCell) | Where-Object { $_.Current.Name -like "*Enterで変更" -and -not $_.Current.IsOffscreen } | ForEach-Object { $_.Current.BoundingRectangle } | Group-Object { [int]$_.Y }
+    $row = $rows | Select-Object -First 1
+    $right = ($row.Group | ForEach-Object { $_.X + $_.Width } | Measure-Object -Maximum).Maximum
+    Write-Host "MONTH|$at|days=$($row.Count) right=$right cell=$($row.Group[0].Width) window=$($win.Current.BoundingRectangle)"
+}
+# 一覧で押した行が、右の入力欄の対象になるか。
+function Test-ListPick([string]$list, [string]$combo) {
+    $win = $A::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $byPid)
+    $find = { param($id) $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::AutomationIdProperty, $id)) }
+    $l = & $find $list; $c = & $find $combo
+    if (-not $l -or -not $c) { Write-Host "::warning::not found: $list / $combo"; return }
+    $item = $l.FindAll([System.Windows.Automation.TreeScope]::Children, (New-Object System.Windows.Automation.PropertyCondition $A::IsSelectionItemPatternAvailableProperty, $true))[2]
+    $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); Start-Sleep 2; Stop-IfDead $list
+    $now = $c.GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection() | ForEach-Object { $_.Current.Name }
+    Write-Host "PICK|$list|row='$($item.Current.Name)' form='$now'"
+}
+
 Shot "00_start"; Stop-IfDead "start"
 $pages = [ordered]@{
     "ホーム" = @(); "勤務表" = @(); "分析" = @()
-    "編集" = @("対象の月", "希望シフト", "日別の必要人数", "職員", "個人別の回数", "全体の確認・日数", "シフト", "グループ・スキル", "担当できるシフト", "適切回数", "ルール")
+    "編集" = @("対象の月", "希望シフト", "日別の必要人数", "職員", "個人別の回数", "全体の確認・日数", "① シフト", "①② グループ・スキル", "① 担当できるシフト", "③ 適切回数", "④⑤ ルール")
     "設定" = @("計算", "表示", "データ", "詳細設定（上級者向け）", "ログ")
 }
+$lists = @{ "職員" = @("StaffListView", "StaffCombo"); "① シフト" = @("ShiftListView", "MasterShiftCombo"); "①② グループ・スキル" = @("GroupListView", "MasterGroupCombo") }
 $n = 1
 foreach ($page in $pages.Keys) {
     $ok = Pick $page; Stop-IfDead $page
-    if ($ok -and $pages[$page].Count -eq 0) { Shot ("{0:00}_page" -f $n); Dump $page }
+    if ($ok -and $pages[$page].Count -eq 0) { Shot ("{0:00}_page" -f $n); Dump $page; if ($page -eq "勤務表") { Write-MonthFit $page } }
     $n++
-    foreach ($sec in $pages[$page]) { $ok = Pick $sec; Stop-IfDead "$page / $sec"; if ($ok) { Shot ("{0:00}_section" -f $n); Dump $sec }; $n++ }
+    foreach ($sec in $pages[$page]) { $ok = Pick $sec; Stop-IfDead "$page / $sec"; if ($ok) { Shot ("{0:00}_section" -f $n); Dump $sec; if ($lists[$sec]) { Test-ListPick $lists[$sec][0] $lists[$sec][1] } }; $n++ }
 }
 
 # 下書きを作って勤務表が変わったあとの画面と、セルを選んだときの欄も見る。
@@ -87,6 +120,12 @@ if ($draft) {
     $yes = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::NameProperty, "置き換える"))
     if ($yes) { $yes.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
     Start-Sleep 25; Stop-IfDead "draft"; Shot "90_home_after"; Dump "ホーム（下書きのあと）"
+    foreach ($key in "^z", "^y") {
+        [System.Windows.Forms.SendKeys]::SendWait($key); Start-Sleep 3
+        $redo = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::AutomationIdProperty, "RedoButton"))
+        Write-Host "KEY|$key|redo shown=$([bool]$redo)"
+    }
+    Stop-IfDead "undo keys"
 }
 $null = Pick "勤務表"; Stop-IfDead "schedule after draft"
 $isCell = New-Object System.Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([System.Windows.Automation.ControlType]::DataItem)
@@ -106,6 +145,15 @@ if ($cell) {
     [Win.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [Win.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
     Start-Sleep 3; Stop-IfDead "cell"; Shot "91_cell"; Dump "勤務表（セルを選んだ）"
     Write-Host "after click: focus='$($A::FocusedElement.Current.Name)' cursor=$([System.Windows.Forms.Cursor]::Position)"
+    if ($A::FocusedElement.Current.Name -ne $cell.Current.Name) {
+        # 右の欄が無い幅: セルのそばに編集が開く。続けて Enter を押しても直前の変更が消えないこと。
+        [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2
+        Write-Host "FLYOUT|cell after enter='$($cell.Current.Name)' focus='$($A::FocusedElement.Current.Name)'"
+        [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+        $list = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like "必須*▼" } | Select-Object -First 1
+        if ($list) { $list.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Dump "勤務表（一覧を開いた）"; Write-MonthFit "勤務表（一覧を開いた）" }
+        $cell.SetFocus()
+    }
     [System.Windows.Forms.SendKeys]::SendWait("{DOWN}"); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("{RIGHT}"); Start-Sleep 1
     Write-Host "after keys: focus='$($A::FocusedElement.Current.Name)'"
     [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2; Dump "勤務表（キーで選んだ）"

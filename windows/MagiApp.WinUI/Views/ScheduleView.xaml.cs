@@ -176,23 +176,30 @@ public sealed partial class ScheduleView : UserControl
     private bool _sidePanel;
     private bool _panelPlaced;
 
-    /// <summary>右の欄に置けるだけの幅があるか。境目は、右の欄（340）を引いても表に月の大半が入る幅。</summary>
-    private const double SidePanelFrom = 1100;
+    private const double SidePanelWidth = 340, SidePanelGap = 16;
 
-    /// <summary>問題一覧／セルの編集の置き場所: 広ければ右の欄（最初から開く）、狭ければ表の下。</summary>
+    /// <summary>右の欄を出しても月の全日が横スクロールなしで入るか（利用者決定 2026-12-24: 1 か月が見えることを優先）。</summary>
+    private bool MonthFitsBeside(double width)
+    {
+        const double viewPadding = 40, cardEdge = 22, scrollBar = 16, cellMargin = 2, comfortable = 38;
+        return width - viewPadding - SidePanelWidth - SidePanelGap - cardEdge - scrollBar >= _nameWidth + cellMargin + Math.Max(DayCount(), 28) * (comfortable + cellMargin);
+    }
+
+    /// <summary>問題一覧／セルの編集の置き場所: 月の全日が入る幅があれば右の欄（最初から開く）、無ければ表の下（押したときだけ開く）。</summary>
     private void PlacePanel(double width)
     {
-        var side = width >= SidePanelFrom;
+        if (width <= 0) return;
+        var side = MonthFitsBeside(width);
         if (!_panelPlaced || side != _sidePanel)
         {
-            var opening = side && !_panelPlaced;
+            if (_panelCell is null) _panelList = side;
             _panelPlaced = true;
             _sidePanel = side;
             Grid.SetColumn(ProblemPanel, side ? 1 : 0);
             Grid.SetRow(ProblemPanel, side ? 0 : 3);
             Grid.SetRowSpan(ProblemPanel, side ? 5 : 1);
-            ProblemPanel.Width = side ? 340 : double.NaN;
-            if (opening && _panelCell is null) _panelList = true;
+            ProblemPanel.Width = side ? SidePanelWidth : double.NaN;
+            ProblemPanel.Margin = new Thickness(side ? SidePanelGap : 0, 0, 0, 0);
             _renderCoalescer.Request();
         }
         ProblemPanel.MaxHeight = side ? double.PositiveInfinity : CellSheetLogic.PanelMaxHeight(ActualHeight, 480);
@@ -201,7 +208,7 @@ public sealed partial class ScheduleView : UserControl
     /// <summary>右の欄はいつも出ているので、塗りは上の帯の主ボタンに譲る（塗りは画面に 1 つ、INV-09）。</summary>
     private Style PanelPrimaryStyle() => (Style)Application.Current.Resources[_sidePanel ? "MagiOutlinedButtonStyle" : "MagiFilledButtonStyle"];
 
-    private const double MinCellWidth = 40;
+    private const double MinCellWidth = 36;
     private const double MaxCellWidth = 64;
     private double _cellWidth = MinCellWidth;
 
@@ -372,7 +379,7 @@ public sealed partial class ScheduleView : UserControl
             cornerSample.Children.Add(new Polygon { Points = new PointCollection { new Windows.Foundation.Point(0, 0), new Windows.Foundation.Point(8, 0), new Windows.Foundation.Point(8, 8) }, Fill = soft, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top });
             ViolationLegendHost.Children.Add(LegendItem(cornerSample, "右上の角＝要調整（軽）"));
             ViolationLegendHost.Children.Add(LegendItem(new Ellipse { Width = 8, Height = 8, Fill = soft }, "左上の点＝ほかの種類も重なっている"));
-            ViolationLegendHost.Children.Add(new TextBlock { MaxWidth = 360, Text = "名前の横の ▼▲＝回数の不足・超過／日付の下の「休▲」＝そのシフトの人員不足▼・過剰▲（タップで内訳）", TextWrapping = TextWrapping.Wrap });
+            ViolationLegendHost.Children.Add(new TextBlock { MaxWidth = 360, Text = "名前の横の ▼▲＝回数の不足・超過／日付の下の「休▲」＝そのシフトの人員不足▼・過剰▲（押すと内訳）", TextWrapping = TextWrapping.Wrap });
             ViolationLegendHost.Children.Add(new TextBlock { MaxWidth = 360, Text = "個人の上限0のシフトが入った日は破線の枠（要調整）／人員・グループの上限0や適切回数0のシフトが入った日は右上の角", TextWrapping = TextWrapping.Wrap });
             ViolationLegendHost.Children.Add(new TextBlock { MaxWidth = 360, Text = GridDisplayMarks.LegendShapeFamilies(LabelOf), TextWrapping = TextWrapping.Wrap });
             ViolationLegendHost.Children.Add(LegendItem(new Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Colors.HotPink) }, "桃ドット＝希望が未反映"));
@@ -1043,18 +1050,19 @@ public sealed partial class ScheduleView : UserControl
     {
         var ui = _vm.Ui;
         StatusText.Text = ui.Loaded
-            ? (ui.Message is { Length: > 0 } said ? said + " ・ " : "") + $"必須 {DisplaySnapshots.DisplayHardText(ui)} ・ 合計 {ui.BestSoft} ・ {ui.Staff}名 × {ui.Days}日 × {ui.Shifts}シフト"
+            ? (ui.Message is { Length: > 0 } said ? said + " ・ " : "") + $"{ui.Staff}名 × {ui.Days}日 × {ui.Shifts}シフト"
             : ui.Message ?? "読込中…";
         // [まとめて割当] SetCell と同じ二重防御——EditBlockedNow が最終防御、ここは押せるのに拒否されるだけの
         // ボタンを見せないための表示上の抑止（EditView/HomeView と同じ方針）。
         BulkAssignButton.IsEnabled = ui.Loaded && ui.Schedule.Count > 0 && !ui.Running;
         // [Android 3.623.0] 「必須 N ▼」（Kotlin HardListChip）＝結果があり実行中でなく必須違反が残るときだけ。
-        HardListButton.Visibility = !ui.Running && ui.HasResult && ui.BestHard > 0 ? Visibility.Visible : Visibility.Collapsed;
+        HardListButton.Visibility = !ui.Running && ui.HasResult && ui.BestHard > 0 && !(_sidePanel && _panelList) ? Visibility.Visible : Visibility.Collapsed;   // 右の欄に一覧が出ている間は同じ入口を重ねない
         HardListButton.Content = $"必須 {DisplaySnapshots.DisplayHardText(ui)} ▼";
         RenderFilterBar(ui);
         RenderStateLine(ui);
         RenderSearchLegend(ui);
         RenderSchedule(ui);
+        PlacePanel(ActualWidth);
         FitCells();
         RenderStaffTally(ui);
         RenderDayTally(ui);
@@ -1140,7 +1148,7 @@ public sealed partial class ScheduleView : UserControl
             if (col == 0 && row > 0 && _countBadges.TryGetValue(row - 1, out var badge))
             {
                 cell.Text = $"{text} {badge.Glyph}";
-                cell.Tooltip = "回数・偏り: タップで内訳";
+                cell.Tooltip = "回数・偏り: 押すと内訳";
             }
             // [phase9 #9] 日ヘッダ＝日番号＋曜日。祝日と日曜は赤、土曜は青の淡い地（Kotlin原本 DayHeader、祝日は日曜と同じ扱い）。
             //   今日は濃緑の太字で、地色は重ねない（混同回避）。祝日名はツールチップへ。
@@ -1171,7 +1179,7 @@ public sealed partial class ScheduleView : UserControl
                     cell.Text += "\n" + GridDisplayMarks.CoverageHeaderLabel(ui, marks);
                     if (!isToday) cell.Foreground = marks[0].Under ? (Brush)Application.Current.Resources["MagiErrorBrush"] : CoverageOverBrush(ui, tint);
                     cell.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
-                    cell.Tooltip = string.Join("\n", GridDisplayMarks.DayCoverageLines(ui, col - 1, marks, LabelOf)) + "\nタップで内訳";
+                    cell.Tooltip = string.Join("\n", GridDisplayMarks.DayCoverageLines(ui, col - 1, marks, LabelOf)) + "\n押すと内訳";
                 }
             }
             // [検索] 一致する職員名を太字＋青で強調（行は隠さず＝被覆の文脈を保つ）。
@@ -2830,6 +2838,9 @@ public sealed partial class ScheduleView : UserControl
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(u, "元に戻す");
             ToolTipService.SetToolTip(u, "元に戻す");
             u.Click += (_, _) => { _vm.Undo(); Reopen(i, j, mode); };
+            // 開いた直後の注目がここに入ると、続けて押した Enter で直前の変更が消える＝ほかの部品に注目が入るまで飛ばす。
+            u.IsTabStop = false;
+            sheetBody.GotFocus += (_, _) => u.IsTabStop = true;
             Grid.SetColumn(u, column);
             return u;
         }

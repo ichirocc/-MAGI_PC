@@ -237,7 +237,7 @@ public sealed partial class EditView : UserControl
 
     /// <summary>
     /// [phase9 #15] 「今月の作成条件」（Kotlin原本 <c>MonthlyChecklistCard</c>、3.483.0 E-3 の形）。read-only。
-    /// 希望の行はタップで下の希望シフト欄へ、入力診断の行はタップでその場に上位 6 件を開く（分析タブへ往復させない）。
+    /// 希望の行は押すと下の希望シフト欄へ、入力診断の行は押すとその場に上位 6 件を開く（分析タブへ往復させない）。
     /// 原本の「▶ 勤務表をつくる」は 3.482.0 で撤去済み（フッターに一本化）なので置かない。
     /// </summary>
     private void RenderChecklist(UiState ui)
@@ -641,7 +641,7 @@ public sealed partial class EditView : UserControl
     /// Kotlin原本の WishMonthGrid＋WishApplyPanel（複数日をまとめて選び、まとめて反映/クリア）に
     /// 相当する導線が無かった。<see cref="WishStaffCombo"/> で選択中の職員の月間カレンダー
     /// （日曜始まり）を毎回まるごと作り直し（<see cref="ScheduleView"/> のグリッドと同じ方針。
-    /// フォーカスを保つ入力欄が無いセルのみのため差分更新は不要）、タップで
+    /// フォーカスを保つ入力欄が無いセルのみのため差分更新は不要）、押すと
     /// <see cref="_wishSelectedDays"/>（1始まりの日）へ出し入れする。1件以上選ぶと下の適用パネル
     /// （シフト選択＋「適用（N日）」/「選択した日を未設定に戻す」）を表示する。職員選択が変わったら
     /// （<see cref="_wishPick"/> で検知）選択日をリセットする（別人の選択を持ち越さない）。
@@ -1270,17 +1270,8 @@ public sealed partial class EditView : UserControl
         if (staffPlan?.Primary == EditHeaderPrimary.AddStaff) AddStaffButton.Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"];
         else AddStaffButton.ClearValue(StyleProperty);
 
-        // 一覧（読取専用）。ScheduleView と同じくコードビハインドで子要素を積む。
-        StaffListHost.Children.Clear();
-        for (var i = 0; i < names.Count; i++)
-        {
-            var sym = i < symbols.Count ? symbols[i] : "";
-            StaffListHost.Children.Add(new TextBlock
-            {
-                Text = sym.Length > 0 ? $"{i + 1}. {names[i]}（{sym}）" : $"{i + 1}. {names[i]}",
-                FontSize = 14,
-            });
-        }
+        var staffRows = names.Select((n, i) => i < symbols.Count && symbols[i].Length > 0 ? $"{i + 1}. {n}（{symbols[i]}）" : $"{i + 1}. {n}").ToList();
+        if (StaffListView.ItemsSource is not List<string> shownRows || !shownRows.SequenceEqual(staffRows)) StaffListView.ItemsSource = staffRows;
 
         // 職員セレクタ。中身が変わったときだけ作り直して、選択中の行を保つ。
         var staffItems = names
@@ -1296,6 +1287,7 @@ public sealed partial class EditView : UserControl
                 : (staffItems.Count > 0 ? 0 : -1);
             _syncedStaffIndex = -1; // 並びが変わった＝入力欄を取り込み直す
         }
+        MarkInList(StaffListView, StaffCombo.SelectedIndex);
 
         var groupItems = _vm.GroupLabels();
         if (!_groupItems.SequenceEqual(groupItems))
@@ -1585,6 +1577,22 @@ public sealed partial class EditView : UserControl
     private IReadOnlyList<string> SkillComboItems() =>
         new[] { "(なし)" }.Concat(_vm.SkillGroups().Select(g => $"{g.Name}（{g.Kigou}）")).ToList();
 
+    /// <summary>左の一覧の選択を、右の入力欄の対象に合わせる。</summary>
+    private static void MarkInList(ListView list, int index)
+    {
+        if (index < list.Items.Count && list.SelectedIndex != index) list.SelectedIndex = index;
+    }
+
+    /// <summary>左の一覧で押した行を、右の入力欄の対象にする。並び替えの途中で選択が外れたとき（-1）は動かさない。</summary>
+    private void PickFromList(ListView list, ComboBox target)
+    {
+        if (!_syncingFromModel && list.SelectedIndex >= 0 && list.SelectedIndex < target.Items.Count) target.SelectedIndex = list.SelectedIndex;
+    }
+
+    private void OnStaffListSelectionChanged(object sender, SelectionChangedEventArgs e) => PickFromList(StaffListView, StaffCombo);
+    private void OnShiftListSelectionChanged(object sender, SelectionChangedEventArgs e) { if (_shiftDragFromIndex < 0) PickFromList(ShiftListView, MasterShiftCombo); }
+    private void OnGroupListSelectionChanged(object sender, SelectionChangedEventArgs e) { if (_groupDragFromIndex < 0) PickFromList(GroupListView, MasterGroupCombo); }
+
     private void OnStaffSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_syncingFromModel) return;
@@ -1592,6 +1600,7 @@ public sealed partial class EditView : UserControl
         try
         {
             SyncStaffFields();
+            MarkInList(StaffListView, StaffCombo.SelectedIndex);
         }
         finally
         {
@@ -1675,6 +1684,7 @@ public sealed partial class EditView : UserControl
         var shiftItems = shifts?.Select(s => s.Kigou.Length > 0 && s.Kigou != s.Name ? $"{s.Name}·{s.Kigou}" : s.Name).ToList()
             ?? new List<string>();
         SyncItems(MasterShiftCombo, shiftItems, ref _masterShiftItems);
+        MarkInList(ShiftListView, MasterShiftCombo.SelectedIndex);
         SyncMasterShiftFields();
         var hasShift = MasterShiftCombo.SelectedIndex >= 0;
         AddMasterShiftButton.IsEnabled = editable;
@@ -1697,6 +1707,7 @@ public sealed partial class EditView : UserControl
         SyncReorderList(_groupListItems, groups);
 
         SyncItems(MasterGroupCombo, groups, ref _masterGroupItems);
+        MarkInList(GroupListView, MasterGroupCombo.SelectedIndex);
         SyncMasterGroupFields();
         var hasGroup = MasterGroupCombo.SelectedIndex >= 0;
         AddMasterGroupButton.IsEnabled = editable;
@@ -2038,6 +2049,7 @@ public sealed partial class EditView : UserControl
         try
         {
             SyncMasterGroupFields();
+            MarkInList(GroupListView, MasterGroupCombo.SelectedIndex);
         }
         finally
         {
@@ -2115,7 +2127,7 @@ public sealed partial class EditView : UserControl
             if (!discard)
             {
                 _syncingFromModel = true;
-                try { MasterShiftCombo.SelectedIndex = _syncedMasterShiftIndex; }
+                try { MasterShiftCombo.SelectedIndex = _syncedMasterShiftIndex; MarkInList(ShiftListView, _syncedMasterShiftIndex); }
                 finally { _syncingFromModel = false; }
                 return;
             }
@@ -2124,6 +2136,7 @@ public sealed partial class EditView : UserControl
         try
         {
             SyncMasterShiftFields();
+            MarkInList(ShiftListView, MasterShiftCombo.SelectedIndex);
         }
         finally
         {
@@ -2684,14 +2697,14 @@ public sealed partial class EditView : UserControl
             return b;
         }
 
-        // 左上の角（固定列側）＝空。行ヘッダ＝群名（タップで行一括）。
+        // 左上の角（固定列側）＝空。行ヘッダ＝群名（押すと行一括）。
         var corner = new TextBlock { Text = "グループ ＼ シフト", FontSize = 14, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(xs, 0, xs, 0) };
         Grid.SetRow(corner, 0);
         GroupShiftNameColumn.Children.Add(corner);
         for (var g = 0; g < groupCount; g++)
         {
             var gg = g;
-            var rowBtn = HeaderButton($"{ws1.Groups[g].Kigou} {ws1.Groups[g].Name}", $"グループ {ws1.Groups[g].Name}: タップで全シフトを一括切替");
+            var rowBtn = HeaderButton($"{ws1.Groups[g].Kigou} {ws1.Groups[g].Name}", $"グループ {ws1.Groups[g].Name}: 押すと全シフトを一括切替");
             rowBtn.HorizontalAlignment = HorizontalAlignment.Stretch;
             rowBtn.HorizontalContentAlignment = HorizontalAlignment.Left;
             rowBtn.Click += (_, _) =>
@@ -2706,11 +2719,11 @@ public sealed partial class EditView : UserControl
             GroupShiftNameColumn.Children.Add(rowBtn);
         }
 
-        // 列ヘッダ＝シフト名（タップで列一括）。
+        // 列ヘッダ＝シフト名（押すと列一括）。
         for (var k = 0; k < shiftCount; k++)
         {
             var kk = k;
-            var colBtn = HeaderButton(ws1.Shifts[k].Kigou, $"シフト {ws1.Shifts[k].Kigou}: タップで全グループへ一括切替");
+            var colBtn = HeaderButton(ws1.Shifts[k].Kigou, $"シフト {ws1.Shifts[k].Kigou}: 押すと全グループへ一括切替");
             colBtn.Click += (_, _) =>
             {
                 if (_syncingFromModel) return;
@@ -2779,7 +2792,7 @@ public sealed partial class EditView : UserControl
             {
                 var gg = g;
                 var kk = k;
-                var apt = new TextBox { Width = 44, FontSize = 14, Margin = new Thickness(xs) };
+                var apt = new TextBox { Width = 44, MinWidth = 44, FontSize = 14, Margin = new Thickness(xs) };
                 apt.LostFocus += (_, _) => { if (!_syncingFromModel) _vm.Ws1SetGroupApt(gg, kk, apt.Text); };
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(apt, $"{ws1.Groups[g].Name} × {ws1.Shifts[k].Kigou} の適切回数");
                 Grid.SetRow(apt, g + 1);
@@ -2872,7 +2885,7 @@ public sealed partial class EditView : UserControl
     /// <summary>節を開く（Android の yr_ws1＝①シフト・グループ、yr_cons＝⑤並び・期間の制約、yr_count＝③回数＝こちらでは職員管理の個人別の回数）。</summary>
     internal void ScrollToSection(string? section)
     {
-        var key = section switch { "wish" => "wish", "yr_ws1" => "shift", "yr_cons" => "rule", "yr_count" => "staffRange", _ => null };
+        var key = section switch { "wish" => "wish", "yr_ws1" => "shift", "yr_cons" => "rule", "yr_count" => "staffRange", "yr_skillg" => "group", "yr_headcount" => "rule", _ => null };
         if (key is not null) ShowSection(key);
     }
 

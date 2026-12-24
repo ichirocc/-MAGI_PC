@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        size: ["1920x1080", "1280x720"]
+        size: ["1920x1080", "1920x1080x125", "1280x720"]   # 3 つ目の数は画面の倍率（%）
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -41,7 +41,7 @@ jobs:
       - name: Launch and take screenshots
         timeout-minutes: 7
         shell: powershell
-        run: ./tools/ui-shots.ps1 -Exe "$PWD\publish\win-x64\MagiApp.WinUI.exe" -State "$PWD\MagiEngine.Tests\Fixtures\oct2026_grid_state.json" -Out "$PWD\ui-shots" -Width ("${{ matrix.size }}" -split "x")[0] -Height ("${{ matrix.size }}" -split "x")[1]
+        run: ./tools/ui-shots.ps1 -Exe "$PWD\publish\win-x64\MagiApp.WinUI.exe" -State "$PWD\MagiEngine.Tests\Fixtures\oct2026_grid_state.json" -Out "$PWD\ui-shots" -Width ("${{ matrix.size }}" -split "x")[0] -Height ("${{ matrix.size }}" -split "x")[1] -Scale ([int](("${{ matrix.size }}x100" -split "x")[2]))
       - uses: actions/upload-artifact@v4
         if: always()
         with:

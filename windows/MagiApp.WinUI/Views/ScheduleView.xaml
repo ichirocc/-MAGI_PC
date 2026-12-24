@@ -30,7 +30,7 @@
       [phase9 #6] 週送り（Kotlin原本 ScheduleNavBar, 3.481.0/3.483.0）＝前週/次週の横スクロールジャンプ・
       違反のある日の巡回（日ヘッダを約2.5秒強調）。セルをタップした行の職員名と列の日付も約2.5秒強調（3.444.0 クロスハイライト）。
     -->
-    <Grid Padding="20,14" ColumnSpacing="16" RowSpacing="10">
+    <Grid Padding="20,14" RowSpacing="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -126,7 +126,7 @@
                                                     BorderThickness="{x:Bind BorderThickness, Mode=OneWay}"
                                                     CornerRadius="6"
                                                     Margin="1"
-                                                    Padding="3,0,3,4"
+                                                    Padding="2,0,2,4"
                                                     Width="{x:Bind Width, Mode=OneWay}"
                                                     Opacity="{x:Bind Opacity, Mode=OneWay}"
                                                     ToolTipService.ToolTip="{x:Bind Tooltip, Mode=OneWay}"

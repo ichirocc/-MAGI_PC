@@ -62,6 +62,8 @@ public sealed partial class MainWindow : Window
         if (AppWindow.Presenter is OverlappedPresenter presenter) presenter.Maximize();
         ShellRoot.SizeChanged += (_, e) => FitTopBar(e.NewSize.Width);
         AppWindow.Closing += OnAppWindowClosing;
+        AddShortcut(Windows.System.VirtualKey.Z, _vm.Undo, () => _vm.Ui.CanUndo);
+        AddShortcut(Windows.System.VirtualKey.Y, _vm.Redo, () => _vm.Ui.CanRedo);
         _vm.Ui.PropertyChanged += OnUiChangedForMessageBar;
         _vm.Ui.PropertyChanged += (_, _) => RenderShell();
         // 代行役（AX）: 作成の直後に必須違反が残っていれば、勤務の変更だけを自動で当てる（条件と未見の盤面かは VM が判定）。
@@ -409,6 +411,21 @@ public sealed partial class MainWindow : Window
     {
         if (_footer == RerunFooter.FixSearch) _vm.FindFixSuggestions();
         else SelectTab("analysis");
+    }
+
+    /// <summary>Ctrl＋<paramref name="key"/>。入力欄では文字の取り消しに譲り、確認の画面などが開いている間は動かさない。</summary>
+    private void AddShortcut(Windows.System.VirtualKey key, Action run, Func<bool> can)
+    {
+        var shortcut = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = key, Modifiers = Windows.System.VirtualKeyModifiers.Control };
+        shortcut.Invoked += (_, e) =>
+        {
+            if (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(ShellRoot.XamlRoot) is TextBox) return;
+            if (_vm.Ui.Running || !can() || VisualTreeHelper.GetOpenPopupsForXamlRoot(ShellRoot.XamlRoot).Any(p => p.Child is not ToolTip)) return;
+            e.Handled = true;
+            run();
+        };
+        ShellRoot.KeyboardAccelerators.Add(shortcut);
+        ShellRoot.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
     }
 
     private void OnUndoClick(object sender, RoutedEventArgs e) => _vm.Undo();

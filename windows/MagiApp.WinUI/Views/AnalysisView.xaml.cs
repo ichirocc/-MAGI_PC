@@ -529,7 +529,7 @@ public sealed partial class AnalysisView : UserControl
             C1List.Children.Add(Notice.Create(pin ? Notice.Kind.Error : Notice.Kind.Info, box));
         }
         C1MoreText.Visibility = diag.Entries.Count > MaxC1Rows ? Visibility.Visible : Visibility.Collapsed;
-        C1MoreText.Text = $"ほか {diag.Entries.Count - MaxC1Rows} 件（詳細はログ出力を参照）";
+        C1MoreText.Text = $"ほか {diag.Entries.Count - MaxC1Rows} 件（全件は「設定」の「ログ」から書き出せます）";
         C1DetailToggle.Visibility = Visibility.Visible;
         C1DetailToggle.Content = _c1DetailOpen ? "ⓘ 詳しい説明を閉じる" : "ⓘ 詳しい説明（数え方と内訳）";
         C1GoEditButton.Visibility = diag.PinConstrained > 0 && _goEdit is not null ? Visibility.Visible : Visibility.Collapsed;
@@ -580,7 +580,7 @@ public sealed partial class AnalysisView : UserControl
             PinList.Children.Add(Notice.Create(Notice.Kind.Info, box));
         }
         PinMoreText.Visibility = targets.Count > MaxPinRows ? Visibility.Visible : Visibility.Collapsed;
-        PinMoreText.Text = $"ほか {targets.Count - MaxPinRows} 件（詳細はログ出力を参照）";
+        PinMoreText.Text = $"ほか {targets.Count - MaxPinRows} 件（全件は「設定」の「ログ」から書き出せます）";
         PinGoEditButton.Visibility = _goEdit is null ? Visibility.Collapsed : Visibility.Visible;
         PinGoEditButton.IsEnabled = !ui.Running;
     }
