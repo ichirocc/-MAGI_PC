@@ -4,8 +4,8 @@ name: Windows Port - WinUI3 App Build
 # ubuntu ランナーでは Windows App SDK の MSBuild ターゲットが解決できないため、
 # 必ず windows-latest ランナーで実行する（フェーズ0の設計方針どおり）。
 #
-# 実機での起動確認まではCIでは行わない（GUIが無いランナー上でウィンドウは開けないため）。
-# ここで確認するのは「ビルドが通る」ことまで。実際の起動確認はWindows 11実機で手動で行う。
+# ここで確認するのは「ビルドが通る」ことまで。起動と画面の確認は windows-ui-shots.yml が行い、
+# 操作感は Windows 11 の実機で手動で見る。
 
 on:
   push:

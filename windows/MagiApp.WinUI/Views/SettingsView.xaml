@@ -1,6 +1,7 @@
 <UserControl
     x:Class="MagiApp.WinUI.Views.SettingsView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:controls="using:MagiApp.WinUI.Controls"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!--
@@ -16,189 +17,240 @@
       今後の段階のまま。データ入出力（本ファイル下部）は Kotlin原本の
       ファイル選択コード（<c>ui/MagiApp.kt</c>）相当をこの移植では SettingsView.xaml.cs に置く。
     -->
-    <ScrollViewer Padding="16">
-        <StackPanel Spacing="20" MaxWidth="480" HorizontalAlignment="Left">
-            <!-- [Android 3.714.0] 見出し「設定」＋組む時間の 1 行＋主ボタン（仕上げの秒数はツールチップ）。 -->
-            <!-- [UI-S7] 区分は 計算・表示（色は畳む）・データ・詳細設定（畳む）。Android 3.727.11。 -->
-            <TextBlock Text="計算" FontSize="20" FontWeight="SemiBold" />
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <!-- 左の一覧で区分を選び、右に開いた区分だけを幅いっぱいに並べる（1 設定 1 行＝SettingRow）。 -->
+        <ListView x:Name="SectionNav" Style="{StaticResource MagiSectionNavStyle}" SelectionChanged="OnSectionNavChanged" AutomationProperties.Name="設定の区分"
+                  BorderThickness="0,0,1,0" BorderBrush="{StaticResource MagiOutlineVariantBrush}">
+            <ListViewItem Tag="calc" Content="計算" FontSize="16" MinHeight="44" />
+            <ListViewItem Tag="display" Content="表示" FontSize="16" MinHeight="44" />
+            <ListViewItem Tag="data" Content="データ" FontSize="16" MinHeight="44" />
+            <ListViewItem Tag="advanced" Content="詳細設定（上級者向け）" FontSize="16" MinHeight="44" />
+            <ListViewItem Tag="log" Content="ログ" FontSize="16" MinHeight="44" />
+        </ListView>
+        <ScrollViewer x:Name="RootScroll" Grid.Column="1">
+            <StackPanel Padding="20" Spacing="20">
+                <!-- [Android 3.706.0] 保存に失敗している間だけ、時間のカードの上で直す（データ欄の同じ文は隠す）。 -->
+                <StackPanel x:Name="SaveFailedBanner" Style="{StaticResource MagiCardStackStyle}" Visibility="Collapsed">
+                    <TextBlock x:Name="SaveFailedBannerText" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource MagiErrorBrush}" />
+                    <Button x:Name="SaveFailedRetryButton" Content="もう一度保存する" Click="OnRetrySaveClick" HorizontalAlignment="Stretch" MinHeight="48"
+                            Style="{StaticResource MagiFilledButtonStyle}" />
+                </StackPanel>
 
-            <!-- [Android 3.706.0] 保存に失敗している間だけ、時間のカードの上で直す（データ欄の同じ文は隠す）。 -->
-            <StackPanel x:Name="SaveFailedBanner" Spacing="8" Visibility="Collapsed">
-                <TextBlock x:Name="SaveFailedBannerText" TextWrapping="Wrap" FontWeight="Bold" Foreground="{StaticResource MagiErrorBrush}" />
-                <Button x:Name="SaveFailedRetryButton" Content="もう一度保存する" Click="OnRetrySaveClick" HorizontalAlignment="Stretch" MinHeight="48"
-                        Style="{StaticResource AccentButtonStyle}" />
-            </StackPanel>
+                <StackPanel x:Name="CalcPane" Spacing="20" Visibility="Collapsed">
+                    <controls:ResponsiveColumns MinColumnWidth="520">
+                        <StackPanel Style="{StaticResource MagiCardStackStyle}">
+                            <TextBlock Text="勤務表をつくる" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                            <!-- [Android 3.706.0] 状態の 1 行と「組む時間を変える」（候補はダイアログ。既定 60 秒・範囲 10〜300 秒は不変）。 -->
+                            <controls:SettingRow x:Name="BudgetRow" Title="組む時間">
+                                <Button x:Name="ChangeBudgetButton" Content="組む時間を変える" Click="OnChangeBudgetClick" MinHeight="48" Style="{StaticResource MagiFilledButtonStyle}" />
+                            </controls:SettingRow>
+                            <controls:SettingRow Title="バックグラウンドで勤務表をつくる" Note="組んでいる間もほかのタブを見られます（編集は終わってからです）。結果は今の勤務表より良いときだけ置き換えます。ウィンドウを閉じると止まります。">
+                                <Button x:Name="BackgroundRunButton" Content="つくる" Click="OnBackgroundRunClick" AutomationProperties.Name="バックグラウンドで勤務表をつくる" MinWidth="112" />
+                            </controls:SettingRow>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource MagiCardStackStyle}">
+                            <TextBlock Text="探し方" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                            <controls:SettingRow Title="探す強さ" Note="じっくり: 時間いっぱい粘り、細かい違反をもう一歩減らします。結果が良くなるとは限りません。">
+                                <ComboBox x:Name="SearchStrengthCombo" MinWidth="240" SelectionChanged="OnSearchStrengthChanged">
+                                    <ComboBoxItem Content="ふつう" Tag="Normal" />
+                                    <ComboBoxItem Content="じっくり" Tag="Thorough" />
+                                </ComboBox>
+                            </controls:SettingRow>
+                            <controls:SettingRow Title="容認 6% で重い違反の増加も許す" Note="試験中。じっくりのときだけ、期間の制約などが1件増える手も採ります（測定では効果なし・既定OFF）">
+                                <ToggleSwitch x:Name="AptFairUnguardedToggle" OnContent="ON" OffContent="OFF" Toggled="OnAptFairUnguardedToggled" />
+                            </controls:SettingRow>
+                        </StackPanel>
+                    </controls:ResponsiveColumns>
+                </StackPanel>
 
-            <!-- [Android 3.706.0] 状態の 1 行と「組む時間を変える」（候補はダイアログ。既定 60 秒・範囲 10〜300 秒は不変）。 -->
-            <StackPanel Spacing="8">
-                <TextBlock x:Name="BudgetLabel" Text="組む時間" TextWrapping="Wrap" />
-                <Button x:Name="ChangeBudgetButton" Content="組む時間を変える" Click="OnChangeBudgetClick" HorizontalAlignment="Stretch" MinHeight="48"
-                        Style="{StaticResource AccentButtonStyle}" />
-            </StackPanel>
+                <StackPanel x:Name="DisplayPane" Spacing="20" Visibility="Collapsed">
+                    <controls:ResponsiveColumns MinColumnWidth="520">
+                        <StackPanel Spacing="20">
+                            <StackPanel Style="{StaticResource MagiCardStackStyle}">
+                                <TextBlock Text="操作" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                                <controls:SettingRow Title="セル編集の利き手">
+                                    <ToggleSwitch x:Name="LeftHandToggle" OnContent="左手" OffContent="右手" Toggled="OnLeftHandToggled" />
+                                </controls:SettingRow>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource MagiCardStackStyle}">
+                                <TextBlock Text="直す優先順位" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                                <TextBlock Text="上にあるものから先に直します。" Style="{StaticResource MagiBodySmallTextStyle}" Foreground="{StaticResource MagiOnSurfaceVariantBrush}" />
+                                <StackPanel x:Name="WeightTableHost" Spacing="2" />
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource MagiCardStackStyle}">
+                            <TextBlock Text="色" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                            <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8"
+                                       Text="シフトの記号色・違反枠の色を変更できます。「既定に戻す」で手動設定を消して既定色へ戻ります。" />
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="シフトの表示色" Style="{StaticResource MagiTitleSmallTextStyle}" />
+                                <StackPanel x:Name="ShiftColorList" Spacing="4" />
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="違反の基準色" Style="{StaticResource MagiTitleSmallTextStyle}" />
+                                <StackPanel x:Name="ViolationBaseColorList" Spacing="4" />
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="違反種別ごとの色（族別・未設定は基準色を使用）" Style="{StaticResource MagiTitleSmallTextStyle}" />
+                                <StackPanel x:Name="ViolationFamilyColorList" Spacing="4" />
+                            </StackPanel>
+                        </StackPanel>
+                    </controls:ResponsiveColumns>
+                </StackPanel>
 
-            <!-- [Android 3.698.0 / C# だけ] ホームの 3 ボタン（つくる・バックグラウンド・やめる）は主ボタンと下部バーに重複するので外し、背景実行だけここへ。 -->
-            <StackPanel Spacing="4">
-                <Button x:Name="BackgroundRunButton" Content="バックグラウンドで勤務表をつくる" Click="OnBackgroundRunClick" HorizontalAlignment="Stretch" MinHeight="48" />
-                <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8"
-                           Text="組んでいる間もほかのタブを見られます（編集は終わってからです）。結果は今の勤務表より良いときだけ置き換えます。ウィンドウを閉じると止まります。" />
-            </StackPanel>
+                <StackPanel x:Name="DataPane" Spacing="20" Visibility="Collapsed">
+                    <controls:ResponsiveColumns MinColumnWidth="520">
+                        <StackPanel Style="{StaticResource MagiCardStackStyle}">
+                            <TextBlock Text="データ" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                            <!-- 自動保存の状態（Kotlin DataCard、Android 3.529.0）。保存済みのときは出さない。 -->
+                            <TextBlock x:Name="SaveStateText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Visibility="Collapsed" />
+                            <Button x:Name="RetrySaveButton" Content="もう一度保存する" Click="OnRetrySaveClick" HorizontalAlignment="Stretch" MinHeight="48" Visibility="Collapsed" />
+                            <controls:SettingRow Title="データ（JSON）">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="OpenDataButton" Content="開く" Click="OnOpenDataClick" AutomationProperties.Name="データを開く（JSON）" MinWidth="112" />
+                                <Button x:Name="SaveDataButton" Content="保存" Click="OnSaveDataClick" AutomationProperties.Name="データを保存（JSON）" MinWidth="112" />
+                                </StackPanel>
+                            </controls:SettingRow>
+                            <controls:SettingRow Title="勤務表CSV">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="ImportCsvButton" Content="取り込む" Click="OnImportCsvClick" AutomationProperties.Name="勤務表CSVを取り込む" MinWidth="112" />
+                                <Button x:Name="ExportCsvButton" Content="書き出す" Click="OnExportCsvClick" AutomationProperties.Name="勤務表CSVを書き出す" MinWidth="112" />
+                                </StackPanel>
+                            </controls:SettingRow>
+                            <controls:SettingRow Title="問題がないか調べる">
+                                <Button x:Name="CheckProblemsButton" Content="調べる" Click="OnCheckProblemsClick" AutomationProperties.Name="問題がないか調べる" MinWidth="112" />
+                            </controls:SettingRow>
+                            <controls:SettingRow Title="「データを開く」前の状態に戻す">
+                                <Button x:Name="RestorePreviousDataButton" Content="戻す" Click="OnRestorePreviousDataClick" AutomationProperties.Name="「データを開く」前の状態に戻す" MinWidth="112" />
+                            </controls:SettingRow>
+                            <controls:SettingRow Title="新規作成（空のデータから始める）">
+                                <Button x:Name="NewBlankDataButton" Content="新規作成" Click="OnNewBlankDataClick" AutomationProperties.Name="新規作成（空のデータから始める）" MinWidth="112" />
+                            </controls:SettingRow>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource MagiCardStackStyle}">
+                            <TextBlock Text="データ（種類別のCSV）" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                            <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Foreground="{StaticResource MagiOnSurfaceVariantBrush}"
+                                       Text="職員一覧・希望シフト・各制約だけを別々に取込/書出できます（取込は今のデータに重ねます。氏名一致で更新）。" />
+                            <controls:SettingRow Title="職員一覧CSV">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="ImportStaffCsvButton" Content="取り込む" Click="OnImportStaffCsvClick" AutomationProperties.Name="職員一覧CSVを取り込む" MinWidth="112" />
+                                <Button x:Name="ExportStaffCsvButton" Content="書き出す" Click="OnExportStaffCsvClick" AutomationProperties.Name="職員一覧CSVを書き出す" MinWidth="112" />
+                                </StackPanel>
+                            </controls:SettingRow>
+                            <controls:SettingRow Title="希望シフトCSV">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="ImportWishesCsvButton" Content="取り込む" Click="OnImportWishesCsvClick" AutomationProperties.Name="希望シフトCSVを取り込む" MinWidth="112" />
+                                <Button x:Name="ExportWishesCsvButton" Content="書き出す" Click="OnExportWishesCsvClick" AutomationProperties.Name="希望シフトCSVを書き出す" MinWidth="112" />
+                                </StackPanel>
+                            </controls:SettingRow>
+                            <controls:SettingRow Title="各制約CSV">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="ImportConstraintsCsvButton" Content="取り込む" Click="OnImportConstraintsCsvClick" AutomationProperties.Name="各制約CSVを取り込む" MinWidth="112" />
+                                <Button x:Name="ExportConstraintsCsvButton" Content="書き出す" Click="OnExportConstraintsCsvClick" AutomationProperties.Name="各制約CSVを書き出す" MinWidth="112" />
+                                </StackPanel>
+                            </controls:SettingRow>
+                            <controls:SettingRow Title="名簿CSVを新規データとして取り込む">
+                                <Button x:Name="ImportRosterButton" Content="取り込む" Click="OnImportRosterClick" AutomationProperties.Name="名簿CSVを新規データとして取り込む" MinWidth="112" />
+                            </controls:SettingRow>
+                        </StackPanel>
+                    </controls:ResponsiveColumns>
+                </StackPanel>
 
-            <!-- [Android 3.615.0同期] 探索スイッチ群を 2 択 1 つに統合（ユーザー決定）。 -->
-            <ComboBox x:Name="SearchStrengthCombo" Header="探す強さ" SelectionChanged="OnSearchStrengthChanged">
-                <ComboBoxItem Content="ふつう" Tag="Normal" />
-                <ComboBoxItem Content="じっくり" Tag="Thorough" />
-            </ComboBox>
-            <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8"
-                       Text="じっくり: 時間いっぱい粘り、細かい違反をもう一歩減らします。結果が良くなるとは限りません。" />
-            <ToggleSwitch x:Name="AptFairUnguardedToggle" Header="容認 6% で重い違反の増加も許す"
-                          OnContent="ON" OffContent="OFF" Toggled="OnAptFairUnguardedToggled" />
-            <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8"
-                       Text="試験中。じっくりのときだけ、期間の制約などが1件増える手も採ります（測定では効果なし・既定OFF）" />
-
-            <!-- [Android 3.683.0] 最適化方式は詳細設定（上級者向け）の中。一般の運用では触らない。 -->
-            <Expander Header="詳細設定（上級者向け）" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                <StackPanel Spacing="8">
-                    <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8"
+                <StackPanel x:Name="AdvancedPane" Spacing="20" Visibility="Collapsed">
+                    <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Foreground="{StaticResource MagiOnSurfaceVariantBrush}"
                                Text="計算方式・同時に計算する数・仕上げの調整。一般の運用では触りません。" />
-                    <StackPanel Spacing="4">
-                        <TextBlock x:Name="WorkersLabel" Text="同時に計算する数" />
-                        <Slider x:Name="WorkersSlider" Minimum="1" Maximum="16" StepFrequency="1"
-                                ValueChanged="OnWorkersChanged" />
-                    </StackPanel>
-                    <StackPanel Spacing="2">
-                        <ToggleSwitch x:Name="AgentAutoToggle" OnContent="ON" OffContent="OFF" Toggled="OnAgentAutoToggled" />
-                        <TextBlock x:Name="AgentAutoNote" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
-                    </StackPanel>
-                    <!-- [Android 3.727.126] 仕上げ・膜の細胞 LNS・他の案を手がかりに・早めに終える・ネイティブ加速は測って既定 ON＝画面から外し ON で固定。 -->
-                    <!-- [Android 3.656.0〜3.659.0・3.727.22 同期] 玉突きで直す（C# はパイプラインだけ）・保存しない・実行中は操作不可。 -->
-                    <StackPanel Spacing="2">
-                        <ComboBox x:Name="EjectionChainCombo" Header="玉突きで直す（月全体）" SelectionChanged="OnEjectionChainChanged" HorizontalAlignment="Stretch">
-                            <ComboBoxItem Content="しない" />
-                            <ComboBoxItem Content="見込みのある所だけ（既定）" />
-                        </ComboBox>
-                        <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8"
-                                   Text="浅く試して直せた所だけを深く探します" />
-                        <ToggleSwitch x:Name="EjectionHardLegToggle" Header="必須の違反からも始める" OnContent="ON" OffContent="OFF" Toggled="OnEjectionHardLegToggled" />
-                        <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8"
-                                   Text="人員不足など必須の違反からも玉突きを試します" />
-                        <ComboBox x:Name="EjectionScopeCombo" Header="2手目以降を探す範囲" SelectionChanged="OnEjectionScopeChanged" HorizontalAlignment="Stretch">
-                            <ComboBoxItem Content="月全体" />
-                            <ComboBoxItem Content="必須は月全体・他は前後7日（既定）" />
-                        </ComboBox>
-                        <ComboBox x:Name="EjectionSecondsCombo" Header="1回あたりの上限時間（残り時間の半分を超えません）" SelectionChanged="OnEjectionSecondsChanged" HorizontalAlignment="Stretch">
-                            <ComboBoxItem Content="3秒" />
-                            <ComboBoxItem Content="6秒" />
-                            <ComboBoxItem Content="10秒（既定）" />
-                        </ComboBox>
-                    </StackPanel>
-                    <!-- [Android 3.727.41] 画面の無かった探索の切り替え（PolishGate、既定値は不変）。保存しない・実行中は操作不可。 -->
-                    <StackPanel Spacing="2">
-                        <ComboBox x:Name="NormalStallCombo" Header="停滞とみなすまでの長さ" SelectionChanged="OnNormalStallChanged" HorizontalAlignment="Stretch">
-                            <ComboBoxItem Content="50%" />
-                            <ComboBoxItem Content="70%" />
-                            <ComboBoxItem Content="90%（既定）" />
-                        </ComboBox>
-                        <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8"
-                                   Text="必須が残っているとき、改善がこの長さ（組む時間に対する割合）止まったら終えます。短いほど早く終わり、粘りは減ります" />
-                    </StackPanel>
-                    <StackPanel Spacing="2">
-                        <!-- [Android 3.727.129] 床に届いたら短い閾値で終えるのは常に有効（FloorCountsUpperZero＝true で wishOn は常に真）＝Off と E0A は同じ動き。違いのある 2 つだけ出す。 -->
-                        <ComboBox x:Name="WishFloorCombo" Header="必須がこれ以上減らないと分かったら" SelectionChanged="OnWishFloorChanged" HorizontalAlignment="Stretch">
-                            <ComboBoxItem Content="早めに終える（既定）" />
-                            <ComboBoxItem Content="早めに終えて仕上げも省く" />
-                        </ComboBox>
-                        <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8"
-                                   Text="希望どうしの衝突で、必須がこれ以上減らないと分かったら、いつも早めに終えます。「仕上げも省く」は後処理の研磨も省いて、さらに早く返します（画面を開いて作るときだけ・測定中）" />
-                    </StackPanel>
-                    <!-- [Android 3.727.37/3.727.40] 直す順番（ObjectiveWeights.Method、アプリの既定＝優先順位）。保存しない・実行中は操作不可。 -->
-                    <StackPanel Spacing="2">
-                        <ComboBox x:Name="ObjectiveMethodCombo" Header="直す順番" SelectionChanged="OnObjectiveMethodChanged" HorizontalAlignment="Stretch">
-                            <ComboBoxItem Content="重み（従来）" />
-                            <ComboBoxItem Content="優先順位" />
-                        </ComboBox>
-                        <TextBlock x:Name="ObjectiveMethodNote" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
-                    </StackPanel>
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="最適化方式" />
-                        <ComboBox x:Name="AlgorithmCombo" HorizontalAlignment="Stretch"
-                                  SelectionChanged="OnAlgorithmChanged">
-                            <ComboBoxItem Content="おまかせ（予算から自動選択）" Tag="Auto" />
-                            <ComboBoxItem Content="高速（並列SA・短時間向け）" Tag="V5" />
-                            <ComboBoxItem Content="ALNS（破壊・修復マルチリスタート）" Tag="Alns" />
-                            <ComboBoxItem Content="RSI（最大違反族に集中）" Tag="Rsi" />
-                            <ComboBoxItem Content="RSI++（シード→仮説→精製→研磨）" Tag="RsiPlus" />
-                            <ComboBoxItem Content="Portfolio（異種適応アンサンブル）" Tag="Portfolio" />
-                        </ComboBox>
+                    <controls:ResponsiveColumns MinColumnWidth="520">
+                        <StackPanel Style="{StaticResource MagiCardStackStyle}">
+                            <TextBlock Text="計算のしかた" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                            <controls:SettingRow x:Name="WorkersRow" Title="同時に計算する数">
+                                <Slider x:Name="WorkersSlider" Minimum="1" Maximum="16" StepFrequency="1" Width="240" ValueChanged="OnWorkersChanged" />
+                            </controls:SettingRow>
+                            <controls:SettingRow x:Name="AgentAutoRow">
+                                <ToggleSwitch x:Name="AgentAutoToggle" OnContent="ON" OffContent="OFF" Toggled="OnAgentAutoToggled" />
+                            </controls:SettingRow>
+                            <!-- [Android 3.727.37/3.727.40] 直す順番（ObjectiveWeights.Method、アプリの既定＝優先順位）。保存しない・実行中は操作不可。 -->
+                            <controls:SettingRow x:Name="ObjectiveMethodRow" Title="直す順番">
+                                <ComboBox x:Name="ObjectiveMethodCombo" MinWidth="240" SelectionChanged="OnObjectiveMethodChanged">
+                                    <ComboBoxItem Content="重み（従来）" />
+                                    <ComboBoxItem Content="優先順位" />
+                                </ComboBox>
+                            </controls:SettingRow>
+                            <controls:SettingRow Title="最適化方式">
+                                <ComboBox x:Name="AlgorithmCombo" MinWidth="240" SelectionChanged="OnAlgorithmChanged">
+                                    <ComboBoxItem Content="おまかせ（予算から自動選択）" Tag="Auto" />
+                                    <ComboBoxItem Content="高速（並列SA・短時間向け）" Tag="V5" />
+                                    <ComboBoxItem Content="ALNS（破壊・修復マルチリスタート）" Tag="Alns" />
+                                    <ComboBoxItem Content="RSI（最大違反族に集中）" Tag="Rsi" />
+                                    <ComboBoxItem Content="RSI++（シード→仮説→精製→研磨）" Tag="RsiPlus" />
+                                    <ComboBoxItem Content="Portfolio（異種適応アンサンブル）" Tag="Portfolio" />
+                                </ComboBox>
+                            </controls:SettingRow>
+                        </StackPanel>
+                        <StackPanel Spacing="20">
+                            <StackPanel Style="{StaticResource MagiCardStackStyle}">
+                                <TextBlock Text="玉突きで直す" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                                <!-- [Android 3.656.0〜3.659.0・3.727.22 同期] 玉突きで直す（C# はパイプラインだけ）・保存しない・実行中は操作不可。 -->
+                                <controls:SettingRow Title="玉突きで直す（月全体）" Note="浅く試して直せた所だけを深く探します">
+                                    <ComboBox x:Name="EjectionChainCombo" MinWidth="240" SelectionChanged="OnEjectionChainChanged">
+                                        <ComboBoxItem Content="しない" />
+                                        <ComboBoxItem Content="見込みのある所だけ（既定）" />
+                                    </ComboBox>
+                                </controls:SettingRow>
+                                <controls:SettingRow Title="必須の違反からも始める" Note="人員不足など必須の違反からも玉突きを試します">
+                                    <ToggleSwitch x:Name="EjectionHardLegToggle" OnContent="ON" OffContent="OFF" Toggled="OnEjectionHardLegToggled" />
+                                </controls:SettingRow>
+                                <controls:SettingRow Title="2手目以降を探す範囲">
+                                    <ComboBox x:Name="EjectionScopeCombo" MinWidth="240" SelectionChanged="OnEjectionScopeChanged">
+                                        <ComboBoxItem Content="月全体" />
+                                        <ComboBoxItem Content="必須は月全体・他は前後7日（既定）" />
+                                    </ComboBox>
+                                </controls:SettingRow>
+                                <controls:SettingRow Title="1回あたりの上限時間" Note="残り時間の半分を超えません">
+                                    <ComboBox x:Name="EjectionSecondsCombo" MinWidth="240" SelectionChanged="OnEjectionSecondsChanged">
+                                        <ComboBoxItem Content="3秒" />
+                                        <ComboBoxItem Content="6秒" />
+                                        <ComboBoxItem Content="10秒（既定）" />
+                                    </ComboBox>
+                                </controls:SettingRow>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource MagiCardStackStyle}">
+                                <TextBlock Text="終える判断" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                                <!-- [Android 3.727.41] 画面の無かった探索の切り替え（PolishGate、既定値は不変）。保存しない・実行中は操作不可。 -->
+                                <controls:SettingRow Title="停滞とみなすまでの長さ" Note="必須が残っているとき、改善がこの長さ（組む時間に対する割合）止まったら終えます。短いほど早く終わり、粘りは減ります">
+                                    <ComboBox x:Name="NormalStallCombo" MinWidth="240" SelectionChanged="OnNormalStallChanged">
+                                        <ComboBoxItem Content="50%" />
+                                        <ComboBoxItem Content="70%" />
+                                        <ComboBoxItem Content="90%（既定）" />
+                                    </ComboBox>
+                                </controls:SettingRow>
+                                <!-- [Android 3.727.129] 床に届いたら短い閾値で終えるのは常に有効（FloorCountsUpperZero＝true で wishOn は常に真）＝Off と E0A は同じ動き。違いのある 2 つだけ出す。 -->
+                                <controls:SettingRow Title="必須がこれ以上減らないと分かったら" Note="希望どうしの衝突で、必須がこれ以上減らないと分かったら、いつも早めに終えます。「仕上げも省く」は後処理の研磨も省いて、さらに早く返します（画面を開いて作るときだけ・測定中）">
+                                    <ComboBox x:Name="WishFloorCombo" MinWidth="240" SelectionChanged="OnWishFloorChanged">
+                                        <ComboBoxItem Content="早めに終える（既定）" />
+                                        <ComboBoxItem Content="早めに終えて仕上げも省く" />
+                                    </ComboBox>
+                                </controls:SettingRow>
+                            </StackPanel>
+                        </StackPanel>
+                    </controls:ResponsiveColumns>
+                </StackPanel>
+
+                <StackPanel x:Name="LogPane" Spacing="20" Visibility="Collapsed">
+                    <StackPanel Style="{StaticResource MagiCardStackStyle}">
+                        <TextBlock Text="操作ログ" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                        <controls:SettingRow Title="操作ログを書き出す">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="ExportLogsButton" Content="テキスト" Click="OnExportLogsClick" AutomationProperties.Name="操作ログを書き出す（テキスト）" MinWidth="112" />
+                            <Button x:Name="ExportLogsJsonButton" Content="JSON" Click="OnExportLogsJsonClick" AutomationProperties.Name="操作ログを書き出す（JSON）" MinWidth="112" />
+                            </StackPanel>
+                        </controls:SettingRow>
                     </StackPanel>
                 </StackPanel>
-            </Expander>
-
-            <!-- [phase9 #22] 重み表（Kotlin原本 WeightTableCard）。最適化の優先順位の根拠＝実行条件の隣が定位置。値は MirrorKeys.Weights そのもの。 -->
-            <TextBlock Text="表示" FontSize="20" FontWeight="SemiBold" Margin="0,12,0,0" />
-            <ToggleSwitch x:Name="LeftHandToggle" Header="セル編集の利き手" OnContent="左手" OffContent="右手"
-                          Toggled="OnLeftHandToggled" />
-
-            <Expander Header="色" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                <StackPanel Spacing="12">
-                    <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8"
-                               Text="シフトの記号色・違反枠の色を変更できます。「既定に戻す」で手動設定を消して既定色へ戻ります。" />
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="シフトの表示色" Style="{StaticResource MagiTitleSmallTextStyle}" />
-                        <StackPanel x:Name="ShiftColorList" Spacing="4" />
-                    </StackPanel>
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="違反の基準色" Style="{StaticResource MagiTitleSmallTextStyle}" />
-                        <StackPanel x:Name="ViolationBaseColorList" Spacing="4" />
-                    </StackPanel>
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="違反種別ごとの色（族別・未設定は基準色を使用）" Style="{StaticResource MagiTitleSmallTextStyle}" />
-                        <StackPanel x:Name="ViolationFamilyColorList" Spacing="4" />
-                    </StackPanel>
-                </StackPanel>
-            </Expander>
-
-            <Expander Header="直す優先順位" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                <StackPanel Spacing="4">
-                    <TextBlock Text="上にあるものから先に直します。" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
-                    <StackPanel x:Name="WeightTableHost" Spacing="2" MaxWidth="420" HorizontalAlignment="Left" />
-                </StackPanel>
-            </Expander>
-
-            <TextBlock Text="データ" FontSize="20" FontWeight="SemiBold" Margin="0,12,0,0" />
-            <!-- 自動保存の状態（Kotlin DataCard、Android 3.529.0）。保存済みのときは出さない。 -->
-            <TextBlock x:Name="SaveStateText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Visibility="Collapsed" />
-            <Button x:Name="RetrySaveButton" Content="もう一度保存する" Click="OnRetrySaveClick" HorizontalAlignment="Stretch" MinHeight="48" Visibility="Collapsed" />
-            <StackPanel Spacing="8">
-                <Button x:Name="OpenDataButton" Content="データを開く（JSON）" Click="OnOpenDataClick" HorizontalAlignment="Stretch" />
-                <Button x:Name="SaveDataButton" Content="データを保存（JSON）" Click="OnSaveDataClick" HorizontalAlignment="Stretch" />
-                <Button x:Name="ImportCsvButton" Content="勤務表CSVを取り込む" Click="OnImportCsvClick" HorizontalAlignment="Stretch" />
-                <Button x:Name="ExportCsvButton" Content="勤務表CSVを書き出す" Click="OnExportCsvClick" HorizontalAlignment="Stretch" />
-                <Button x:Name="CheckProblemsButton" Content="問題がないか調べる" Click="OnCheckProblemsClick" HorizontalAlignment="Stretch" />
-                <Button x:Name="RestorePreviousDataButton" Content="「データを開く」前の状態に戻す"
-                        Click="OnRestorePreviousDataClick" HorizontalAlignment="Stretch" />
-                <Button x:Name="NewBlankDataButton" Content="新規作成（空のデータから始める）"
-                        Click="OnNewBlankDataClick" HorizontalAlignment="Stretch" />
             </StackPanel>
-
-            <TextBlock Text="データ（種類別のCSV）" Style="{StaticResource MagiTitleSmallTextStyle}" Margin="0,8,0,0" />
-            <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8"
-                       Text="職員一覧・希望シフト・各制約だけを別々に取込/書出できます（取込は今のデータに重ねます。氏名一致で更新）。" />
-            <StackPanel Spacing="8">
-                <Button x:Name="ImportStaffCsvButton" Content="職員一覧CSVを取り込む" Click="OnImportStaffCsvClick" HorizontalAlignment="Stretch" />
-                <Button x:Name="ExportStaffCsvButton" Content="職員一覧CSVを書き出す" Click="OnExportStaffCsvClick" HorizontalAlignment="Stretch" />
-                <Button x:Name="ImportWishesCsvButton" Content="希望シフトCSVを取り込む" Click="OnImportWishesCsvClick" HorizontalAlignment="Stretch" />
-                <Button x:Name="ExportWishesCsvButton" Content="希望シフトCSVを書き出す" Click="OnExportWishesCsvClick" HorizontalAlignment="Stretch" />
-                <Button x:Name="ImportConstraintsCsvButton" Content="各制約CSVを取り込む" Click="OnImportConstraintsCsvClick" HorizontalAlignment="Stretch" />
-                <Button x:Name="ExportConstraintsCsvButton" Content="各制約CSVを書き出す" Click="OnExportConstraintsCsvClick" HorizontalAlignment="Stretch" />
-                <Button x:Name="ImportRosterButton" Content="名簿CSVを新規データとして取り込む"
-                        Click="OnImportRosterClick" HorizontalAlignment="Stretch" />
-            </StackPanel>
-
-            <TextBlock Text="ログ" Style="{StaticResource MagiTitleSmallTextStyle}" Margin="0,8,0,0" AutomationProperties.HeadingLevel="Level2" />
-            <StackPanel Spacing="8">
-                <Button x:Name="ExportLogsButton" Content="操作ログを書き出す（テキスト）" Click="OnExportLogsClick" HorizontalAlignment="Stretch" />
-                <Button x:Name="ExportLogsJsonButton" Content="操作ログを書き出す（JSON）" Click="OnExportLogsJsonClick" HorizontalAlignment="Stretch" />
-            </StackPanel>
-        </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+    </Grid>
 </UserControl>

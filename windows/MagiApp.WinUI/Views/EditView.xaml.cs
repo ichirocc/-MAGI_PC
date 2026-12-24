@@ -9,6 +9,7 @@ using Windows.UI;
 using MagiEngine;
 using MagiEngine.V6;
 using Microsoft.UI;
+using MagiApp.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -17,15 +18,14 @@ namespace MagiApp.WinUI.Views;
 
 /// <summary>
 /// [フェーズ9] 「編集」タブ。Kotlin原本の入口3分割（月次条件／職員管理／年間マスター）を
-/// ComboBox のドア選択＋各ドアの <see cref="StackPanel"/> の表示切替で表す（クラスKDocは EditView.xaml 参照）。
+/// 左の一覧の見出しとし、その下の節（<see cref="Sections"/>）を 1 つずつ開いて表す（クラスKDocは EditView.xaml 参照）。
 ///
 /// [双方向反映のガード] <see cref="SettingsView"/> と同じ理由——<see cref="Render"/> がコントロールの値を
 /// プログラム的に設定すると、その代入自体が <c>SelectionChanged</c> を発火させて逆流しうる。
 /// <see cref="_syncingFromModel"/> を立てている間はイベントハンドラを no-op にする。
 ///
-/// [ドアの選択はモデルではなく画面の状態] どのドアを開いているかは <see cref="UiState"/> に無い画面固有の
-/// 状態なので <see cref="_door"/> に持つ。<see cref="Render"/> は毎回の <c>PropertyChanged</c> で走るため、
-/// ここから ComboBox へ書き戻す向きに統一して、モデル更新のたびに利用者の選択が飛ばないようにする。
+/// [開いている節はモデルではなく画面の状態] <see cref="UiState"/> に無い画面固有の状態なので <see cref="_section"/> に持つ。
+/// <see cref="Render"/> はモデルが変わるたびに走るため、ここから左の一覧へ書き戻す向きに統一する。
 ///
 /// [実行中の抑止] 構造編集の可否の唯一の根拠は ViewModel 側（<c>OptimizeInFlight()</c>——別アセンブリからは
 /// 参照できない <c>internal</c>）で、そちらが実際の拒否を行う。この画面がするのは
@@ -41,6 +41,15 @@ public sealed partial class EditView : UserControl
 
     /// <summary>開いているドア。0=月次条件 / 1=職員管理 / 2=年間マスター。</summary>
     private int _door;
+
+    /// <summary>左の一覧で開いている節（<see cref="Sections"/> の Key）。編集は 1 節ずつ開き、描くのも開いている区分だけ。</summary>
+    private string _section = "month";
+
+    private static readonly (string Key, int Door)[] Sections =
+    {
+        ("month", 0), ("wish", 0), ("need", 0), ("staff", 1), ("staffRange", 1),
+        ("master", 2), ("shift", 2), ("group", 2), ("canDo", 2), ("apt", 2), ("rule", 2),
+    };
 
     /// <summary>職員/グループ/シフトの ComboBox の中身。差分があるときだけ作り直して選択を保つ。</summary>
     private IReadOnlyList<string> _staffItems = System.Array.Empty<string>();
@@ -149,7 +158,7 @@ public sealed partial class EditView : UserControl
     }
 
     // [2026-09-10, カクつき/フリーズ対策] CoalescedRender のKDoc参照。
-    private void OnUiChanged(object? sender, PropertyChangedEventArgs e) => _renderCoalescer.Request();
+    private void OnUiChanged(object? sender, PropertyChangedEventArgs e) { if (!RunTick.Skips(e, _vm.Ui)) _renderCoalescer.Request(); }
 
     private void Render()
     {
@@ -159,15 +168,20 @@ public sealed partial class EditView : UserControl
             var ui = _vm.Ui;
             // 構造編集ができる状態か（表示上の抑止のみ。クラスKDoc参照）。
             var editable = ui.Loaded && !ui.Running;
-            RenderDoor();
-            RenderMonthly(ui, editable);
+            RenderSection();
             MaybeShowMonthMovePrompt(ui);
-            RenderWish(ui, editable);
-            RenderNeedDay(ui, editable);
-            RenderStaff(ui, editable);
-            RenderMaster(ui, editable);
-            RenderSkillGroups(ui, editable);
-            RenderGroupShiftMatrix(ui, editable);
+            switch (_section)
+            {
+                case "month": RenderMonthly(ui, editable); break;
+                case "wish": RenderWish(ui, editable); break;
+                case "need": RenderNeedDay(ui, editable); break;
+                case "staff" or "staffRange": RenderStaff(ui, editable); break;
+                default:
+                    RenderMaster(ui, editable);
+                    RenderSkillGroups(ui, editable);
+                    RenderGroupShiftMatrix(ui, editable);
+                    break;
+            }
         }
         finally
         {
@@ -177,20 +191,34 @@ public sealed partial class EditView : UserControl
         _window?.RenderShell();
     }
 
-    private void RenderDoor()
+    private void RenderSection()
     {
-        DoorCombo.SelectedIndex = _door;
-        DoorHintText.Text = _door switch
-        {
-            0 => "翌月だけの条件：希望・必要人数・例外（毎月ここから）",
-            1 => "入退職・所属・資格スキル・個人の回数（随時変更）",
-            _ => "毎月は変えない基本の設定：シフト・ルール・人数（制度変更時のみ）",
-        };
-        // [3.720.0] 区分の 1 行はどの区分でも見出しカードの副題（3.707.0 は月次条件だけ）。
-        DoorHintText.Visibility = Visibility.Collapsed;
-        MonthlyPanel.Visibility = _door == 0 ? Visibility.Visible : Visibility.Collapsed;
-        StaffPanel.Visibility = _door == 1 ? Visibility.Visible : Visibility.Collapsed;
-        MasterPanel.Visibility = _door == 2 ? Visibility.Visible : Visibility.Collapsed;
+        var item = SectionNav.Items.OfType<ListViewItem>().FirstOrDefault(x => (string?)x.Tag == _section);
+        if (item is not null && !ReferenceEquals(SectionNav.SelectedItem, item)) SectionNav.SelectedItem = item;
+        void Show(FrameworkElement pane, bool on) => pane.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        Show(MonthPane, _section == "month");
+        Show(WishPane, _section == "wish");
+        Show(NeedPane, _section == "need");
+        Show(StaffHeadPane, _door == 1);
+        Show(StaffPane, _section == "staff");
+        Show(StaffRangePane, _section == "staffRange");
+        Show(MasterPane, _section == "master");
+        Show(ShiftPane, _section == "shift");
+        Show(GroupPane, _section == "group");
+        Show(CanDoPane, _section == "canDo");
+        Show(AptPane, _section == "apt");
+        Show(RulePane, _section == "rule");
+    }
+
+    /// <summary>節を開いて先頭から見せる（着地・見出しカードのボタン・左の一覧の共通の入口）。</summary>
+    private void ShowSection(string key)
+    {
+        var at = System.Array.FindIndex(Sections, x => x.Key == key);
+        if (at < 0) return;
+        _section = key;
+        _door = Sections[at].Door;
+        Render();
+        ScrollToTop();
     }
 
     // ===== 月次条件 =====
@@ -229,15 +257,15 @@ public sealed partial class EditView : UserControl
         // [3.643.0] 登録の有無だけを数える（✓ で「集め終わった」と読まれないよう判定は出さない）。拡張希望だけの職員も入力あり。
         // [3.707.0 3a-4] 希望・必要人数の行は同じ画面のカードへ寄せるだけ（選んだ日は消さない）。
         ChecklistHost.Children.Add(ChecklistRow(wishLabel, wishValue, ok: null,
-            onClick: () => WishSectionTitle.StartBringIntoView()));
+            onClick: () => ShowSection("wish")));
         if (v.Entry.NoInput > 0)
             ChecklistHost.Children.Add(new TextBlock
             {
                 Text = $"未入力の {v.Entry.NoInput}人が「希望なし」か「まだ聞いていない」かは、ここでは分かりません。",
-                FontSize = 12, Opacity = 0.75, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(24, 0, 0, 0),
+                FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(24, 0, 0, 0),
             });
         ChecklistHost.Children.Add(ChecklistRow(needLabel, needValue, ok: v.NeedStdOk,
-            onClick: () => NeedSectionTitle.StartBringIntoView()));
+            onClick: () => ShowSection("need")));
         var issues = SettingIssues.FixItems(ui.SettingIssues);
         var issueText = issueValue + (issues.Count == 0 ? "" : _checklistIssuesOpen ? " ▾" : " ▸");
         ChecklistHost.Children.Add(ChecklistRow(issueLabel, issueText, ok: issues.Count == 0,
@@ -270,7 +298,8 @@ public sealed partial class EditView : UserControl
     {
         var ui = _vm.Ui;
         var counts = HeaderCountsNow();
-        var panelOpen = (WishStaffCombo.SelectedIndex >= 0 && _wishSelectedDays.Count > 0) || (NeedCalShiftCombo.SelectedIndex >= 0 && _needSelectedDays.Count > 0);
+        // 隠れている節の選択では下部の塗りを譲らない（適用ボタンが見えていないため）。
+        var panelOpen = (_section == "wish" && WishStaffCombo.SelectedIndex >= 0 && _wishSelectedDays.Count > 0) || (_section == "need" && NeedCalShiftCombo.SelectedIndex >= 0 && _needSelectedDays.Count > 0);
         return CellSheetLogic.EditHeaderPlanOf(scope ?? _door, counts, panelOpen, ui.HasResult && (ui.RanBeforeEdit || (_window?.CondEdited ?? false)), ui.Running);
     }
 
@@ -292,7 +321,7 @@ public sealed partial class EditView : UserControl
     {
         EditHeaderNeedButton.Content = CellSheetLogic.EditNeedButton;
         EditHeaderNeedButton.Visibility = plan.Primary is null ? Visibility.Collapsed : Visibility.Visible;
-        if (plan.Primary == EditHeaderPrimary.EditNeed) EditHeaderNeedButton.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        if (plan.Primary == EditHeaderPrimary.EditNeed) EditHeaderNeedButton.Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"];
         else EditHeaderNeedButton.ClearValue(StyleProperty);
         EditHeaderConflictsLink.Content = CellSheetLogic.WishConflictsButton;
         EditHeaderConflictsLink.Visibility = plan.Secondary == EditHeaderSecondary.WishConflicts ? Visibility.Visible : Visibility.Collapsed;
@@ -305,7 +334,7 @@ public sealed partial class EditView : UserControl
         _window?.RenderShell();
     }
 
-    private void OnEditHeaderNeedClick(object sender, RoutedEventArgs e) => NeedSectionTitle.StartBringIntoView();
+    private void OnEditHeaderNeedClick(object sender, RoutedEventArgs e) => ShowSection("need");
 
     private void OnEditCountRowClick(object sender, RoutedEventArgs e) => _window?.GoEditLanding(new EditLanding(2, "yr_count"));
 
@@ -327,14 +356,14 @@ public sealed partial class EditView : UserControl
         var mark = new TextBlock
         {
             Text = ok switch { null => "—", true => "✓", false => "！" }, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Width = 16,
-            Foreground = ok is null ? new SolidColorBrush(Colors.Gray) : (Brush)Application.Current.Resources[ok == true ? "MagiTertiaryBrush" : "MagiErrorBrush"],
+            Foreground = ok is null ? BrushOf("MagiOnSurfaceVariantBrush") : (Brush)Application.Current.Resources[ok == true ? "MagiTertiaryBrush" : "MagiErrorBrush"],
         };
         var lbl = new TextBlock { Text = label, Style = (Style)Application.Current.Resources["MagiBodyMediumTextStyle"] };
         var val = new TextBlock
         {
             Text = value + (onClick is null ? "" : " ›"),
             Style = (Style)Application.Current.Resources["MagiBodyMediumTextStyle"],
-            Foreground = onClick is null ? new SolidColorBrush(Colors.Gray) : (Brush)Application.Current.Resources["MagiPrimaryBrush"],
+            Foreground = onClick is null ? BrushOf("MagiOnSurfaceVariantBrush") : (Brush)Application.Current.Resources["MagiPrimaryBrush"],
             HorizontalAlignment = HorizontalAlignment.Right,
         };
         var grid = new Grid { ColumnSpacing = 8 };
@@ -409,7 +438,7 @@ public sealed partial class EditView : UserControl
     /// <summary>[3.650.0/外部レビュー] 希望の職員・必要人数のシフトの選択を位置でなく名前（記号）で追う（<see cref="EditPick.Resolve"/>）。
     /// 並び替え・削除のあとに別の人・別のシフトへ選択日 <paramref name="days"/> を持ち越さず、期間が変われば選択日を捨てる（<see cref="SyncItems"/> は位置を保つ）。
     /// 一覧が同じままコンボの位置が動いた＝利用者が選び直した（別の対象の日は持ち越さない）。</summary>
-    private static EditPick SyncPick(ComboBox combo, IReadOnlyList<string> items, ref IReadOnlyList<string> cache, EditPick pick, string period, HashSet<int> days)
+    private static EditPick SyncPick(Microsoft.UI.Xaml.Controls.Primitives.Selector combo, IReadOnlyList<string> items, ref IReadOnlyList<string> cache, EditPick pick, string period, HashSet<int> days)
     {
         if (!cache.SequenceEqual(items))
         {
@@ -566,7 +595,7 @@ public sealed partial class EditView : UserControl
                     }),
                     Background = new SolidColorBrush(sel ? Windows.UI.Color.FromArgb(0x59, bg.R, bg.G, bg.B) : bg), MinWidth = 72, MinHeight = 52,
                     BorderThickness = new Thickness(sel ? 3 : 2),
-                    BorderBrush = sel ? (Brush)Application.Current.Resources["MagiPrimaryBrush"] : new SolidColorBrush(Colors.Gray),
+                    BorderBrush = sel ? (Brush)Application.Current.Resources["MagiPrimaryBrush"] : BrushOf("MagiOutlineBrush"),
                     IsEnabled = editable,
                 };
                 var kk = k;
@@ -648,13 +677,13 @@ public sealed partial class EditView : UserControl
 
         var days = ui.Days;
         var rowCount = (dow0 + days + 6) / 7;
-        for (var c = 0; c < 7; c++) WishCalendarHost.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        for (var c = 0; c < 7; c++) WishCalendarHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         for (var r = 0; r <= rowCount; r++) WishCalendarHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         string[] weekdayLabels = { "日", "月", "火", "水", "木", "金", "土" };
         for (var c = 0; c < 7; c++)
         {
-            var color = c == 0 ? Colors.Red : (c == 6 ? Colors.RoyalBlue : Colors.Black);
+            var color = c == 0 ? Colors.Firebrick : c == 6 ? Colors.RoyalBlue : ((SolidColorBrush)Application.Current.Resources["MagiOnBackgroundBrush"]).Color;
             var head = new TextBlock
             {
                 Text = weekdayLabels[c], FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
@@ -727,11 +756,12 @@ public sealed partial class EditView : UserControl
             {
                 Content = content,
                 Padding = new Thickness((double)Application.Current.Resources["MagiSpacingXS"]),
-                MinWidth = 44,
-                HorizontalContentAlignment = HorizontalAlignment.Center,
-                Background = new SolidColorBrush(selected ? Color.FromArgb(60, 0x00, 0x50, 0x4A) : Colors.Transparent),
+                MinWidth = 0, MinHeight = 76, CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"],
+                HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Top,
+                Background = BrushOf(selected ? "MagiSecondaryContainerBrush" : "MagiSurfaceLowBrush"),
                 BorderThickness = new Thickness(selected ? 2 : 1),
-                BorderBrush = selected ? (Brush)Application.Current.Resources["MagiPrimaryBrush"] : new SolidColorBrush(Colors.LightGray),
+                BorderBrush = BrushOf(selected ? "MagiPrimaryBrush" : "MagiOutlineVariantBrush"),
                 IsEnabled = editable && staffIdx >= 0,
             };
             var day = d;
@@ -757,6 +787,7 @@ public sealed partial class EditView : UserControl
 
         var hasSelection = staffIdx >= 0 && _wishSelectedDays.Count > 0;
         WishApplyPanel.Visibility = hasSelection ? Visibility.Visible : Visibility.Collapsed;
+        WishApplyHint.Visibility = hasSelection ? Visibility.Collapsed : Visibility.Visible;
         if (!hasSelection) return;
         var sorted = _wishSelectedDays.OrderBy(x => x).ToList();
         var labels = sorted.Count <= 4 ? string.Join("、", sorted.Select(DayChipLabel))
@@ -796,7 +827,7 @@ public sealed partial class EditView : UserControl
                         },
                         Background = new SolidColorBrush(dim ? Windows.UI.Color.FromArgb(0x59, bg.R, bg.G, bg.B) : bg), MinWidth = 72, MinHeight = 52,
                         BorderThickness = new Thickness(sel ? 3 : 2),
-                        BorderBrush = warn ? (Brush)Application.Current.Resources["MagiErrorBrush"] : sel ? (Brush)Application.Current.Resources["MagiPrimaryBrush"] : new SolidColorBrush(Colors.Gray),
+                        BorderBrush = warn ? (Brush)Application.Current.Resources["MagiErrorBrush"] : sel ? (Brush)Application.Current.Resources["MagiPrimaryBrush"] : BrushOf("MagiOutlineBrush"),
                         IsEnabled = editable,
                     };
                     var kk = k;
@@ -1007,7 +1038,7 @@ public sealed partial class EditView : UserControl
         }
         var days = ui.Days;
         var rowCount = (dow0 + days + 6) / 7;
-        for (var c = 0; c < 7; c++) NeedCalendarHost.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        for (var c = 0; c < 7; c++) NeedCalendarHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         for (var r = 0; r <= rowCount; r++) NeedCalendarHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         string[] weekdayLabels = { "日", "月", "火", "水", "木", "金", "土" };
         for (var c = 0; c < 7; c++)
@@ -1015,7 +1046,7 @@ public sealed partial class EditView : UserControl
             var head = new TextBlock
             {
                 Text = weekdayLabels[c], FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(c == 0 ? Colors.Red : c == 6 ? Colors.RoyalBlue : Colors.Black),
+                Foreground = c == 0 ? new SolidColorBrush(Colors.Firebrick) : c == 6 ? new SolidColorBrush(Colors.RoyalBlue) : BrushOf("MagiOnBackgroundBrush"),
                 HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(2),
             };
             Grid.SetRow(head, 0); Grid.SetColumn(head, c);
@@ -1045,10 +1076,12 @@ public sealed partial class EditView : UserControl
             });
             var cellButton = new Button
             {
-                Content = content, Padding = new Thickness((double)Application.Current.Resources["MagiSpacingXS"]), MinWidth = 44,
+                Content = content, Padding = new Thickness((double)Application.Current.Resources["MagiSpacingXS"]),
+                MinWidth = 0, MinHeight = 64, CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"],
+                HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Center,
-                Background = new SolidColorBrush(selected ? Colors.DodgerBlue : Colors.Transparent),
-                BorderThickness = new Thickness(selected ? 2 : 1), BorderBrush = new SolidColorBrush(selected ? Colors.DodgerBlue : Colors.LightGray),
+                Background = BrushOf(selected ? "MagiSecondaryContainerBrush" : "MagiSurfaceLowBrush"),
+                BorderThickness = new Thickness(selected ? 2 : 1), BorderBrush = BrushOf(selected ? "MagiPrimaryBrush" : "MagiOutlineVariantBrush"),
                 IsEnabled = editable && k >= 0,
             };
             var day = d;
@@ -1068,6 +1101,7 @@ public sealed partial class EditView : UserControl
         NeedCalStatusText.Text = $"例外 {_vm.NeedDayOverrides().Count(o => o.K == k)}件";
         var hasSelection = k >= 0 && _needSelectedDays.Count > 0;
         NeedApplyPanel.Visibility = hasSelection ? Visibility.Visible : Visibility.Collapsed;
+        NeedApplyHint.Visibility = hasSelection ? Visibility.Collapsed : Visibility.Visible;
         if (!hasSelection) return;
         var sorted = _needSelectedDays.OrderBy(x => x).ToList();
         var labels = sorted.Count <= 4 ? string.Join("、", sorted.Select(DayChipLabel))
@@ -1233,7 +1267,7 @@ public sealed partial class EditView : UserControl
         StaffHeaderSubtitle.Text = CellSheetLogic.EditScopeStaffNote;
         StaffSummaryText.Text = staffPlan?.Points[0] ?? "（データ読込中）";
         // [3.720.0 S-1] 主「職員を追加する」は塗り。下部の再作成が主の間は外枠（INV-09）。
-        if (staffPlan?.Primary == EditHeaderPrimary.AddStaff) AddStaffButton.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        if (staffPlan?.Primary == EditHeaderPrimary.AddStaff) AddStaffButton.Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"];
         else AddStaffButton.ClearValue(StyleProperty);
 
         // 一覧（読取専用）。ScheduleView と同じくコードビハインドで子要素を積む。
@@ -1477,11 +1511,11 @@ public sealed partial class EditView : UserControl
         MasterHeaderNotice.Visibility = plan.Notice is null ? Visibility.Collapsed : Visibility.Visible;
         MasterHeaderOpenButton.Content = CellSheetLogic.OpenMasterButton;
         MasterHeaderOpenButton.Visibility = plan.Primary is null ? Visibility.Collapsed : Visibility.Visible;
-        if (plan.Primary == EditHeaderPrimary.OpenMaster) MasterHeaderOpenButton.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        if (plan.Primary == EditHeaderPrimary.OpenMaster) MasterHeaderOpenButton.Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"];
         else MasterHeaderOpenButton.ClearValue(StyleProperty);
     }
 
-    private void OnMasterHeaderOpenClick(object sender, RoutedEventArgs e) => MasterShiftSectionTitle.StartBringIntoView();
+    private void OnMasterHeaderOpenClick(object sender, RoutedEventArgs e) => ShowSection("shift");
 
     private bool _reviewMemoInputOpen;
 
@@ -2603,7 +2637,7 @@ public sealed partial class EditView : UserControl
     }
 
     private const double MatrixRowH = 44;
-    private const double MatrixCellW = 44;
+    private const double MatrixCellW = 72;
 
     private void BuildGroupShiftMatrix(MagiViewModel.Ws1View ws1)
     {
@@ -2773,33 +2807,33 @@ public sealed partial class EditView : UserControl
     /// <summary>外から入口を指定して開く（ホームの「希望シフトを編集」は月次条件＝前に開いていた入口に任せない）。</summary>
     internal void OpenDoor(int door)
     {
-        _door = System.Math.Clamp(door, 0, 2);
-        Render();
+        ShowSection(System.Math.Clamp(door, 0, 2) switch { 0 => "month", 1 => "staff", _ => "master" });
     }
 
     /// <summary>希望の画面で職員を先に選ぶ（「希望を見直す」から来た時の着地先。3.642.0）。<paramref name="day"/>＝診断が指した日をカレンダーで選んだ状態にし、
     /// 希望の欄まで寄せる（3.646.0 L01。選択日は 1 始まりで持つ）。</summary>
     internal void SelectWishStaff(int staffIdx, int? day = null)
     {
+        ShowSection("wish");
         if (staffIdx < 0 || staffIdx >= WishStaffCombo.Items.Count) return;
         WishStaffCombo.SelectedIndex = staffIdx;
         _wishPick = EditPick.PickAt(_wishPick, _vm.Ui.StaffNames, EditPick.PeriodOf(_vm.Ui.StartDate, _vm.Ui.Days), staffIdx);
         _wishSelectedDays.Clear();
         if (day is { } d && d >= 0 && d < _vm.Ui.Days) _wishSelectedDays.Add(d + 1);
         Render();
-        DispatcherQueue.TryEnqueue(() => WishSectionTitle.StartBringIntoView());
+        DispatcherQueue.TryEnqueue(() => { if (WishStaffCombo.SelectedItem is { } it) WishStaffCombo.ScrollIntoView(it); });
     }
 
     /// <summary>必要人数カレンダーのシフトを先に選ぶ（「必要人数を見直す」から来た時の着地先。3.644.0）。<paramref name="day"/>＝その日を選んだ状態にし、カレンダーまで寄せる（3.646.0 L01）。</summary>
     internal void SelectNeedShift(int shiftIdx, int? day = null)
     {
+        ShowSection("need");
         if (shiftIdx < 0 || shiftIdx >= NeedCalShiftCombo.Items.Count) return;
         NeedCalShiftCombo.SelectedIndex = shiftIdx;
         _needPick = EditPick.PickAt(_needPick, _vm.Ui.ShiftSymbols, EditPick.PeriodOf(_vm.Ui.StartDate, _vm.Ui.Days), shiftIdx);
         _needSelectedDays.Clear();
         if (day is { } d && d >= 0 && d < _vm.Ui.Days) _needSelectedDays.Add(d + 1);
         Render();
-        DispatcherQueue.TryEnqueue(() => NeedCalShiftCombo.StartBringIntoView());
     }
 
     /// <summary>区分を変えずに先頭へ（原因が分からない着地＝月次条件の先頭。3.646.0 L04）。</summary>
@@ -2830,36 +2864,28 @@ public sealed partial class EditView : UserControl
     /// <summary>職員管理の対象の職員を先に選ぶ（個人の回数のマスへの着地。3.644.0）。</summary>
     internal void SelectStaff(int staffIdx)
     {
+        ShowSection("staffRange");
         if (staffIdx < 0 || staffIdx >= StaffCombo.Items.Count) return;
         StaffCombo.SelectedIndex = staffIdx;
     }
 
-    /// <summary>節へ寄せる（Android の yr_ws1＝①シフト・グループ、yr_cons＝⑤並び・期間の制約、yr_count＝③回数＝こちらでは職員管理の個人別の回数）。
-    /// 扉の表示が終わった後の配置で寄せるため、一拍置いて呼ぶ（<c>ScheduleView.FocusCell</c> と同じ作法）。</summary>
+    /// <summary>節を開く（Android の yr_ws1＝①シフト・グループ、yr_cons＝⑤並び・期間の制約、yr_count＝③回数＝こちらでは職員管理の個人別の回数）。</summary>
     internal void ScrollToSection(string? section)
     {
-        FrameworkElement? target = section switch
-        {
-            "yr_ws1" => ShiftListView,
-            "yr_cons" => ConstraintListHost,
-            "yr_count" => StaffRangeListHost,
-            _ => null,
-        };
-        if (target is null) return;
-        DispatcherQueue.TryEnqueue(() => target.StartBringIntoView());
+        var key = section switch { "wish" => "wish", "yr_ws1" => "shift", "yr_cons" => "rule", "yr_count" => "staffRange", _ => null };
+        if (key is not null) ShowSection(key);
     }
 
-    private void OnDoorChanged(object sender, SelectionChangedEventArgs e)
+    private void OnSectionNavChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncingFromModel) return;
-        var i = DoorCombo.SelectedIndex;
-        if (i < 0) return;
-        _door = i;
-        Render();
+        if (_syncingFromModel || (SectionNav.SelectedItem as ListViewItem)?.Tag is not string key || key == _section) return;
+        ShowSection(key);
     }
 
     // [HomeView.xaml.cs と同じ手筋] コードビハインドで組む TextBlock の意味階層スタイル参照。
     // private のためファイルを跨いで共有できず、同じ1行ヘルパーをこのファイルにも置く。
+    private static Brush BrushOf(string key) => (Brush)Application.Current.Resources[key];
+
     private static Style StyleOf(string key) => (Style)Application.Current.Resources[key];
 
     /// <summary>取り消し線を付ける。<c>Windows.UI.Text.TextDecorations</c> は Microsoft.WinUI と Windows SDK の両方にあり型名を書くと CS0433 になるので、

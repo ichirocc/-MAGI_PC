@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Linq;
 using MagiApp.ViewModels;
 using MagiEngine.V6;
+using MagiApp.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI;
@@ -21,7 +22,7 @@ public sealed partial class HomeView : UserControl
     private readonly CoalescedRender _renderCoalescer;
 
     private bool _detailOpen;
-    private bool _diagOpen;
+    private bool _diagOpen = true;   // パソコンでは 3 列目に場所があるので開いておく
     private bool _agentStepsOpen;
     private AgentRecord? _agentRecShown;
     private bool _consultOpen;   // [3.714.0] 作成中に相談の行の「開く」で相談の一覧を出す
@@ -148,9 +149,7 @@ public sealed partial class HomeView : UserControl
 
     private Border AfterRunCard(UIElement content) => new()
     {
-        Background = (Brush)Application.Current.Resources["MagiSurfaceVariantBrush"],
-        CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerSM"],
-        Padding = new Thickness(12),
+        Style = StyleOf("MagiCardStyle"),
         Child = content,
     };
 
@@ -162,14 +161,17 @@ public sealed partial class HomeView : UserControl
     }
 
     /// <summary>
-    /// [Android 3.727.1/3.727.3] 作成のあとのカード（Kotlin <c>PreDraftNoticeCard</c>・<c>RunDeltaHighlight</c>・<c>HomeDayStrip</c>）。
-    /// 日ごとのようすは問題のある日だけを折り返して並べ（横スクロールを必須にしない）、問題の無い日は数で言う。押すとその日の勤務表へ。
+    /// [Android 3.727.1/3.727.3] 作成のあとのカード（Kotlin <c>PreDraftNoticeCard</c>・<c>RunDeltaHighlight</c>）。日ごとのようすは <see cref="RenderDayCalendar"/>。
     /// </summary>
     private void RenderAfterRun(UiState ui)
     {
+        var show = !ui.Running && ui.Loaded;
+        var pre = show ? ui.PreDraftNotice : null;
+        var delta = show && ui.HasResult ? ui.RunDelta : null;
+        RenderDayCalendar(ui, show && ui.HasResult);
+        if (PanelCache.Same(AfterRunHost, $"{pre}|{delta}")) return;
         AfterRunHost.Children.Clear();
-        if (ui.Running || !ui.Loaded) return;
-        if (ui.PreDraftNotice is { } pre)
+        if (pre is not null)
         {
             var col = new StackPanel { Spacing = 4 };
             col.Children.Add(new TextBlock { Text = pre, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["MagiBodyMediumTextStyle"] });
@@ -178,37 +180,48 @@ public sealed partial class HomeView : UserControl
             col.Children.Add(restore);
             AfterRunHost.Children.Add(AfterRunCard(col));
         }
-        if (!ui.HasResult) return;
-        if (ui.RunDelta is { } delta)
+        if (delta is not null)
         {
             var col = new StackPanel { Spacing = 2 };
             col.Children.Add(Heading(AnalysisTriage.RunDeltaTitle));
             col.Children.Add(new TextBlock { Text = delta, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["MagiBodyMediumTextStyle"] });
             AfterRunHost.Children.Add(AfterRunCard(col));
         }
-        var marks = CellSheetLogic.DayStripMarks(ui);
-        if (marks.Count == 0) return;
-        var strip = new StackPanel { Spacing = 2 };
-        strip.Children.Add(Heading(CellSheetLogic.DayStripTitle));
-        strip.Children.Add(new TextBlock { Text = CellSheetLogic.DayStripSummary(marks), TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["MagiBodySmallTextStyle"], Opacity = 0.8 });
-        var flow = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 48, ItemHeight = 64, Margin = new Thickness(0, 8, 0, 0) };
-        var error = (Brush)Application.Current.Resources["MagiErrorBrush"];
-        foreach (var m in marks.Where(m => !m.Ok))
+    }
+
+    /// <summary>日ごとのようす（Kotlin <c>HomeDayStrip</c>）。パソコンでは幅があるので、問題のある日だけの帯でなく月の暦で見せる。押すとその日の勤務表へ。</summary>
+    private void RenderDayCalendar(UiState ui, bool show)
+    {
+        var marks = show ? CellSheetLogic.DayStripMarks(ui) : Array.Empty<DayStripMark>();
+        DayCalendarCard.Visibility = marks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (marks.Count == 0 || PanelCache.Same(DayCalendarGrid, ui.StartDate + "|" + string.Join(";", marks))) return;
+        DayCalendarSummary.Text = CellSheetLogic.DayStripSummary(marks);
+        DayCalendarGrid.Children.Clear();
+        DayCalendarGrid.RowDefinitions.Clear();
+        const string week = "日月火水木金土";
+        var offset = Math.Max(0, week.IndexOf(marks[0].Dow, StringComparison.Ordinal));
+        for (var r = 0; r <= (offset + marks.Count + 6) / 7; r++) DayCalendarGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        void Put(FrameworkElement e, int row, int col) { Grid.SetRow(e, row); Grid.SetColumn(e, col); DayCalendarGrid.Children.Add(e); }
+        for (var c = 0; c < 7; c++)
+            Put(new TextBlock { Text = week[c].ToString(), FontSize = 14, Foreground = BrushOf("MagiOnSurfaceVariantBrush"), HorizontalAlignment = HorizontalAlignment.Center }, 0, c);
+        for (var n = 0; n < marks.Count; n++)
         {
+            var m = marks[n];
+            var fg = BrushOf(m.Ok ? "MagiOnSurfaceVariantBrush" : "MagiOnErrorContainerBrush");
             var cell = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
-            cell.Children.Add(new TextBlock { Text = m.Dow, FontSize = 11, Opacity = 0.8, HorizontalAlignment = HorizontalAlignment.Center });
-            cell.Children.Add(new TextBlock { Text = m.Dom, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
-            cell.Children.Add(m.Short
-                ? new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 14, Height = 14, Fill = error, Margin = new Thickness(0, 4, 0, 0) }
-                : new TextBlock { Text = $"{m.HardCells}", Foreground = error, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 0) });
-            var b = new Button { Content = cell, Padding = new Thickness(2), MinWidth = 44, MinHeight = 48, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) };
+            cell.Children.Add(new TextBlock { Text = m.Dom, HorizontalAlignment = HorizontalAlignment.Center, Foreground = fg, FontWeight = m.Ok ? Microsoft.UI.Text.FontWeights.Normal : Microsoft.UI.Text.FontWeights.Bold });
+            if (!m.Ok)
+                cell.Children.Add(new TextBlock { Text = (m.Short ? "●" : "") + (m.HardCells > 0 ? $"{m.HardCells}" : ""), FontSize = 14, Foreground = BrushOf("MagiErrorBrush"), HorizontalAlignment = HorizontalAlignment.Center });
+            var b = new Button
+            {
+                Content = cell, Padding = new Thickness(2), MinHeight = 52, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
+                CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"], Background = BrushOf(m.Ok ? "MagiSurfaceLowBrush" : "MagiErrorContainerBrush"),
+            };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, CellSheetLogic.DayMarkSpoken(m));
             var day = m.Day;
             b.Click += (_, _) => _window.OpenCell(0, day);
-            flow.Children.Add(b);
+            Put(b, 1 + (offset + n) / 7, (offset + n) % 7);
         }
-        strip.Children.Add(flow);
-        AfterRunHost.Children.Add(AfterRunCard(strip));
     }
 
     /// <summary>[3.645.0/仕様 5.3] 相談してから決める判断の一覧（Kotlin <c>ConsultCard</c>）。対象と検討内容を後から再確認できる。「開く」でセル、
@@ -292,45 +305,14 @@ public sealed partial class HomeView : UserControl
             var rank = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(16), Background = BrushOf("MagiPrimaryContainerBrush"),
                 Child = new TextBlock { Text = $"{it.Rank}", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                     FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = BrushOf("MagiOnPrimaryContainerBrush") } };
-            list.Children.Add(ProblemItemRow(rank, it.Name, it.Reason, it.Tag, tagColor, () => _window.OpenCellSheet(it.Cell.I, it.Cell.J)));
+            list.Children.Add(ProblemItem.Create(rank, it.Name, it.Reason, it.Tag, tagColor, () => _window.OpenCellSheet(it.Cell.I, it.Cell.J)));
         }
         var all = new Button { Content = CellSheetLogic.HomeNextAll + " ›", MinHeight = 52, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
             Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Foreground = BrushOf("MagiPrimaryBrush") };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(all, CellSheetLogic.HomeNextAll);
         all.Click += (_, _) => _window.OpenProblemList();
         list.Children.Add(all);
-        NextItemsHost.Children.Add(new Border { Background = BrushOf("MagiBackgroundBrush"), CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"], Child = list });
-    }
-
-    /// <summary>問題の 1 行（Kotlin <c>ProblemItemRow</c>）: 先頭の印・太字の名前・理由・札・›。行全体を押せる。</summary>
-    internal static Button ProblemItemRow(UIElement lead, string? title, string sub, string? tag, Brush tagColor, Action onClick, UIElement? trailing = null)
-    {
-        var grid = new Grid { ColumnSpacing = 12 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        lead.SetValue(Grid.ColumnProperty, 0);
-        grid.Children.Add(lead);
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        if (title is not null) text.Children.Add(new TextBlock { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
-        if (!string.IsNullOrWhiteSpace(sub)) text.Children.Add(new TextBlock { Text = sub, TextWrapping = TextWrapping.Wrap, Opacity = title is null ? 1 : 0.8 });
-        Grid.SetColumn(text, 1);
-        grid.Children.Add(text);
-        if (tag is not null)
-        {
-            var t = new TextBlock { Text = tag, Foreground = tagColor, VerticalAlignment = VerticalAlignment.Center };
-            Grid.SetColumn(t, 2);
-            grid.Children.Add(t);
-        }
-        var end = trailing ?? new TextBlock { Text = "›", Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center };
-        end.SetValue(Grid.ColumnProperty, 3);
-        grid.Children.Add(end);
-        var b = new Button { Content = grid, MinHeight = 56, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = (Brush)Application.Current.Resources["MagiOutlineBrush"] };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, string.Join("、", new[] { title, sub, tag }.Where(x => !string.IsNullOrWhiteSpace(x))));
-        b.Click += (_, _) => onClick();
-        return b;
+        NextItemsHost.Children.Add(new Border { Background = BrushOf("MagiSurfaceLowBrush"), CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"], Child = list });
     }
 
     /// [Android 3.698.0] 並びは純関数 <see cref="CellSheetLogic.HomeCardSectionsOf"/> が決める＝XAML はその正順で区画を置き、ここは区画ごとの表示と中身だけを決める。
@@ -372,7 +354,7 @@ public sealed partial class HomeView : UserControl
         var tour = !ui.Running && ui.HasResult && ui.BestHard > 0 ? _vm.HardViolationItemsFor(AnalysisView.LabelOf).FirstOrDefault() : null;
         var tourNext = tour is null ? null : CellSheetLogic.CreationNextProblem(tour.Cell.I < ui.StaffNames.Count ? ui.StaffNames[tour.Cell.I] : null, tour.Heading);
 
-        string bg, fg, sentence, bigLabel;
+        string sentence, bigLabel;
         string? helperLabel;
         string? body = null, note = null;   // 主ボタンの下の本文と注記
         bool bigEnabled;
@@ -393,13 +375,11 @@ public sealed partial class HomeView : UserControl
         var hardNow = AnalysisTriage.HardText(ui.Breakdown, ui.BestHard);
         if (kind == HomePlanKind.Running)
         {
-            bg = "MagiPrimaryContainerBrush"; fg = "MagiOnPrimaryContainerBrush";
             sentence = ""; bigLabel = ""; bigEnabled = false; helperLabel = null;
             _bigAction = () => { }; _helperAction = () => { };
         }
         else if (kind == HomePlanKind.Make)
         {
-            bg = "MagiPrimaryContainerBrush"; fg = "MagiOnPrimaryContainerBrush";
             sentence = "";
             bigLabel = "勤務表をつくる"; bigEnabled = true;
             helperLabel = "希望と期間の制約で下書きをつくる";
@@ -407,14 +387,12 @@ public sealed partial class HomeView : UserControl
         }
         else if (kind == HomePlanKind.Draft)
         {
-            bg = "MagiPrimaryContainerBrush"; fg = "MagiOnPrimaryContainerBrush";
             sentence = CellSheetLogic.HomeDraftStatus(hardNow, ui.BestHard);
             bigLabel = "勤務表をつくる"; bigEnabled = true; helperLabel = CellSheetLogic.HomeScheduleHelper;
             _bigAction = _vm.RunV6FullOptimize; _helperAction = () => _window.SelectTab("schedule");
         }
         else if (kind == HomePlanKind.PreDist)
         {
-            bg = "MagiTertiaryContainerBrush"; fg = "MagiOnTertiaryContainerBrush";
             sentence = "";
             // [Android 3.509.4/3.510.3 同期] 前後比較（変更人数・セル数・希望充足・個人回数・族別の増減）の行は主ボタンの下。
             body = ui.RunSummary is { } rs ? rs.Line() + "\n" + rs.FamilyLine(k => AnalysisTriage.UnitOf(k), AnalysisView.LabelOf) : null;
@@ -427,14 +405,12 @@ public sealed partial class HomeView : UserControl
             // 重複除去の前で決める（S5a の行に吸収された S5b の人も数える）。例の日も希望で固定された人がいる日から。
             var pinnedDay = shortfalls.FirstOrDefault(s => s.WishPinned.Count > 0)?.DayLabel;
             var pinnedLanding = shortfalls.FirstOrDefault(s => s.WishPinned.Count > 0) is { } pinned ? GuidedFixRules.LandingFor(pinned) : null;
-            bg = "MagiErrorContainerBrush"; fg = "MagiOnErrorContainerBrush";
             sentence = "いまの希望のままでは、ここは埋められません。" + (pinnedDay is null ? "" : $"（例：{pinnedDay}）");
             bigLabel = wishLabel; bigEnabled = true; helperLabel = "データを見直す";
             _bigAction = () => _ = ShowWishConflictsAsync(); _helperAction = () => GoEditLandingFrom(pinnedLanding, new EditReturn("直し方", EditReturn.Guided));
         }
         else if (kind == HomePlanKind.DataInfeasible)
         {
-            bg = "MagiErrorContainerBrush"; fg = "MagiOnErrorContainerBrush";
             sentence = "このデータでは、ここは埋められません。" + (worstDay is null ? "" : $"（例：{worstDay}）");
             bigLabel = "データを見直す"; bigEnabled = true; helperLabel = "未充足のまま書き出す";
             var infeasibleLanding = shortfalls.FirstOrDefault(s => s.Verdict == CoverageVerdict.Infeasible) is { } inf ? GuidedFixRules.LandingFor(inf) : null;
@@ -443,7 +419,6 @@ public sealed partial class HomeView : UserControl
         else
         {
             // [Android 3.612.0 思考誘導S0/S4] 未完成は「足りる？→必須を減らす1手ある？→下限の見込み？→希望が関わる？」の順に主ボタンを1つだけ出す。
-            bg = "MagiWarnContainerBrush"; fg = "MagiOnWarnContainerBrush";
             helperLabel = null; _helperAction = () => { };
             if (kind == HomePlanKind.GuidedFix && shortage is not null)
             {
@@ -511,8 +486,7 @@ public sealed partial class HomeView : UserControl
             }
         }
 
-        NextActionCard.Background = BrushOf(bg);
-        var fgBrush = _cardFg = BrushOf(fg);
+        var fgBrush = _cardFg = BrushOf("MagiOnBackgroundBrush");
         var sections = CellSheetLogic.HomeCardSectionsOf(hp, ui);
         bool Has(HomeSection sec) => sections.Contains(sec);
         static Visibility Vis(bool v) => v ? Visibility.Visible : Visibility.Collapsed;
@@ -542,15 +516,9 @@ public sealed partial class HomeView : UserControl
         if (Has(HomeSection.Badges) && !PanelCache.Same(BadgeHost, CellSheetLogic.HomeHardPill(ui.BestHard, hardNow)))
         {
             BadgeHost.Children.Clear();
-            var badgeColor = ColorHex.Parse(MagiAccent.Orange, Colors.Gray);
-            foreach (var b in new[] { CellSheetLogic.HomeHardPill(ui.BestHard, hardNow) })
-            {
-                BadgeHost.Children.Add(new Border
-                {
-                    Background = new SolidColorBrush(badgeColor), CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerLG"], Padding = new Thickness(10, 3, 10, 3),
-                    Child = new TextBlock { Text = b, Style = StyleOf("MagiLabelMediumTextStyle"), FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = new SolidColorBrush(ReadableOn(badgeColor)) },
-                });
-            }
+            var pill = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = StyleOf("MagiTitleLargeTextStyle") };
+            BigNumberText.Set(pill, CellSheetLogic.HomeHardPill(ui.BestHard, hardNow), fgBrush, BrushOf("MagiErrorBrush"));
+            BadgeHost.Children.Add(pill);
         }
 
         // STATUS: 2 行まで。先頭は必須ありの段だけ大きく。作成直後の自動探索はカードの中の文字ボタンで止める（下部バーは外枠のまま。3.402.0 の止められる性質は保つ）。
@@ -594,7 +562,7 @@ public sealed partial class HomeView : UserControl
         // [Android 3.727.1・iOS の時計] 回り続ける印でなく、予算＋後処理の枠に対する経過の輪（「残り M:SS」と同じ枠）。
         ProgressSpinner.IsIndeterminate = false;
         ProgressSpinner.Value = 100.0 * CellSheetLogic.RunProgressFraction(ui.BudgetSec, ui.ElapsedMs);
-        ProgressSpinner.Foreground = fgBrush;
+        ProgressSpinner.Foreground = BrushOf("MagiPrimaryBrush");
         ProgressText.Text = ui.Running ? $"勤務表を組んでいます ・ {CellSheetLogic.ProgressSummary(ui)}" : "";
         ProgressText.Foreground = fgBrush;
         RunningConsultRow.Visibility = Vis(Has(HomeSection.Progress) && consultLine is not null);
@@ -653,7 +621,7 @@ public sealed partial class HomeView : UserControl
         var remainingLabel = AnalysisTriage.HomeRemainingLabel(ui.BestHard, shortDays, ui.Breakdown, ui.HardWishConflict);
         ResolveText.Inlines.Clear();
         ResolveText.Inlines.Add(new Run { Text = "でき具合：" });
-        var satNumber = new Run { Text = $"{ui.Satisfaction}", FontSize = 40 };
+        var satNumber = new Run { Text = $"{ui.Satisfaction}", FontSize = 24 };
         Typography.SetNumeralAlignment(satNumber, FontNumeralAlignment.Tabular);
         ResolveText.Inlines.Add(satNumber);
         ResolveText.Inlines.Add(new Run { Text = "%", FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
@@ -662,7 +630,7 @@ public sealed partial class HomeView : UserControl
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ResolveText, $"でき具合：{ui.Satisfaction}%（{remainingLabel}）");
         ResolveText.Foreground = fgBrush;
         ResolveBar.Value = System.Math.Clamp(ui.Satisfaction, 0, 100);
-        ResolveBar.Foreground = fgBrush;
+        ResolveBar.Foreground = BrushOf("MagiPrimaryBrush");
         SoftNoteText.Visibility = Vis(ui.BestHard > 0L);
         SoftNoteText.Text = CellSheetLogic.HomeSoftNote;
         SoftNoteText.Foreground = fgBrush;
@@ -721,7 +689,7 @@ public sealed partial class HomeView : UserControl
             {
                 var k = cur[i][j];
                 var hex = k >= 0 && k < ui.ShiftColorHex.Count ? ui.ShiftColorHex[k] : null;
-                var tile = reuse ? (Border)row.Children[j] : new Border { Width = 11, Height = 11, CornerRadius = new CornerRadius(2) };
+                var tile = reuse ? (Border)row.Children[j] : new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(2) };
                 tile.Background = k < 0 ? rest : SolidBrushes.Of(ColorHex.Parse(hex, Colors.Transparent));
                 var mark = changed.Contains((i, j));
                 tile.BorderBrush = mark ? err : null;
@@ -737,14 +705,6 @@ public sealed partial class HomeView : UserControl
         _liveOpen = !_liveOpen;
         _livePrev = null;
         Render();
-    }
-
-    /// <summary>白文字のコントラストが 4.5:1 に届かない地色では黒文字にする（Kotlin原本 <c>ensureReadable</c>）。</summary>
-    private static Windows.UI.Color ReadableOn(Windows.UI.Color bg)
-    {
-        static double Lin(byte c) { var v = c / 255.0; return v <= 0.03928 ? v / 12.92 : System.Math.Pow((v + 0.055) / 1.055, 2.4); }
-        var lum = 0.2126 * Lin(bg.R) + 0.7152 * Lin(bg.G) + 0.0722 * Lin(bg.B);
-        return (1.05 / (lum + 0.05)) >= 4.5 ? Colors.White : Colors.Black;
     }
 
     private void OnDetailToggleClick(object sender, RoutedEventArgs e)
@@ -936,14 +896,14 @@ public sealed partial class HomeView : UserControl
             var content = new StackPanel { Spacing = 4 };
             content.Children.Add(label);
             content.Children.Add(new TextBlock { Text = row.C3wLine ?? row.Reason, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
-            if (row.WishOnly && !keepPrimary) content.Children.Add(AnalysisView.TagChip(NextActionGuide.WishOnlyTag, MagiAccent.Orange));
+            if (row.WishOnly && !keepPrimary) content.Children.Add(TagChip.Create(NextActionGuide.WishOnlyTag, MagiAccent.Orange));
             var open = new Button { Content = content, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 44 };
             open.Click += (_, _) => { dialog.Hide(); _window.OpenCell(row.Staff, row.Day); };
             panel.Children.Add(open);
             // [3.714.0] 希望の前日の最初の行だけ主「希望のまま」（閉じる＝何も変えない、塗りは 1 つ）。
             if (keepPrimary)
             {
-                var keep = new Button { Content = NextActionGuide.WishKeepButton, MinHeight = 44, Margin = new Thickness(4, 0, 0, 0), Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+                var keep = new Button { Content = NextActionGuide.WishKeepButton, MinHeight = 44, Margin = new Thickness(4, 0, 0, 0), Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"] };
                 keep.Click += (_, _) => dialog.Hide();
                 panel.Children.Add(keep);
             }
@@ -1073,7 +1033,7 @@ public sealed partial class HomeView : UserControl
         {
             // 設定へ行くのがこの段の主操作＝塗り（H-5）。
             var b = new Button { Content = GuidedFixRules.LandingButtonLabel(landing), HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 48,
-                Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+                Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"] };
             b.Click += (_, _) => { wentOn = true; dialog.Hide(); GoEditLandingFrom(landing, new EditReturn("なおし方（人員不足）", EditReturn.Guided)); };
             return b;
         }
@@ -1198,7 +1158,7 @@ public sealed partial class HomeView : UserControl
                         var tourButton = new Button
                         {
                             Content = FixOutcomeText.GuidedTourButton(tour.Count), HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 48,
-                            Style = (Style)Application.Current.Resources["AccentButtonStyle"],
+                            Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"],
                         };
                         var first = tour[0].Cell;
                         tourButton.Click += (_, _) => { wentOn = true; dialog.Hide(); _window.OpenCellSheet(first.I, first.J); };
@@ -1270,7 +1230,7 @@ public sealed partial class HomeView : UserControl
     internal FrameworkElement ConsultedChip(ConsultItem m)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        var chip = AnalysisView.TagChip(m.Held ? ConsultList.HeldLabel : ConsultList.Done, MagiAccent.Orange);
+        var chip = TagChip.Create(m.Held ? ConsultList.HeldLabel : ConsultList.Done, MagiAccent.Orange);
         chip.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(chip);
         var undo = new HyperlinkButton { Content = ConsultList.UndoButton, MinHeight = 44 };
@@ -1280,7 +1240,7 @@ public sealed partial class HomeView : UserControl
     }
 
     // 希望の編集は月次条件＝編集タブの今の入口に任せない。
-    private void OnEditWishesClick(object sender, RoutedEventArgs e) => _window.OpenEditDoor(0);
+    private void OnEditWishesClick(object sender, RoutedEventArgs e) => _window.OpenEditDoor(0, section: "wish");
 
     private async void OnEmptyOpenClick(object sender, RoutedEventArgs e) => await _window.OpenDataAsync();
 

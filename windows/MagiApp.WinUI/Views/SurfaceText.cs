@@ -21,7 +21,7 @@ internal static class SurfaceText
     }
 
     /// <summary>XAML に置いたままのボタン用。字の色は中の TextBlock が持つ（カードの段が替わっても追従する）。</summary>
-    public static void Set(HyperlinkButton b, string text, Brush fg)
+    public static void Set(ContentControl b, string text, Brush fg)
     {
         b.Content = new TextBlock { Text = text, Foreground = fg, TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetName(b, text);

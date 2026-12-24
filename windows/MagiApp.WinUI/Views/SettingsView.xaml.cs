@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using MagiApp.ViewModels;
 using MagiEngine.V6;
 using Microsoft.UI;
+using MagiApp.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -61,6 +62,7 @@ public sealed partial class SettingsView : UserControl
         _vm = vm;
         _window = window;
         InitializeComponent();
+        SectionNav.SelectedIndex = 0;
         RenderWeightTable();
         _renderCoalescer = new CoalescedRender(DispatcherQueue, Render);
         // [レビュー指摘 2026-09-04] タブはキャッシュされ再利用されるので、Unloaded で外した購読を Loaded で戻す
@@ -74,7 +76,15 @@ public sealed partial class SettingsView : UserControl
     }
 
     // [2026-09-10, カクつき/フリーズ対策] CoalescedRender のKDoc参照。
-    private void OnUiChanged(object? sender, PropertyChangedEventArgs e) => _renderCoalescer.Request();
+    private void OnUiChanged(object? sender, PropertyChangedEventArgs e) { if (!RunTick.Skips(e, _vm.Ui)) _renderCoalescer.Request(); }
+
+    private void OnSectionNavChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if ((SectionNav.SelectedItem as ListViewItem)?.Tag is not string key) return;
+        foreach (var (pane, tag) in new (FrameworkElement, string)[] { (CalcPane, "calc"), (DisplayPane, "display"), (DataPane, "data"), (AdvancedPane, "advanced"), (LogPane, "log") })
+            pane.Visibility = tag == key ? Visibility.Visible : Visibility.Collapsed;
+        RootScroll.ChangeView(null, 0, null, true);
+    }
 
     private void Render()
     {
@@ -84,17 +94,17 @@ public sealed partial class SettingsView : UserControl
             var ui = _vm.Ui;
             WorkersSlider.Value = ui.Workers;
             WorkersSlider.IsEnabled = !ui.Running;
-            WorkersLabel.Text = $"同時に計算する数 {ui.Workers}";
-            BudgetLabel.Text = CellSheetLogic.BudgetShortLine(ui.BudgetSec);
-            ToolTipService.SetToolTip(BudgetLabel, CellSheetLogic.BudgetStatusLine(ui.BudgetSec, MagiEngine.V6.V6FinalPort.PostReserveSec + MagiEngine.V6.V6FinalPort.ChainReserveSec));
+            WorkersRow.Title = $"同時に計算する数 {ui.Workers}";
+            BudgetRow.Title = CellSheetLogic.BudgetShortLine(ui.BudgetSec);
+            ToolTipService.SetToolTip(BudgetRow, CellSheetLogic.BudgetStatusLine(ui.BudgetSec, MagiEngine.V6.V6FinalPort.PostReserveSec + MagiEngine.V6.V6FinalPort.ChainReserveSec));
             var saveFailed = ui.SaveState == SaveState.Failed;
             SaveFailedBanner.Visibility = saveFailed ? Visibility.Visible : Visibility.Collapsed;
             SaveFailedBannerText.Text = CellSheetLogic.HomeSaveFailedLine;
-            ChangeBudgetButton.Style = saveFailed ? null : (Style)Application.Current.Resources["AccentButtonStyle"];
+            ChangeBudgetButton.Style = (Style)Application.Current.Resources[saveFailed ? "MagiOutlinedButtonStyle" : "MagiFilledButtonStyle"];
             ChangeBudgetButton.IsEnabled = !ui.Running;
             AgentAutoToggle.IsOn = ui.AgentAuto;
-            AgentAutoToggle.Header = AgentText.ToggleLabel;
-            AgentAutoNote.Text = AgentText.ToggleNote;
+            AgentAutoRow.Title = AgentText.ToggleLabel;
+            AgentAutoRow.Note = AgentText.ToggleNote;
             var chainOn = MagiViewModel.EjectionChainOn;
             EjectionChainCombo.SelectedIndex = chainOn ? 1 : 0;
             EjectionChainCombo.IsEnabled = !ui.Running;
@@ -110,8 +120,8 @@ public sealed partial class SettingsView : UserControl
             WishFloorCombo.IsEnabled = !ui.Running;
             ObjectiveMethodCombo.SelectedIndex = MagiEngine.V6.ObjectiveWeights.Method == MagiEngine.V6.ObjectiveMethod.Priority ? 1 : 0;
             ObjectiveMethodCombo.IsEnabled = !ui.Running;
-            ObjectiveMethodNote.Text = MagiViewModel.ObjectiveMethodNote;
-        LeftHandToggle.IsOn = ui.LeftHand;
+            ObjectiveMethodRow.Note = MagiViewModel.ObjectiveMethodNote;
+            LeftHandToggle.IsOn = ui.LeftHand;
             var strengthTag = ui.SearchStrength.ToString();
             SearchStrengthCombo.SelectedItem = SearchStrengthCombo.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string?)i.Tag == strengthTag);
             SearchStrengthCombo.IsEnabled = !ui.Running;
@@ -343,7 +353,7 @@ public sealed partial class SettingsView : UserControl
             var selected = string.Equals(hex, currentHex?.Trim(), StringComparison.OrdinalIgnoreCase);
             var tile = new Button
             {
-                Width = 32, Height = 32, Padding = new Thickness(0), CornerRadius = new CornerRadius(16),
+                Width = 32, Height = 32, MinWidth = 0, MinHeight = 0, Padding = new Thickness(0), CornerRadius = new CornerRadius(16),
                 Background = new SolidColorBrush(ColorHex.Parse(hex, Colors.Gray)),
                 BorderBrush = selected ? (Brush)Application.Current.Resources["MagiPrimaryBrush"] : new SolidColorBrush(Colors.Gray),
                 BorderThickness = new Thickness(selected ? 3 : 1),
@@ -371,7 +381,7 @@ public sealed partial class SettingsView : UserControl
 
         var customTile = new Button
         {
-            Width = 32, Height = 32, Padding = new Thickness(0), CornerRadius = new CornerRadius(16),
+            Width = 32, Height = 32, MinWidth = 0, MinHeight = 0, Padding = new Thickness(0), CornerRadius = new CornerRadius(16),
             Background = new SolidColorBrush(Colors.Transparent),
             BorderBrush = new SolidColorBrush(Colors.Gray), BorderThickness = new Thickness(1),
             Content = new TextBlock { Text = "+", FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },

@@ -1,0 +1,50 @@
+name: Windows Port - UI Screenshots
+
+# WinUI の画面は Linux で動かせないので、Windows ランナーで起動して 5 画面を撮り、成果物 ui-shots に置く。
+# 起動しない・画面を開くと落ちる変更もここで赤になる。
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - "windows/MagiApp.WinUI/**"
+      - "windows/tools/ui-shots.ps1"
+      - ".github/workflows/windows-ui-shots.yml"
+  workflow_dispatch:
+
+jobs:
+  shots:
+    strategy:
+      fail-fast: false
+      matrix:
+        size: ["1920x1080", "1280x720"]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - uses: microsoft/setup-msbuild@v2
+      - name: Publish (unpackaged, windows-installer.yml と同じ指定)
+        shell: pwsh
+        run: |
+          msbuild MagiApp.WinUI/MagiApp.WinUI.csproj /restore /t:Publish /v:m /p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:SelfContained=true /p:WindowsPackageType=None /p:WindowsAppSDKSelfContained=true /p:EnableMsixTooling=false /p:PublishDir=$PWD\publish\win-x64\
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $pri = Get-ChildItem MagiApp.WinUI\bin\x64\Release -Recurse -Filter MagiApp.WinUI.pri | Select-Object -First 1
+          if (-not $pri) { throw "MagiApp.WinUI.pri not found" }
+          Copy-Item $pri.FullName publish\win-x64\resources.pri -Force
+      - run: dotnet tool install -g dotnet-stack
+      - name: Launch and take screenshots
+        timeout-minutes: 7
+        shell: powershell
+        run: ./tools/ui-shots.ps1 -Exe "$PWD\publish\win-x64\MagiApp.WinUI.exe" -State "$PWD\MagiEngine.Tests\Fixtures\oct2026_grid_state.json" -Out "$PWD\ui-shots" -Width ("${{ matrix.size }}" -split "x")[0] -Height ("${{ matrix.size }}" -split "x")[1]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-shots-${{ matrix.size }}
+          path: windows/ui-shots
+          retention-days: 7

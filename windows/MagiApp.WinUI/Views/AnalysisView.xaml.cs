@@ -4,6 +4,7 @@ using System.Linq;
 using MagiApp.ViewModels;
 using MagiEngine.V6;
 using Microsoft.UI;
+using MagiApp.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
@@ -83,7 +84,7 @@ public sealed partial class AnalysisView : UserControl
     }
 
     // [2026-09-10, カクつき/フリーズ対策] CoalescedRender のKDoc参照。
-    private void OnUiChanged(object? sender, PropertyChangedEventArgs e) => _renderCoalescer.Request();
+    private void OnUiChanged(object? sender, PropertyChangedEventArgs e) { if (!RunTick.Skips(e, _vm.Ui)) _renderCoalescer.Request(); }
 
     private void Render()
     {
@@ -201,10 +202,7 @@ public sealed partial class AnalysisView : UserControl
             });
             if (row.Detail.Length > 0)
                 box.Children.Add(new TextBlock { Text = row.Detail, FontSize = 14, Foreground = BrushOf("MagiOnErrorContainerBrush"), TextWrapping = TextWrapping.Wrap });
-            TriageBlockersList.Children.Add(new Border
-            {
-                Background = BrushOf("MagiErrorContainerBrush"), CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"], Padding = new Thickness(10), Child = box,
-            });
+            TriageBlockersList.Children.Add(Notice.Create(Notice.Kind.Error, box));
         }
         if (otherBlockers.Count == 0 && t.Issues.Count > 0) TriageBlockersList.Children.Add(SettingsHeading());
         foreach (var row in t.Issues)
@@ -224,10 +222,7 @@ public sealed partial class AnalysisView : UserControl
                 go.Click += (_, _) => _goEdit(row.Kind);
                 box.Children.Add(go);
             }
-            TriageBlockersList.Children.Add(new Border
-            {
-                Background = BrushOf("MagiWarnContainerBrush"), CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"], Padding = new Thickness(10), Child = box,
-            });
+            TriageBlockersList.Children.Add(Notice.Create(Notice.Kind.Warn, box));
         }
 
         var mid = t.Searching.Count > 0;
@@ -282,26 +277,28 @@ public sealed partial class AnalysisView : UserControl
         FixList.Children.Clear();
         foreach (var s in ui.FixSuggestions)
         {
-            var row = new StackPanel { Spacing = 2 };
+            var row = new StackPanel { Spacing = 4 };
             // 先頭は効き目（必須違反の変化、無ければ要調整の変化）、次に手の名、増える要調整を「注意」として出す。
             var (hardLine, caution) = NextActionGuide.FixImpactLines(s, LabelOf);
             row.Children.Add(BodyText(FixOutcomeText.FixBenefitLine(s, LabelOf) ?? hardLine, semiBold: true));
             row.Children.Add(BodyText(FixOutcomeText.FixDisplayLabel(s.Label)));
             if (caution is not null) row.Children.Add(BodyText(caution));
             // 押しても確認の画面が開くだけ＝見るだけの外枠ボタン（塗りの主は画面に 1 つ、INV-09）。
-            var apply = new Button { Content = CellSheetLogic.ReviewChangeButton, HorizontalAlignment = HorizontalAlignment.Left };
+            var apply = new Button { Content = CellSheetLogic.ReviewChangeButton, HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)Application.Current.Resources["MagiOutlinedButtonStyle"] };
             apply.Click += (_, _) => _vm.PreviewFixSuggestion(s, globalPolish: true);   // 2 セル以上は当てる前に一覧（3.646.0）
-            row.Children.Add(apply);
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            actions.Children.Add(apply);
+            row.Children.Add(actions);
             // [3.645.0/仕様 5.3] 当てずに相談してから決める＝手と効果を相談中の一覧へ。
             var consultItem = ConsultList.Fix(s, hardLine, caution);
-            if (ConsultList.IsConsulted(ui.Consults, consultItem)) row.Children.Add(TagChip(ConsultList.Done, MagiAccent.Orange));
+            if (ConsultList.IsConsulted(ui.Consults, consultItem)) actions.Children.Add(TagChip.Create(ConsultList.Done, MagiAccent.Orange));
             else
             {
-                var consult = new HyperlinkButton { Content = ConsultList.Button, HorizontalAlignment = HorizontalAlignment.Left, MinHeight = 44 };
+                var consult = new Button { Content = ConsultList.Button };
                 consult.Click += (_, _) => _vm.AddConsult(consultItem);
-                row.Children.Add(consult);
+                actions.Children.Add(consult);
             }
-            FixList.Children.Add(row);
+            FixList.Children.Add(new Border { Background = BrushOf("MagiSurfaceLowBrush"), CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"], Padding = new Thickness(14), Child = row });
         }
         if (ui.FixSuggestions.Count == 0 && !ui.FixSearching)
         {
@@ -361,12 +358,8 @@ public sealed partial class AnalysisView : UserControl
         foreach (var loc in locations.Take(MaxLocationRows))
         {
             var name = loc.I < ui.StaffNames.Count ? ui.StaffNames[loc.I] : $"#{loc.I}";
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-            row.Children.Add(BodyText($"{name}　{loc.J + 1}日　{LabelOf(loc.Family)}"));
-            var jump = new Button { Content = "勤務を見る", FontSize = 14 };
             var i = loc.I; var j = loc.J;
-            jump.Click += (_, _) => _jumpToCell(i, j);
-            row.Children.Add(jump);
+            var row = ProblemItem.Create(new Border(), $"{name}　{loc.J + 1}日", LabelOf(loc.Family), "勤務を見る", BrushOf("MagiPrimaryBrush"), () => _jumpToCell(i, j));
             LocationsList.Children.Add(row);
         }
         if (locations.Count > MaxLocationRows)
@@ -421,7 +414,7 @@ public sealed partial class AnalysisView : UserControl
             var fg = BrushOf("MagiOnErrorContainerBrush");
             var box = new StackPanel { Spacing = 4 };
             var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            head.Children.Add(TagChip(tag, hex));
+            head.Children.Add(TagChip.Create(tag, hex));
             head.Children.Add(new TextBlock
             {
                 Text = issue.Where, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = fg,
@@ -441,10 +434,7 @@ public sealed partial class AnalysisView : UserControl
                 apply.Click += (_, _) => _vm.ApplySettingFix(issue);
                 box.Children.Add(apply);
             }
-            IssuesList.Children.Add(new Border
-            {
-                Background = BrushOf("MagiErrorContainerBrush"), CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"], Padding = new Thickness(12), Child = box,
-            });
+            IssuesList.Children.Add(Notice.Create(Notice.Kind.Error, box));
         }
         if (shown < issues.Count)
         {
@@ -476,22 +466,6 @@ public sealed partial class AnalysisView : UserControl
     }
 
     private void OnIssuesGoEditClick(object sender, RoutedEventArgs e) => _goEdit?.Invoke(_vm.Ui.SettingIssues.FirstOrDefault()?.Kind);
-
-    /// <summary>MagiTagChip 相当（枠を引かず、同じ色の地 14% と読める字だけで見せる小さな札。Android 3.727.161）。</summary>
-    internal static Border TagChip(string text, string hex)
-    {
-        var c = ColorHex.Parse(hex, Colors.Gray);
-        static byte Mix(byte v) => (byte)Math.Round(v * 0.14 + 255 * 0.86);   // 白に 14% で重ねた色（Kotlin compositeOver(surface)）
-        var ground = $"#{Mix(c.R):X2}{Mix(c.G):X2}{Mix(c.B):X2}";
-        var fg = ColorHex.Parse(ShiftAppearance.EnsureReadable(ground, ColorHex.ToHex(c)), Colors.Black);
-        return new Border
-        {
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(36, c.R, c.G, c.B)),
-            CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerCapsule"], Padding = new Thickness(12, 4, 12, 4),
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = new TextBlock { Text = text, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = new SolidColorBrush(fg) },
-        };
-    }
 
     private bool _c1DetailOpen;
     private bool _pinDetailOpen;
@@ -533,7 +507,7 @@ public sealed partial class AnalysisView : UserControl
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var label = new TextBlock { Text = e.Label, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = fg, TextWrapping = TextWrapping.Wrap };
-            var chip = TagChip(e.Cause switch
+            var chip = TagChip.Create(e.Cause switch
             {
                 C1PlateauCause.PinConstrained => "回数固定で却下",
                 C1PlateauCause.ScoreTradeoff => "他とのトレードオフ",
@@ -552,11 +526,7 @@ public sealed partial class AnalysisView : UserControl
                 box.Children.Add(new TextBlock { Text = string.Join(" ・ ", parts), FontSize = 14, Foreground = fg, TextWrapping = TextWrapping.Wrap });
             }
             box.Children.Add(new TextBlock { Text = e.RecommendedAction(LabelOf), FontSize = 14, Foreground = fg, TextWrapping = TextWrapping.Wrap });
-            C1List.Children.Add(new Border
-            {
-                Background = BrushOf(pin ? "MagiErrorContainerBrush" : "MagiSecondaryContainerBrush"),
-                CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"], Padding = new Thickness(12), Child = box,
-            });
+            C1List.Children.Add(Notice.Create(pin ? Notice.Kind.Error : Notice.Kind.Info, box));
         }
         C1MoreText.Visibility = diag.Entries.Count > MaxC1Rows ? Visibility.Visible : Visibility.Collapsed;
         C1MoreText.Text = $"ほか {diag.Entries.Count - MaxC1Rows} 件（詳細はログ出力を参照）";
@@ -607,10 +577,7 @@ public sealed partial class AnalysisView : UserControl
             hi.Click += (_, _) => _vm.RelaxStaffRangePin(staff, shift, 0, 1);
             buttons.Children.Add(hi);
             box.Children.Add(buttons);
-            PinList.Children.Add(new Border
-            {
-                Background = BrushOf("MagiSecondaryContainerBrush"), CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"], Padding = new Thickness(12), Child = box,
-            });
+            PinList.Children.Add(Notice.Create(Notice.Kind.Info, box));
         }
         PinMoreText.Visibility = targets.Count > MaxPinRows ? Visibility.Visible : Visibility.Collapsed;
         PinMoreText.Text = $"ほか {targets.Count - MaxPinRows} 件（詳細はログ出力を参照）";

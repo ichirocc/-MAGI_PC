@@ -3,9 +3,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!--
-      [フェーズ9→デザイントークン] Kotlin原本 MainActivity.kt の `MagiTheme`（3.727.161 までの
-      mode=3=UD 高コントラスト配色）と MagiTokens.kt の色ロールを、WinUI3 のリソースキーへ移植する。
-      Android は 3.727.162 で別の配色へ替わり、この配色を使うのは Windows だけ。
+      [デザイントークン] Kotlin原本 MainActivity.kt の `MagiTheme`（3.727.162 の紙色の地＋白いカード＋ディープティール）と
+      MagiTokens.kt の色ロールを、WinUI3 のリソースキーへ移植する。値の検算は Android の docs/DESIGN.md §3.1。
 
       [スコープ] Compose の Material3 ColorScheme（30ロール超・Typography・Shapes・WCAGコントラスト
       ヘルパー）の全面移植ではなく、①ブランド色を再利用できる名前付きブラシとして定義し、
@@ -28,27 +27,67 @@
       参照する想定（既存 Views の手書きリテラルの置換は本コミットの対象外＝複数エージェント並行作業に
       よる同一ファイル競合を避けるため、トークン定義のみここへ追加する）。
     -->
-    <!-- ===== ブランド色（Android 3.727.161 までの MagiTheme mode=3=UD 高コントラスト） ===== -->
-    <Color x:Key="MagiPrimaryColor">#FF00504A</Color>
+    <!-- ===== 部品の色。Light だけを差し替える（ハイコントラストは OS の色のまま）。 ===== -->
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <!-- 控えめなボタン＝字の色を 8% 重ねた地（白いカードでも色つきの面でも同じ見え方）。枠は太さで切り替える。 -->
+            <SolidColorBrush x:Key="ButtonBackground" Color="#14171D1C" />
+            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#22171D1C" />
+            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#30171D1C" />
+            <SolidColorBrush x:Key="ButtonBorderBrush" Color="#FF6F7977" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#FF6F7977" />
+            <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#FF6F7977" />
+            <SolidColorBrush x:Key="AccentButtonBackground" Color="#FF0E6E63" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#FF0C5E54" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#FF0A4D45" />
+            <!-- 絞り込み（ToggleButton）: 選んだ＝淡い主色の地＋主色の枠と太字、選んでいない＝枠だけ。 -->
+            <SolidColorBrush x:Key="ToggleButtonBackground" Color="#00FFFFFF" />
+            <SolidColorBrush x:Key="ToggleButtonBorderBrush" Color="#FF6F7977" />
+            <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#FFD6EEEA" />
+            <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#FFC5E3DE" />
+            <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#FFB5D8D2" />
+            <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#FF00201C" />
+            <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="#FF00201C" />
+            <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="#FF00201C" />
+            <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked" Color="#FF0E6E63" />
+            <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="#FF0E6E63" />
+            <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed" Color="#FF0E6E63" />
+            <Thickness x:Key="MagiSoftButtonBorderThickness">0</Thickness>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <Thickness x:Key="MagiSoftButtonBorderThickness">1</Thickness>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Default">
+            <Thickness x:Key="MagiSoftButtonBorderThickness">0</Thickness>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <!-- ===== ブランド色（Android 3.727.162 の MagiTheme、明るい配色） ===== -->
+    <Color x:Key="MagiPrimaryColor">#FF0E6E63</Color>
     <Color x:Key="MagiOnPrimaryColor">#FFFFFFFF</Color>
-    <Color x:Key="MagiPrimaryContainerColor">#FF003732</Color>
-    <Color x:Key="MagiOnPrimaryContainerColor">#FFFFFFFF</Color>
-    <Color x:Key="MagiSecondaryColor">#FF123E38</Color>
-    <Color x:Key="MagiSecondaryContainerColor">#FFCDE8E3</Color>
+    <Color x:Key="MagiPrimaryContainerColor">#FFD6EEEA</Color>
+    <Color x:Key="MagiOnPrimaryContainerColor">#FF00201C</Color>
+    <Color x:Key="MagiSecondaryColor">#FF4A6360</Color>
+    <Color x:Key="MagiSecondaryContainerColor">#FFE3EEEB</Color>
     <Color x:Key="MagiOnSecondaryContainerColor">#FF05201C</Color>
-    <Color x:Key="MagiTertiaryColor">#FF1C5030</Color>
-    <Color x:Key="MagiTertiaryContainerColor">#FFBFF0AF</Color>
+    <Color x:Key="MagiTertiaryColor">#FF2F6B3F</Color>
+    <Color x:Key="MagiTertiaryContainerColor">#FFD3EFD0</Color>
     <Color x:Key="MagiOnTertiaryContainerColor">#FF002200</Color>
-    <Color x:Key="MagiBackgroundColor">#FFFFFFFF</Color>
-    <Color x:Key="MagiOnBackgroundColor">#FF000000</Color>
-    <Color x:Key="MagiSurfaceVariantColor">#FFE3EDEA</Color>
-    <Color x:Key="MagiOnSurfaceVariantColor">#FF16221F</Color>
-    <Color x:Key="MagiErrorColor">#FF8C0009</Color>
+    <Color x:Key="MagiBackgroundColor">#FFF4F7F7</Color>
+    <Color x:Key="MagiOnBackgroundColor">#FF171D1C</Color>
+    <Color x:Key="MagiSurfaceVariantColor">#FFE8EEEC</Color>
+    <Color x:Key="MagiOnSurfaceVariantColor">#FF4A5553</Color>
+    <Color x:Key="MagiErrorColor">#FFB3261E</Color>
     <Color x:Key="MagiOnErrorColor">#FFFFFFFF</Color>
-    <Color x:Key="MagiErrorContainerColor">#FFFFDAD4</Color>
-    <Color x:Key="MagiOnErrorContainerColor">#FF2D0001</Color>
-    <Color x:Key="MagiOutlineColor">#FF000000</Color>
-    <!-- 警告（黄）: Kotlin原本 MagiTokens.kt の magiWarnColors（明テーマ側）。UD 固定なので暗側は持たない。 -->
+    <Color x:Key="MagiErrorContainerColor">#FFF9DEDC</Color>
+    <Color x:Key="MagiOnErrorContainerColor">#FF410E0B</Color>
+    <Color x:Key="MagiOutlineColor">#FF6F7977</Color>
+    <!-- 面の段: 地（Background）→ カード（Surface）→ カードの中の面（SurfaceLow）。OutlineVariant は飾りの区切り線だけ（意味のある枠は Outline）。 -->
+    <Color x:Key="MagiSurfaceColor">#FFFFFFFF</Color>
+    <Color x:Key="MagiSurfaceLowColor">#FFF1F5F4</Color>
+    <Color x:Key="MagiSurfaceHighestColor">#FFE0E7E4</Color>
+    <Color x:Key="MagiOutlineVariantColor">#FFDDE4E2</Color>
+    <!-- 警告（黄）: Kotlin原本 MagiTokens.kt の magiWarnColors（明テーマ側）。明るい配色だけなので暗側は持たない。 -->
     <Color x:Key="MagiWarnContainerColor">#FFFBEAD0</Color>
     <Color x:Key="MagiOnWarnContainerColor">#FF6B4E00</Color>
 
@@ -61,6 +100,10 @@
     <SolidColorBrush x:Key="MagiTertiaryContainerBrush" Color="{StaticResource MagiTertiaryContainerColor}" />
     <SolidColorBrush x:Key="MagiBackgroundBrush" Color="{StaticResource MagiBackgroundColor}" />
     <SolidColorBrush x:Key="MagiOnBackgroundBrush" Color="{StaticResource MagiOnBackgroundColor}" />
+    <SolidColorBrush x:Key="MagiSurfaceBrush" Color="{StaticResource MagiSurfaceColor}" />
+    <SolidColorBrush x:Key="MagiSurfaceLowBrush" Color="{StaticResource MagiSurfaceLowColor}" />
+    <SolidColorBrush x:Key="MagiSurfaceHighestBrush" Color="{StaticResource MagiSurfaceHighestColor}" />
+    <SolidColorBrush x:Key="MagiOutlineVariantBrush" Color="{StaticResource MagiOutlineVariantColor}" />
     <SolidColorBrush x:Key="MagiSurfaceVariantBrush" Color="{StaticResource MagiSurfaceVariantColor}" />
     <!-- [2026-09-10, 可読性] Color は定義済みだったが対応する Brush が無く、副次テキストの弱調は
          コード側で Opacity=0.7/0.8 を主要文字色に掛けて代用されていた（背景へ向けて単純に薄めるだけ
@@ -77,13 +120,13 @@
     <SolidColorBrush x:Key="MagiOnWarnContainerBrush" Color="{StaticResource MagiOnWarnContainerColor}" />
 
     <!-- ===== WinUI3 既定スタイルへの適用（クラスコメント「Light1-3/Dark1-3」参照） ===== -->
-    <Color x:Key="SystemAccentColor">#FF00504A</Color>
-    <Color x:Key="SystemAccentColorLight1">#FF266A65</Color>
-    <Color x:Key="SystemAccentColorLight2">#FF4D8580</Color>
-    <Color x:Key="SystemAccentColorLight3">#FF739F9B</Color>
-    <Color x:Key="SystemAccentColorDark1">#FF00443F</Color>
-    <Color x:Key="SystemAccentColorDark2">#FF003834</Color>
-    <Color x:Key="SystemAccentColorDark3">#FF002C29</Color>
+    <Color x:Key="SystemAccentColor">#FF0E6E63</Color>
+    <Color x:Key="SystemAccentColorLight1">#FF32847A</Color>
+    <Color x:Key="SystemAccentColorLight2">#FF569A92</Color>
+    <Color x:Key="SystemAccentColorLight3">#FF7AAFA9</Color>
+    <Color x:Key="SystemAccentColorDark1">#FF0C5E54</Color>
+    <Color x:Key="SystemAccentColorDark2">#FF0A4D45</Color>
+    <Color x:Key="SystemAccentColorDark3">#FF083D36</Color>
 
     <!-- ===== 余白段階（Kotlin原本 MagiTokens.kt の MagiSpacing を1:1移植） ===== -->
     <x:Double x:Key="MagiSpacingXS">4</x:Double>
@@ -165,5 +208,65 @@
         <Setter Property="FontSize" Value="14" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="LineHeight" Value="16" />
+    </Style>
+
+    <!-- ===== 共通の見た目（部品の本体は Controls/）。入力欄の角は既定の部品もそろえる。 ===== -->
+    <CornerRadius x:Key="ControlCornerRadius">10</CornerRadius>
+
+    <!-- カード＝白い面。StackPanel をそのままカードにする形（節の表示を切り替えるとカードごと消える）。 -->
+    <Style x:Key="MagiCardStackStyle" TargetType="StackPanel">
+        <Setter Property="Background" Value="{StaticResource MagiSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource MagiOutlineVariantBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource MagiCornerSM}" />
+        <Setter Property="Padding" Value="20" />
+        <Setter Property="Spacing" Value="10" />
+    </Style>
+    <Style x:Key="MagiCardStyle" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource MagiSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource MagiOutlineVariantBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource MagiCornerSM}" />
+        <Setter Property="Padding" Value="20" />
+    </Style>
+
+    <!-- ボタンは 3 種: 塗り（画面に 1 つ、INV-09）・枠・控えめ（既定）。 -->
+    <Style TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="CornerRadius" Value="22" />
+        <Setter Property="BorderThickness" Value="{ThemeResource MagiSoftButtonBorderThickness}" />
+        <Setter Property="Padding" Value="16,6" />
+        <Setter Property="MinHeight" Value="44" />
+    </Style>
+    <Style x:Key="MagiOutlinedButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="CornerRadius" Value="22" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="16,6" />
+        <Setter Property="MinHeight" Value="44" />
+    </Style>
+    <Style x:Key="MagiFilledButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+        <Setter Property="CornerRadius" Value="28" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="18,6" />
+        <Setter Property="MinHeight" Value="48" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+        <Setter Property="CornerRadius" Value="22" />
+        <Setter Property="Padding" Value="14,6" />
+        <Setter Property="MinHeight" Value="44" />
+    </Style>
+
+    <!-- 左の一覧（編集・設定の節）。選んだ行は淡い主色の地＋左の主色の線（ListView の既定の印）。 -->
+    <Style x:Key="MagiSectionNavStyle" TargetType="ListView">
+        <Setter Property="SelectionMode" Value="Single" />
+        <Setter Property="Width" Value="232" />
+        <Setter Property="Padding" Value="8,16" />
+    </Style>
+    <Style x:Key="MagiSectionNavHeaderStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Margin" Value="0,12,0,0" />
+        <Setter Property="Foreground" Value="{StaticResource MagiOnSurfaceVariantBrush}" />
     </Style>
 </ResourceDictionary>

@@ -5,8 +5,7 @@
 
     <!--
       [フェーズ9] Android版の5タブ（ホーム/勤務表/編集/分析/設定）に対応するナビゲーション殻。
-      NavigationView(PaneDisplayMode=Top) の選択に応じて HostContent（ContentControl）の内容を
-      差し替える方式（Frame+Page方式ではなく、5タブとも同一の MagiViewModel インスタンスを
+      左端の画面切り替え（Nav）の選択に応じて HostContent（ContentControl）の内容を差し替える方式（Frame+Page方式ではなく、5タブとも同一の MagiViewModel インスタンスを
       共有するため、コンストラクタ注入で足りる——MainWindow.xaml.cs 参照）。
       各タブの内容は初回選択時に構築してキャッシュする（未選択タブの ObservableObject 購読と
       無駄な再描画を避ける）。
@@ -19,34 +18,47 @@
     <!-- [2026-09-10, ユーザー報告「配色が見にくい」] RequestedTheme を明示しない既定では WinUI3 が
          OS のダーク/ライト設定へ追従する。Android原本はシステムの明暗の設定を一切見ない（配色は 1 つ）。
          WinUI 側に同じ強制が無かったため、OS がダークモードのとき既定スタイルの未上書き部分（既定の
-         ボタン/スクロールバー等の chrome）だけダーク化し、MagiTheme.xaml のブランド色（白背景・
-         黒文字の高コントラスト固定）と混ざって一貫性のない見た目になっていたと考えられる。
+         ボタン/スクロールバー等の chrome）だけダーク化し、MagiTheme.xaml のブランド色（明るい配色だけ）と混ざって一貫性のない見た目になっていたと考えられる。
          ルートへ RequestedTheme="Light" を明示し、Android と同じ「システム設定に関わらず常に同じ配色」
          を強制する。 -->
-    <Grid RequestedTheme="Light">
+    <Grid x:Name="ShellRoot" RequestedTheme="Light" Background="{StaticResource MagiBackgroundBrush}">
+        <Grid.Resources>
+            <Style x:Key="RailItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="MinHeight" Value="60" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Margin" Value="0,3" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
+        </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="84" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
 
-        <!-- [phase9 #23] トップバー（Kotlin原本 MagiTopBar）: MAGI の文字＋節名＋状態バッジ（実行中/配布可/必須違反N/未計算）。 -->
-        <Grid Grid.Row="0" Padding="16,10" ColumnSpacing="10" Background="{StaticResource MagiBackgroundBrush}">
+        <!-- 上の帯: MAGI・画面の名前・状態の札（左）、元に戻す／やり直しと作成（右）。操作はどの画面でも同じ場所（旧: 画面の下の帯）。 -->
+        <Grid Grid.ColumnSpan="2" MinHeight="64" Padding="20,8" ColumnSpacing="14" BorderThickness="0,0,0,1" BorderBrush="{StaticResource MagiOutlineVariantBrush}">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock Grid.Column="0" Text="MAGI" VerticalAlignment="Center" Style="{StaticResource MagiTitleMediumTextStyle}" FontWeight="Bold" Foreground="{StaticResource MagiPrimaryBrush}" />
-            <TextBlock x:Name="SectionTitleText" Grid.Column="1" VerticalAlignment="Center" Opacity="0.8" AutomationProperties.HeadingLevel="Level1" />
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <TextBlock x:Name="SectionTitleText" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource MagiTitleLargeTextStyle}" AutomationProperties.HeadingLevel="Level1" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <!-- [3.670.0] 札の前に自動作成の状態（「未計算」では、警告が今の勤務表の評価か分からなかった）。 -->
                 <!-- [3.701.0] 自動保存に失敗しているときだけ error 色の語（押すと保存の失敗のダイアログ）。 -->
                 <HyperlinkButton x:Name="SaveWordButton" MinHeight="48" Padding="6,0" Visibility="Collapsed" Click="OnSaveWordClick">
-                    <TextBlock x:Name="SaveWordText" FontSize="12" FontWeight="Bold" Foreground="{StaticResource MagiErrorBrush}" TextWrapping="Wrap" MaxLines="2" />
+                    <TextBlock x:Name="SaveWordText" FontSize="14" FontWeight="Bold" Foreground="{StaticResource MagiErrorBrush}" TextWrapping="Wrap" MaxLines="2" />
                 </HyperlinkButton>
-                <TextBlock x:Name="StatusPrefixText" FontSize="12" Opacity="0.8" MaxWidth="120" TextWrapping="Wrap" MaxLines="2" VerticalAlignment="Center" />
+                <TextBlock x:Name="StatusPrefixText" FontSize="14" Opacity="0.8" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 <!-- 必須違反が残る＝巡回の入口、必須 0＝配布前の確認（Kotlin MagiTopBar の押せる札）。押せない状態は当たり判定を切る。
                      札の色は中の Border が持つ＝ボタンの背景は重ねた時・押した時も透明（状態の色を既定の灰色で上書きしない）。 -->
                 <Button x:Name="StatusBadgeButton" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="48"
@@ -62,47 +74,78 @@
                     </Border>
                 </Button>
             </StackPanel>
+            <StackPanel x:Name="CommandBar" Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button x:Name="UndoButton" Visibility="Collapsed" Click="OnUndoClick" AutomationProperties.Name="元に戻す" ToolTipService.ToolTip="元に戻す">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE7A7;" FontSize="16" />
+                        <TextBlock x:Name="UndoLabel" Text="元に戻す" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="RedoButton" Visibility="Collapsed" Click="OnRedoClick" AutomationProperties.Name="やり直し" ToolTipService.ToolTip="やり直し">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE7A6;" FontSize="16" />
+                        <TextBlock x:Name="RedoLabel" Text="やり直し" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="MainActionButton" MinWidth="150" Click="OnMainActionClick" />
+                <Button x:Name="FixPrimaryButton" MinWidth="150" Visibility="Collapsed" Style="{StaticResource MagiFilledButtonStyle}" Click="OnFixPrimaryClick" />
+            </StackPanel>
         </Grid>
 
-        <InfoBar x:Name="GlobalMessageBar" Grid.Row="1" Margin="16,8,16,0" CornerRadius="{StaticResource MagiCornerSM}" AutomationProperties.LiveSetting="Polite"
+        <InfoBar x:Name="GlobalMessageBar" Grid.Row="1" Grid.Column="1" Margin="20,10,20,0" CornerRadius="{StaticResource MagiCornerXS}" AutomationProperties.LiveSetting="Polite"
                  IsOpen="False" IsClosable="True" Closed="OnMessageBarClosed" />
 
-        <NavigationView x:Name="Nav" Grid.Row="2" PaneDisplayMode="Top"
-                         IsBackButtonVisible="Collapsed" IsSettingsVisible="False"
-                         SelectionChanged="OnNavSelectionChanged">
-            <NavigationView.MenuItems>
-                <NavigationViewItem Content="ホーム" Tag="home" />
-                <NavigationViewItem Content="勤務表" Tag="schedule" />
-                <NavigationViewItem Content="編集" Tag="edit" />
-                <NavigationViewItem Content="分析" Tag="analysis" />
-                <NavigationViewItem Content="設定" Tag="settings" />
-            </NavigationView.MenuItems>
-            <!-- 本文の地。勤務表のセルの輪郭（A11y.LowContrastOutline）はこの色と比べる。色はコードで入れる（ハイコントラストでは塗らない）。 -->
-            <Grid x:Name="HostGround">
-                <ContentControl x:Name="HostContent" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
-            </Grid>
-        </NavigationView>
-
-        <!-- [phase9 #23] 下部コマンドバー（Kotlin原本 BottomCommandBar）: 元に戻す／やり直し（できるときだけ）＋主ボタン（やめる／勤務表をつくる／再作成する）。 -->
-        <Grid x:Name="BottomBar" Grid.Row="3" Padding="16,10" ColumnSpacing="10" Background="{StaticResource MagiSurfaceVariantBrush}">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <!-- 元に戻す・やり直しは 1 本のカプセルに束ね、主ボタンと分ける（Android 3.727.8、iOS 26 のツールバー）。 -->
-            <Border x:Name="UndoRedoGroup" Grid.Column="0" Grid.ColumnSpan="2" Visibility="Collapsed" CornerRadius="{StaticResource MagiCornerCapsule}"
-                    BorderThickness="1" BorderBrush="{StaticResource MagiOutlineBrush}" Background="{StaticResource MagiBackgroundBrush}">
-                <StackPanel Orientation="Horizontal">
-                    <Button x:Name="UndoButton" Content="元に戻す" MinHeight="48" Visibility="Collapsed" Click="OnUndoClick" Background="Transparent" BorderThickness="0" />
-                    <Rectangle x:Name="UndoRedoSeparator" Width="1" Height="24" Fill="{StaticResource MagiOutlineBrush}" Visibility="Collapsed" />
-                    <Button x:Name="RedoButton" Content="やり直し" MinHeight="48" Visibility="Collapsed" Click="OnRedoClick" Background="Transparent" BorderThickness="0" />
+        <!-- 左端の画面切り替え。選んだ画面は主色の塗り（字の色は MainWindow.xaml.cs の PaintNav）。 -->
+        <ListView x:Name="Nav" Grid.Row="1" Grid.RowSpan="2" SelectionMode="Single" SelectionChanged="OnNavSelectionChanged" Padding="8,10"
+                  AutomationProperties.Name="画面の切り替え" BorderThickness="0,0,1,0" BorderBrush="{StaticResource MagiOutlineVariantBrush}">
+            <ListView.Resources>
+                <ResourceDictionary>
+                    <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
+                    <CornerRadius x:Key="ListViewItemCornerRadius">14</CornerRadius>
+                    <ResourceDictionary.ThemeDictionaries>
+                        <ResourceDictionary x:Key="Light">
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="{StaticResource MagiPrimaryColor}" />
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="{StaticResource SystemAccentColorDark1}" />
+                            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="{StaticResource SystemAccentColorDark2}" />
+                        </ResourceDictionary>
+                    </ResourceDictionary.ThemeDictionaries>
+                </ResourceDictionary>
+            </ListView.Resources>
+            <ListViewItem Tag="home" Style="{StaticResource RailItemStyle}" AutomationProperties.Name="ホーム">
+                <StackPanel Spacing="2" HorizontalAlignment="Center">
+                    <FontIcon Glyph="&#xE80F;" FontSize="22" />
+                    <TextBlock Text="ホーム" FontSize="14" HorizontalAlignment="Center" />
                 </StackPanel>
-            </Border>
-            <Button x:Name="MainActionButton" Grid.Column="2" MinHeight="48" HorizontalAlignment="Stretch" FontSize="16" FontWeight="SemiBold" Click="OnMainActionClick" />
-            <Button x:Name="FixPrimaryButton" Grid.Column="3" MinHeight="48" MinWidth="160" FontSize="16" FontWeight="SemiBold" Visibility="Collapsed"
-                    Background="{StaticResource MagiPrimaryBrush}" Foreground="{StaticResource MagiOnPrimaryBrush}" Click="OnFixPrimaryClick" />
+            </ListViewItem>
+            <ListViewItem Tag="schedule" Style="{StaticResource RailItemStyle}" AutomationProperties.Name="勤務表">
+                <StackPanel Spacing="2" HorizontalAlignment="Center">
+                    <FontIcon Glyph="&#xE787;" FontSize="22" />
+                    <TextBlock Text="勤務表" FontSize="14" HorizontalAlignment="Center" />
+                </StackPanel>
+            </ListViewItem>
+            <ListViewItem Tag="edit" Style="{StaticResource RailItemStyle}" AutomationProperties.Name="編集">
+                <StackPanel Spacing="2" HorizontalAlignment="Center">
+                    <FontIcon Glyph="&#xE70F;" FontSize="22" />
+                    <TextBlock Text="編集" FontSize="14" HorizontalAlignment="Center" />
+                </StackPanel>
+            </ListViewItem>
+            <ListViewItem Tag="analysis" Style="{StaticResource RailItemStyle}" AutomationProperties.Name="分析">
+                <StackPanel Spacing="2" HorizontalAlignment="Center">
+                    <FontIcon Glyph="&#xE9D9;" FontSize="22" />
+                    <TextBlock Text="分析" FontSize="14" HorizontalAlignment="Center" />
+                </StackPanel>
+            </ListViewItem>
+            <ListViewItem Tag="settings" Style="{StaticResource RailItemStyle}" AutomationProperties.Name="設定">
+                <StackPanel Spacing="2" HorizontalAlignment="Center">
+                    <FontIcon Glyph="&#xE713;" FontSize="22" />
+                    <TextBlock Text="設定" FontSize="14" HorizontalAlignment="Center" />
+                </StackPanel>
+            </ListViewItem>
+        </ListView>
+
+        <!-- 本文の地。色はコードで入れる（ハイコントラストでは塗らない）。 -->
+        <Grid x:Name="HostGround" Grid.Row="2" Grid.Column="1">
+            <ContentControl x:Name="HostContent" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
         </Grid>
     </Grid>
 </Window>

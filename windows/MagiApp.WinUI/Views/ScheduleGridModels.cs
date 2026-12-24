@@ -46,7 +46,7 @@ public sealed partial class ScheduleCellVm : ObservableObject
     [ObservableProperty] private Brush borderBrush = new SolidColorBrush(Colors.Transparent);
     [ObservableProperty] private Thickness borderThickness = new(0);
     [ObservableProperty] private double opacity = 1.0;
-    [ObservableProperty] private double minWidth = 32;
+    [ObservableProperty] private double width = 32;
     // [x:Bindの自動bool→Visibility変換に依存しないため、Visibility型そのものを持つ]
     [ObservableProperty] private Visibility wishDotVisibility = Visibility.Collapsed;
     [ObservableProperty] private Brush wishDotColor = new SolidColorBrush(Colors.Transparent);

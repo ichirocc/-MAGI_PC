@@ -7,15 +7,15 @@
 
     <!--
       [フェーズ8→9] 「勤務表」タブ。S×T が可変でセルごとに違反色分けが要る。
-      [2026-09-11, ItemsView化] マトリックス本体（ScheduleItemsView）は Microsoft.UI.Xaml.Controls.ItemsView
-      （StackLayout・仮想化対応）＋データバインディングで組む（ScheduleGridModels.cs の
+      [2026-09-11, ItemsView化] マトリックス本体（ScheduleRows）は ItemsRepeater
+      （StackLayout・仮想化対応。ItemsView は行の根が ItemContainer でないと表示時に例外で落ちる）＋データバインディングで組む（ScheduleGridModels.cs の
       ScheduleRowVm/ScheduleCellVm、ScheduleView.xaml.cs の RenderSchedule 参照）。行(職員)を
-      ItemsView が仮想化し、行内の日セルは ItemsRepeater（横方向 StackLayout、列数が小さいため
+      ItemsRepeater が仮想化し、行内の日セルは ItemsRepeater（横方向 StackLayout、列数が小さいため
       仮想化不要）で並べる。RenderSchedule は行・セルのコレクション自体は使い回し、値だけを
       書き換える（ItemsSource を毎回差し替えるとスクロール位置を失うため）。Kotlin原本
       MagiScheduleViews.kt（1594行、ScheduleGrid/StaffCalendarCard/TallyCard 等）のうち
       シフト集計（TallyCard＝職員別・日別）は最小版のまま従来どおり Grid 直組み（RenderStaffTally/
-      RenderDayTally 参照、このItemsView化の対象外）。
+      RenderDayTally 参照、この仕組みの対象外）。
       セルタップで担当可能シフトの一覧から選んで編集できる（ScheduleView.xaml.cs の
       ShowCellEditor/MagiViewModel.SetCell 参照）。違反ハイライト（枠色）・希望バッジ・
       分析タブからの違反箇所ジャンプ（FocusCell）は実装済み（クラスKDoc参照）。
@@ -27,10 +27,10 @@
       違反の凡例（WinUI の枠は実線の色分けなので色で説明）＋シフトの色凡例（記号チップ）。
       [phase9 #7] 違反の種別フィルタ（Kotlin原本 ViolationFilterBar/VioBuckets, E7）＝6 バケツの件数付きトグルで
       セル枠・集計枠・違反日を絞る（表示のみ）。「集中」は違反・未反映希望以外のセルを淡色化。VioBuckets は MagiApp.ViewModels。
-      [phase9 #6] 画面下固定のナビバー（Kotlin原本 ScheduleNavBar, 3.481.0/3.483.0）＝前週/次週の横スクロールジャンプ・
+      [phase9 #6] 週送り（Kotlin原本 ScheduleNavBar, 3.481.0/3.483.0）＝前週/次週の横スクロールジャンプ・
       違反のある日の巡回（日ヘッダを約2.5秒強調）。セルをタップした行の職員名と列の日付も約2.5秒強調（3.444.0 クロスハイライト）。
     -->
-    <Grid Padding="16" RowSpacing="8">
+    <Grid Padding="20,14" ColumnSpacing="16" RowSpacing="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -38,174 +38,180 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
 
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8">
-            <Button x:Name="BulkAssignButton" Content="まとめて割当" Click="OnBulkAssignClick" />
-            <Button x:Name="HardListButton" MinHeight="48" Visibility="Collapsed" Click="OnHardListClick" />
-        </StackPanel>
+        <!-- 1 段目: 週送り・検索（左）、必須違反の一覧・まとめて割当（右）。 -->
+        <Grid Grid.Row="0" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel x:Name="NavBar" Orientation="Horizontal" Spacing="4">
+                <Button x:Name="PrevWeekButton" Click="OnPrevWeekClick" MinWidth="44" Padding="0" Background="Transparent" AutomationProperties.Name="前の週" ToolTipService.ToolTip="前の週">
+                    <FontIcon Glyph="&#xE76B;" FontSize="16" />
+                </Button>
+                <TextBlock x:Name="NavLabel" TextAlignment="Center" VerticalAlignment="Center" MinWidth="110" Style="{StaticResource MagiTitleMediumTextStyle}" />
+                <Button x:Name="NextWeekButton" Click="OnNextWeekClick" MinWidth="44" Padding="0" Background="Transparent" AutomationProperties.Name="次の週" ToolTipService.ToolTip="次の週">
+                    <FontIcon Glyph="&#xE76C;" FontSize="16" />
+                </Button>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <TextBox x:Name="SearchBox" Width="220" VerticalAlignment="Center" PlaceholderText="職員名で検索" AutomationProperties.Name="職員名で検索（該当行を強調）" TextChanged="OnSearchTextChanged" />
+                <Button x:Name="SearchClearButton" Content="消す" Visibility="Collapsed" Click="OnSearchClearClick" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                <Button x:Name="HardListButton" Visibility="Collapsed" Click="OnHardListClick" />
+                <Button x:Name="BulkAssignButton" Content="まとめて割当" Style="{StaticResource MagiOutlinedButtonStyle}" Click="OnBulkAssignClick" />
+            </StackPanel>
+        </Grid>
 
-        <StackPanel Grid.Row="1" Spacing="6">
-            <TextBlock x:Name="StatusText" FontSize="14" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <!-- 2 段目: 種類の絞り込みと、今の状態の 1 行。 -->
+        <StackPanel Grid.Row="1" Spacing="4">
             <!-- 矢印キーで動かした注目セルの読み上げ（見た目は主色の太枠が担う）。 -->
             <TextBlock x:Name="GridAnnounce" Height="0" Opacity="0" AutomationProperties.LiveSetting="Assertive" />
-            <Border x:Name="FilterBar" Background="{StaticResource MagiSurfaceVariantBrush}"
-                    CornerRadius="{StaticResource MagiCornerSM}" Padding="12,8">
-                <StackPanel Spacing="4">
-                    <Grid ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="FilterTitle" VerticalAlignment="Center" Style="{StaticResource MagiTitleSmallTextStyle}" Opacity="0.8" />
-                        <HyperlinkButton x:Name="ShowAllButton" Grid.Column="1" Content="すべて表示" Click="OnShowAllVioClick" />
-                        <ToggleButton x:Name="FocusToggle" Grid.Column="2" Content="集中" Click="OnFocusToggleClick" />
-                    </Grid>
-                    <StackPanel x:Name="BucketChips" Orientation="Horizontal" Spacing="6" />
-                </StackPanel>
-            </Border>
-            <Button x:Name="StateLineButton" MinHeight="48" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+            <Grid x:Name="FilterBar" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="FilterTitle" VerticalAlignment="Center" Style="{StaticResource MagiTitleSmallTextStyle}" />
+                <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
+                    <StackPanel x:Name="BucketChips" Orientation="Horizontal" Spacing="8" />
+                </ScrollViewer>
+                <HyperlinkButton x:Name="ShowAllButton" Grid.Column="2" Content="すべて表示" Click="OnShowAllVioClick" />
+                <ToggleButton x:Name="FocusToggle" Grid.Column="3" Content="集中" Click="OnFocusToggleClick" />
+            </Grid>
+            <TextBlock x:Name="StatusText" FontSize="14" TextWrapping="Wrap" Foreground="{StaticResource MagiOnSurfaceVariantBrush}" AutomationProperties.LiveSetting="Polite" />
+            <Button x:Name="StateLineButton" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                     Background="Transparent" BorderThickness="0" Click="OnStateLineClick">
                 <TextBlock x:Name="StateLineText" MaxLines="1" TextTrimming="CharacterEllipsis" FontSize="14" />
             </Button>
-            <Border x:Name="SearchLegendBar" Background="{StaticResource MagiSurfaceVariantBrush}"
-                    CornerRadius="{StaticResource MagiCornerSM}" Padding="12,8">
-                <StackPanel Spacing="8">
-                    <HyperlinkButton x:Name="SearchLegendToggle" Click="OnSearchLegendToggleClick" Padding="0" HorizontalAlignment="Stretch"
-                                     HorizontalContentAlignment="Left" />
-                    <StackPanel x:Name="SearchLegendPanel" Spacing="8">
-                        <Grid ColumnSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="SearchBox" PlaceholderText="職員名で検索（該当行を強調）" TextChanged="OnSearchTextChanged" />
-                            <Button x:Name="SearchClearButton" Grid.Column="1" Content="消す" Click="OnSearchClearClick" />
-                        </Grid>
-                        <StackPanel x:Name="ViolationLegendHost" Orientation="Horizontal" Spacing="16" />
-                        <TextBlock x:Name="ShiftLegendTitle" Text="シフトの色" Style="{StaticResource MagiLabelMediumTextStyle}" Opacity="0.8" />
-                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                            <StackPanel x:Name="ShiftLegendHost" Orientation="Horizontal" Spacing="6" />
-                        </ScrollViewer>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
         </StackPanel>
 
-        <ScrollViewer x:Name="GridScroll" Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-                      ViewChanged="OnGridScrollViewChanged">
-            <StackPanel Spacing="20">
-                <ItemsView x:Name="ScheduleItemsView" SelectionMode="None" IsItemInvokedEnabled="False"
-                           PreviewKeyDown="OnGridPreviewKeyDown"
-                           TabFocusNavigation="Once"
-                           AutomationProperties.Name="勤務表。矢印キーでセルを移動、Enter で変更"
-                           HorizontalAlignment="Left" VerticalAlignment="Top">
-                    <ItemsView.Layout>
-                        <StackLayout Orientation="Vertical" Spacing="0" />
-                    </ItemsView.Layout>
-                    <ItemsView.ItemTemplate>
-                        <DataTemplate x:DataType="local:ScheduleRowVm">
-                            <ItemsRepeater ItemsSource="{x:Bind Cells}">
-                                <ItemsRepeater.Layout>
-                                    <StackLayout Orientation="Horizontal" Spacing="0" />
-                                </ItemsRepeater.Layout>
-                                <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="local:ScheduleCellVm">
-                                        <local:ScheduleCellHost IsTabStop="{x:Bind IsDataCell, Mode=OneWay}"
-                                                                UseSystemFocusVisuals="False"
-                                                                AutomationProperties.Name="{x:Bind AutomationName, Mode=OneWay}"
-                                                                GotFocus="OnScheduleCellGotFocus">
-                                        <Border Background="{x:Bind Background, Mode=OneWay}"
-                                                BorderBrush="{x:Bind BorderBrush, Mode=OneWay}"
-                                                BorderThickness="{x:Bind BorderThickness, Mode=OneWay}"
-                                                CornerRadius="6"
-                                                Margin="1"
-                                                Padding="6,0,6,4"
-                                                MinWidth="{x:Bind MinWidth, Mode=OneWay}"
-                                                Opacity="{x:Bind Opacity, Mode=OneWay}"
-                                                ToolTipService.ToolTip="{x:Bind Tooltip, Mode=OneWay}"
-                                                Tapped="OnScheduleCellTapped"
-                                                PointerPressed="OnScheduleCellPointerPressed"
-                                                PointerReleased="OnScheduleCellPointerReleased"
-                                                PointerExited="OnScheduleCellPointerReleased"
-                                                PointerCanceled="OnScheduleCellPointerReleased"
-                                                Loaded="OnScheduleCellLoaded"
-                                                Unloaded="OnScheduleCellUnloaded">
-                                            <!-- [Android 3.651.0/外部レビュー] 上の余白 4px をセルの中へ移し（Padding 上 0＋記号の Margin 上 5）、
-                                                 上端に拡張希望の×だけの帯を作る。旧: × は記号と同じ行の範囲の上端に置かれ、記号の上半分に重なった。 -->
-                                            <Grid>
-                                                <TextBlock Text="{x:Bind Text, Mode=OneWay}"
-                                                           TextAlignment="{x:Bind TextAlignment, Mode=OneWay}"
-                                                           FontWeight="{x:Bind FontWeight, Mode=OneWay}"
-                                                           Foreground="{x:Bind Foreground, Mode=OneWay}"
-                                                           FontSize="14"
-                                                           Margin="0,5,0,0"
-                                                           HorizontalAlignment="Center"
-                                                           VerticalAlignment="Center" />
-                                                <!-- [希望バッジ] 右下の丸。ShowWishDot でなく Visibility を直接持つ理由は
-                                                     ScheduleGridModels.cs 参照（x:Bind の暗黙 bool→Visibility 変換に依存しない）。 -->
-                                                <Ellipse Width="8" Height="8"
-                                                         Fill="{x:Bind WishDotColor, Mode=OneWay}"
-                                                         Visibility="{x:Bind WishDotVisibility, Mode=OneWay}"
-                                                         HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                                         Margin="0,0,2,2" />
-                                                <Ellipse Width="8" Height="8"
-                                                         Fill="{x:Bind SecondDotColor, Mode=OneWay}"
-                                                         Visibility="{x:Bind SecondDotVisibility, Mode=OneWay}"
-                                                         HorizontalAlignment="Left" VerticalAlignment="Top"
-                                                         Margin="1,1,0,0" IsHitTestVisible="False" />
-                                                <Rectangle Height="2" VerticalAlignment="Bottom" Opacity="0.45"
-                                                           Fill="{ThemeResource MagiOnSurfaceVariantBrush}"
-                                                           Visibility="{x:Bind BandVisibility, Mode=OneWay}" IsHitTestVisible="False" />
-                                                <Path Data="M1,1 L5,5 M5,1 L1,5" Width="6" Height="6"
-                                                      Stroke="{x:Bind ExtBrush, Mode=OneWay}" StrokeThickness="1.6"
-                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                      Visibility="{x:Bind ExtVisibility, Mode=OneWay}"
-                                                      HorizontalAlignment="Center" VerticalAlignment="Top" IsHitTestVisible="False" />
-                                                <FontIcon Glyph="&#xE72E;" FontSize="9"
-                                                          Visibility="{x:Bind PinVisibility, Mode=OneWay}"
-                                                          HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                                                          Margin="1,0,0,1" IsHitTestVisible="False" />
-                                                <!-- [Android 3.702.0 G2-8] 重い要調整＝破線の枠、軽い要調整＝右上の角。押下フィードバックより前に置く（末尾は参照される）。 -->
-                                                <Rectangle Stroke="{x:Bind DashBrush, Mode=OneWay}" StrokeThickness="1.5" StrokeDashArray="3,2"
-                                                           RadiusX="4" RadiusY="4"
-                                                           Visibility="{x:Bind DashVisibility, Mode=OneWay}" IsHitTestVisible="False" />
-                                                <Polygon Points="0,0 8,0 8,8" Fill="{x:Bind CornerBrush, Mode=OneWay}"
-                                                         Visibility="{x:Bind CornerVisibility, Mode=OneWay}"
-                                                         HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False" />
-                                                <!-- [押下フィードバック] コードビハインドが Children の末尾要素として直接
-                                                     参照する（DataTemplate内のx:Nameはコードビハインドから素朴に
-                                                     引けないため、インデックス参照の方が確実）。 -->
-                                                <Rectangle Fill="Black" Opacity="0.25" Visibility="Collapsed" IsHitTestVisible="False"
-                                                           RadiusX="6" RadiusY="6" />
-                                            </Grid>
-                                        </Border>
-                                        </local:ScheduleCellHost>
-                                    </DataTemplate>
-                                </ItemsRepeater.ItemTemplate>
-                            </ItemsRepeater>
-                        </DataTemplate>
-                    </ItemsView.ItemTemplate>
-                </ItemsView>
+        <!-- 表のカード。日のセルの幅は、月の全日が入るように表の幅から決める（FitCells）。 -->
+        <Border Grid.Row="2" Background="{StaticResource MagiSurfaceBrush}" BorderBrush="{StaticResource MagiOutlineVariantBrush}" BorderThickness="1"
+                CornerRadius="{StaticResource MagiCornerMD}" Padding="10">
+            <ScrollViewer x:Name="GridScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                          ViewChanged="OnGridScrollViewChanged">
+                <StackPanel Spacing="24">
+                    <ItemsRepeater x:Name="ScheduleRows"
+                               PreviewKeyDown="OnGridPreviewKeyDown"
+                               TabFocusNavigation="Once"
+                               AutomationProperties.Name="勤務表。矢印キーでセルを移動、Enter で変更"
+                               HorizontalAlignment="Left" VerticalAlignment="Top">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Orientation="Vertical" Spacing="0" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="local:ScheduleRowVm">
+                                <ItemsRepeater ItemsSource="{x:Bind Cells}">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Orientation="Horizontal" Spacing="0" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="local:ScheduleCellVm">
+                                            <!-- Tag にセルの行を持たせる: x:Bind のテンプレートでは ItemsRepeater が DataContext を入れないので、クリックやキーの処理が相手を知れない。 -->
+                                            <local:ScheduleCellHost Tag="{x:Bind}" IsTabStop="{x:Bind IsDataCell, Mode=OneWay}"
+                                                                    UseSystemFocusVisuals="False"
+                                                                    AutomationProperties.Name="{x:Bind AutomationName, Mode=OneWay}"
+                                                                    GotFocus="OnScheduleCellGotFocus">
+                                            <Border Tag="{x:Bind}" Background="{x:Bind Background, Mode=OneWay}"
+                                                    BorderBrush="{x:Bind BorderBrush, Mode=OneWay}"
+                                                    BorderThickness="{x:Bind BorderThickness, Mode=OneWay}"
+                                                    CornerRadius="6"
+                                                    Margin="1"
+                                                    Padding="3,0,3,4"
+                                                    Width="{x:Bind Width, Mode=OneWay}"
+                                                    Opacity="{x:Bind Opacity, Mode=OneWay}"
+                                                    ToolTipService.ToolTip="{x:Bind Tooltip, Mode=OneWay}"
+                                                    Tapped="OnScheduleCellTapped"
+                                                    PointerPressed="OnScheduleCellPointerPressed"
+                                                    PointerReleased="OnScheduleCellPointerReleased"
+                                                    PointerExited="OnScheduleCellPointerReleased"
+                                                    PointerCanceled="OnScheduleCellPointerReleased"
+                                                    Loaded="OnScheduleCellLoaded"
+                                                    Unloaded="OnScheduleCellUnloaded">
+                                                <!-- [Android 3.651.0/外部レビュー] 上の余白 4px をセルの中へ移し（Padding 上 0＋記号の Margin 上 5）、
+                                                     上端に拡張希望の×だけの帯を作る。旧: × は記号と同じ行の範囲の上端に置かれ、記号の上半分に重なった。 -->
+                                                <Grid>
+                                                    <TextBlock Text="{x:Bind Text, Mode=OneWay}"
+                                                               TextAlignment="{x:Bind TextAlignment, Mode=OneWay}"
+                                                               FontWeight="{x:Bind FontWeight, Mode=OneWay}"
+                                                               Foreground="{x:Bind Foreground, Mode=OneWay}"
+                                                               FontSize="14" TextTrimming="CharacterEllipsis"
+                                                               Margin="0,5,0,0"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center" />
+                                                    <!-- [希望バッジ] 右下の丸。ShowWishDot でなく Visibility を直接持つ理由は
+                                                         ScheduleGridModels.cs 参照（x:Bind の暗黙 bool→Visibility 変換に依存しない）。 -->
+                                                    <Ellipse Width="8" Height="8"
+                                                             Fill="{x:Bind WishDotColor, Mode=OneWay}"
+                                                             Visibility="{x:Bind WishDotVisibility, Mode=OneWay}"
+                                                             HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                             Margin="0,0,2,2" />
+                                                    <Ellipse Width="8" Height="8"
+                                                             Fill="{x:Bind SecondDotColor, Mode=OneWay}"
+                                                             Visibility="{x:Bind SecondDotVisibility, Mode=OneWay}"
+                                                             HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                             Margin="1,1,0,0" IsHitTestVisible="False" />
+                                                    <Rectangle Height="2" VerticalAlignment="Bottom" Opacity="0.45"
+                                                               Fill="{ThemeResource MagiOnSurfaceVariantBrush}"
+                                                               Visibility="{x:Bind BandVisibility, Mode=OneWay}" IsHitTestVisible="False" />
+                                                    <Path Data="M1,1 L5,5 M5,1 L1,5" Width="6" Height="6"
+                                                          Stroke="{x:Bind ExtBrush, Mode=OneWay}" StrokeThickness="1.6"
+                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                          Visibility="{x:Bind ExtVisibility, Mode=OneWay}"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Top" IsHitTestVisible="False" />
+                                                    <FontIcon Glyph="&#xE72E;" FontSize="9"
+                                                              Visibility="{x:Bind PinVisibility, Mode=OneWay}"
+                                                              HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                                              Margin="1,0,0,1" IsHitTestVisible="False" />
+                                                    <!-- [Android 3.702.0 G2-8] 重い要調整＝破線の枠、軽い要調整＝右上の角。押下フィードバックより前に置く（末尾は参照される）。 -->
+                                                    <Rectangle Stroke="{x:Bind DashBrush, Mode=OneWay}" StrokeThickness="1.5" StrokeDashArray="3,2"
+                                                               RadiusX="4" RadiusY="4"
+                                                               Visibility="{x:Bind DashVisibility, Mode=OneWay}" IsHitTestVisible="False" />
+                                                    <Polygon Points="0,0 8,0 8,8" Fill="{x:Bind CornerBrush, Mode=OneWay}"
+                                                             Visibility="{x:Bind CornerVisibility, Mode=OneWay}"
+                                                             HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False" />
+                                                    <!-- [押下フィードバック] コードビハインドが Children の末尾要素として直接
+                                                         参照する（DataTemplate内のx:Nameはコードビハインドから素朴に
+                                                         引けないため、インデックス参照の方が確実）。 -->
+                                                    <Rectangle Fill="Black" Opacity="0.25" Visibility="Collapsed" IsHitTestVisible="False"
+                                                               RadiusX="6" RadiusY="6" />
+                                                </Grid>
+                                            </Border>
+                                            </local:ScheduleCellHost>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
 
-                <StackPanel Spacing="6">
-                    <TextBlock Text="シフト集計（職員別）" Style="{StaticResource MagiTitleSmallTextStyle}" AutomationProperties.HeadingLevel="Level2" />
-                    <TextBlock x:Name="TallyLegend" TextWrapping="Wrap" Style="{StaticResource MagiLabelMediumTextStyle}" Opacity="0.8" />
-                    <Grid x:Name="StaffTallyGridHost" />
+                    <!-- 日別は表の日の列と縦にそろえて、表のすぐ下に置く（AlignDayTally）。 -->
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="シフト集計（日別）" Style="{StaticResource MagiTitleSmallTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                        <Grid x:Name="DayTallyGridHost" HorizontalAlignment="Left" />
+                    </StackPanel>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="シフト集計（職員別）" Style="{StaticResource MagiTitleSmallTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                        <TextBlock x:Name="TallyLegend" TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" Style="{StaticResource MagiLabelMediumTextStyle}" Foreground="{StaticResource MagiOnSurfaceVariantBrush}" />
+                        <Grid x:Name="StaffTallyGridHost" HorizontalAlignment="Left" />
+                    </StackPanel>
                 </StackPanel>
+            </ScrollViewer>
+        </Border>
 
-                <StackPanel Spacing="6">
-                    <TextBlock Text="シフト集計（日別）" Style="{StaticResource MagiTitleSmallTextStyle}" AutomationProperties.HeadingLevel="Level2" />
-                    <Grid x:Name="DayTallyGridHost" />
-                </StackPanel>
-            </StackPanel>
-        </ScrollViewer>
-
-        <!-- [Android 3.718.0] 勤務表の下のパネル（問題一覧／セルの編集）。高さは画面の 1/3 まで（コードビハインドが ActualHeight/3 を入れる）、
-             中は縦にだけスクロール、背面の表はそのまま押せる（モードレス。旧: 必須違反の一覧は ContentDialog）。✕・Esc で閉じる。 -->
-        <Border x:Name="ProblemPanel" Grid.Row="3" Visibility="Collapsed" Background="{StaticResource MagiSurfaceVariantBrush}"
-                CornerRadius="{StaticResource MagiCornerSM}" Padding="16,8" KeyDown="OnProblemPanelKeyDown">
-            <Grid RowSpacing="6">
+        <!-- 問題一覧／セルの編集。広い画面では右の欄（いつも出す）、狭い画面では表の下（Android 3.718.0 と同じ、画面の 1/3 まで）。
+             置き場所は PlacePanel が決める。背面の表はそのまま押せる（モードレス）。✕・Esc で閉じる。 -->
+        <Border x:Name="ProblemPanel" Grid.Row="3" Visibility="Collapsed" Style="{StaticResource MagiCardStyle}" Padding="16,12" KeyDown="OnProblemPanelKeyDown">
+            <Grid RowSpacing="8">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -216,36 +222,28 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="ProblemPanelTitle" VerticalAlignment="Center" Style="{StaticResource MagiTitleSmallTextStyle}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="ProblemPanelTitle" VerticalAlignment="Center" Style="{StaticResource MagiTitleMediumTextStyle}" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
                     <HyperlinkButton x:Name="ProblemPanelListButton" Grid.Column="1" MinHeight="48" Visibility="Collapsed" Click="OnProblemPanelListClick" />
-                    <Button x:Name="ProblemPanelClose" Grid.Column="2" Content="✕" MinHeight="48" MinWidth="48" Click="OnProblemPanelCloseClick" />
+                    <Button x:Name="ProblemPanelClose" Grid.Column="2" Content="✕" MinHeight="48" MinWidth="48" Background="Transparent" AutomationProperties.Name="閉じる" Click="OnProblemPanelCloseClick" />
                 </Grid>
                 <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                    <StackPanel x:Name="ProblemPanelBody" Spacing="6" />
+                    <StackPanel x:Name="ProblemPanelBody" Spacing="8" />
                 </ScrollViewer>
             </Grid>
         </Border>
 
-        <Border x:Name="NavBar" Grid.Row="4" Background="{StaticResource MagiSurfaceVariantBrush}"
-                CornerRadius="{StaticResource MagiCornerSM}" Padding="12,6">
-            <Grid ColumnSpacing="6">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <!-- 週送りは 1 本のカプセルに束ねる（Android 3.727.8）。 -->
-                <Border Grid.Column="0" Grid.ColumnSpan="2" CornerRadius="{StaticResource MagiCornerCapsule}" BorderThickness="1"
-                        BorderBrush="{StaticResource MagiOutlineBrush}" Background="{StaticResource MagiBackgroundBrush}">
-                    <StackPanel Orientation="Horizontal">
-                        <Button x:Name="PrevWeekButton" Content="◀週" Click="OnPrevWeekClick" MinHeight="48" Background="Transparent" BorderThickness="0" />
-                        <Rectangle Width="1" Height="24" Fill="{StaticResource MagiOutlineBrush}" />
-                        <Button x:Name="NextWeekButton" Content="週▶" Click="OnNextWeekClick" MinHeight="48" Background="Transparent" BorderThickness="0" />
-                    </StackPanel>
-                </Border>
-                <TextBlock x:Name="NavLabel" Grid.Column="2" TextAlignment="Center" VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis" Style="{StaticResource MagiLabelLargeTextStyle}" Opacity="0.8" />
-            </Grid>
-        </Border>
+        <!-- 凡例は表の下に畳んで置く。 -->
+        <StackPanel x:Name="SearchLegendBar" Grid.Row="4">
+            <HyperlinkButton x:Name="SearchLegendToggle" Click="OnSearchLegendToggleClick" Padding="0" MinHeight="44" />
+            <ScrollViewer x:Name="SearchLegendPanel" MaxHeight="200" VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="8">
+                    <StackPanel x:Name="ViolationLegendHost" Orientation="Horizontal" Spacing="16" />
+                    <TextBlock x:Name="ShiftLegendTitle" Text="シフトの色" Style="{StaticResource MagiLabelMediumTextStyle}" Opacity="0.8" />
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="ShiftLegendHost" Orientation="Horizontal" Spacing="6" />
+                    </ScrollViewer>
+                </StackPanel>
+            </ScrollViewer>
+        </StackPanel>
     </Grid>
 </UserControl>

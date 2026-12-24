@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using MagiApp.ViewModels;
 using MagiApp.WinUI.Views;
 using Microsoft.UI.Windowing;
+using MagiApp.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -56,7 +57,10 @@ public sealed partial class MainWindow : Window
         _vm.FamilyLabelOf = AnalysisView.LabelOf;
         InitializeComponent();
         Title = "MAGI ShiftOptimizer";
-        Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First();
+        Nav.SelectedIndex = 0;
+        // 開いたときからパソコンの画面いっぱいに使う（利用者決定 2026-12-24）。元の大きさに戻すボタンは OS のまま。
+        if (AppWindow.Presenter is OverlappedPresenter presenter) presenter.Maximize();
+        ShellRoot.SizeChanged += (_, e) => FitTopBar(e.NewSize.Width);
         AppWindow.Closing += OnAppWindowClosing;
         _vm.Ui.PropertyChanged += OnUiChangedForMessageBar;
         _vm.Ui.PropertyChanged += (_, _) => RenderShell();
@@ -236,9 +240,33 @@ public sealed partial class MainWindow : Window
         await LoadFixtureAsync();
     }
 
-    private void OnNavSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    private void OnNavSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (args.SelectedItem is NavigationViewItem { Tag: string tag }) ShowTab(tag);
+        if (Nav.SelectedItem is null) { Nav.SelectedIndex = Math.Max(0, Array.IndexOf(TabTags, _currentTag)); return; }   // Ctrl＋クリックで選択を外せない
+        PaintNav();
+        if (Nav.SelectedItem is ListViewItem { Tag: string tag } && tag != _currentTag) ShowTab(tag);
+    }
+
+    /// <summary>選んだ画面の字は主色の上の色、ほかは控えめな字の色。ハイコントラストでは OS の色のまま。</summary>
+    private void PaintNav()
+    {
+        foreach (var item in Nav.Items.OfType<ListViewItem>())
+        {
+            if (item.Content is not Panel panel) continue;
+            var fg = (Brush)Application.Current.Resources[item.IsSelected ? "MagiOnPrimaryBrush" : "MagiOnSurfaceVariantBrush"];
+            foreach (var child in panel.Children)
+            {
+                if (child is FontIcon icon) { if (_a11ySettings.HighContrast) icon.ClearValue(IconElement.ForegroundProperty); else icon.Foreground = fg; }
+                else if (child is TextBlock text) { if (_a11ySettings.HighContrast) text.ClearValue(TextBlock.ForegroundProperty); else text.Foreground = fg; }
+            }
+        }
+    }
+
+    /// <summary>狭いウィンドウでは、元に戻す／やり直しを印だけにし、札の前の語を隠す（作成のボタンと札は残す）。</summary>
+    private void FitTopBar(double width)
+    {
+        UndoLabel.Visibility = RedoLabel.Visibility = width < 900 ? Visibility.Collapsed : Visibility.Visible;
+        StatusPrefixText.Visibility = width < 1100 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>各タブの内容は初回選択時に構築してキャッシュする（クラスKDoc参照）。</summary>
@@ -261,7 +289,7 @@ public sealed partial class MainWindow : Window
     internal bool CondEdited { get; set; }
 
     /// <summary>
-    /// [phase9 #23] シェル共通のトップバー（状態バッジ）と下部コマンドバー（Kotlin原本 <c>MagiTopBar</c>／<c>BottomCommandBar</c>）。
+    /// [phase9 #23] シェル共通のトップバー（状態バッジ）と上の帯の操作（Kotlin原本 <c>MagiTopBar</c>／<c>BottomCommandBar</c>）。
     /// バッジ: 実行中（必須N か soft の init→best）／配布可（結果あり・必須0）／必須違反 N／未計算。読込前は出さない。
     /// 主ボタンは文脈で 1 本: 実行中・提案探索中は「やめる」（<see cref="MagiViewModel.Stop"/> が両方を戻す）、それ以外は
     /// 「勤務表をつくる」／「再作成」（どちらも本最適化）。元に戻す／やり直しは、できるときだけ出す。
@@ -269,7 +297,7 @@ public sealed partial class MainWindow : Window
     internal void RenderShell()
     {
         var ui = _vm.Ui;
-        HostGround.Background = _a11ySettings.HighContrast ? null : (Brush)Application.Current.Resources["MagiBackgroundBrush"];
+        ShellRoot.Background = HostGround.Background = _a11ySettings.HighContrast ? null : (Brush)Application.Current.Resources["MagiBackgroundBrush"];
         SectionTitleText.Text = _currentTag switch
         {
             "home" => "ホーム", "schedule" => "勤務表", "edit" => "編集", "analysis" => "分析", "settings" => "設定", _ => "",
@@ -302,22 +330,20 @@ public sealed partial class MainWindow : Window
             StatusBadgeText.Foreground = (Brush)Application.Current.Resources[fg];
         }
 
-        // 未読込は空状態のカードが主操作＝下部バーごと出さない（3.698.0 S0-5）。
-        BottomBar.Visibility = ui.Loaded || ui.Running ? Visibility.Visible : Visibility.Collapsed;
+        // 未読込は空状態のカードが主操作＝上の帯の操作ごと出さない（3.698.0 S0-5）。
+        CommandBar.Visibility = ui.Loaded || ui.Running ? Visibility.Visible : Visibility.Collapsed;
         var canUndo = ui.CanUndo && !ui.Running;
         var canRedo = ui.CanRedo && !ui.Running;
         UndoButton.Visibility = canUndo ? Visibility.Visible : Visibility.Collapsed;
         RedoButton.Visibility = canRedo ? Visibility.Visible : Visibility.Collapsed;
-        UndoRedoSeparator.Visibility = canUndo && canRedo ? Visibility.Visible : Visibility.Collapsed;
-        UndoRedoGroup.Visibility = canUndo || canRedo ? Visibility.Visible : Visibility.Collapsed;
         var stopping = ui.Running || ui.FixSearching || ui.AgentRunning;
         if (ui.Running) CondEdited = false;
         MainActionButton.Content = stopping ? "■ " + CellSheetLogic.StopButtonLabel(ui.Running, ui.FixSearching, ui.AgentRunning) : ui.HasResult ? "▶ 再作成する" : "▶ 勤務表をつくる";
         MainActionButton.IsEnabled = stopping || ui.Loaded;
-        // ホームの主カードが［勤務表をつくる］を出す段は、下部バーの同じボタンを隠す（1 画面に同じボタンを 2 つ置かない）。
+        // ホームの主カードが［勤務表をつくる］を出す段は、上の帯の同じボタンを隠す（1 画面に同じボタンを 2 つ置かない）。
         MainActionButton.Visibility = _currentTag == "home" && CellSheetLogic.HomeCardShowsMake(ui.Running, ui.FixSearching, ui.HasResult,
             ui.DraftStage && ui.EngineRan, ui.CoverageDiag?.AllInfeasible == true) ? Visibility.Collapsed : Visibility.Visible;
-        // ホームでは思考誘導カードの大ボタンが主操作＝下部バーは外枠に落とす（主操作は画面に 1 つ、統合仕様 INV-09）。
+        // ホームでは思考誘導カードの大ボタンが主操作＝上の帯は外枠に落とす（主操作は画面に 1 つ、統合仕様 INV-09）。
         // 作成直後の自動探索（FixSearching）を止めるのはここだけ（ホームのカードに同じボタンを置かない）。塗りは主カードに譲る（INV-09）。
         // 設定タブも外枠（Android 3.706.0）。分析タブは主ボタンを持たない（Android 3.727.7 UI-S6）。
         var secondary = !ui.Running && (_currentTag == "home" || _currentTag == "settings"
@@ -330,17 +356,17 @@ public sealed partial class MainWindow : Window
         FixPrimaryButton.Content = footer == RerunFooter.FixSearch ? CellSheetLogic.PeekSearchButton : AnalysisTriage.NoFixListButton;
         _footer = footer;
         var res = Application.Current.Resources;
-        MainActionButton.Background = secondary ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : (Brush)res[stopping ? "MagiErrorContainerBrush" : "MagiPrimaryBrush"];
-        MainActionButton.Foreground = (Brush)res[secondary ? "MagiPrimaryBrush" : stopping ? "MagiOnErrorContainerBrush" : "MagiOnPrimaryBrush"];
-        if (secondary)
+        MainActionButton.Style = (Style)res[secondary ? "MagiOutlinedButtonStyle" : "MagiFilledButtonStyle"];
+        // やめる＝塗りのときだけ、淡い赤の面に替える（押せる見た目のまま、作成のボタンと見分ける）。
+        if (stopping && !secondary)
         {
-            MainActionButton.BorderBrush = (Brush)res["MagiOutlineBrush"];
-            MainActionButton.BorderThickness = new Thickness(1);
+            MainActionButton.Background = (Brush)res["MagiErrorContainerBrush"];
+            MainActionButton.Foreground = (Brush)res["MagiOnErrorContainerBrush"];
         }
         else
         {
-            MainActionButton.ClearValue(Control.BorderBrushProperty);
-            MainActionButton.ClearValue(Control.BorderThicknessProperty);
+            MainActionButton.ClearValue(Control.BackgroundProperty);
+            MainActionButton.ClearValue(Control.ForegroundProperty);
         }
     }
 
@@ -415,11 +441,11 @@ public sealed partial class MainWindow : Window
         return content;
     }
 
-    /// <summary>[phase9 #2] タブ切替（<c>NavigationView</c> の選択表示も同期）。ホームの処方箋カードの導線が使う。</summary>
+    /// <summary>[phase9 #2] タブ切替（左端の画面切り替えの選択表示も同期）。ホームの処方箋カードの導線が使う。</summary>
     internal void SelectTab(string tag)
     {
         ShowTab(tag);
-        var item = Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(it => (string?)it.Tag == tag);
+        var item = Nav.Items.OfType<ListViewItem>().FirstOrDefault(it => (string?)it.Tag == tag);
         if (item is not null) Nav.SelectedItem = item;
     }
 
@@ -560,7 +586,7 @@ public sealed partial class MainWindow : Window
         body.Children.Add(Line("・" + consultLine, size: 13));
         body.Children.Add(new TextBlock { Text = ChainFixPreview.PreviewGateNote, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
         body.Children.Add(new TextBlock { Text = CellSheetLogic.ConsultNotContactNote, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
-        if (consulted) top.Children.Add(AnalysisView.TagChip(ConsultList.Done, MagiEngine.V6.MagiAccent.Orange));   // 相談済み＝札で返し、第 2 ボタンは出さない
+        if (consulted) top.Children.Add(TagChip.Create(ConsultList.Done, MagiEngine.V6.MagiAccent.Orange));   // 相談済み＝札で返し、第 2 ボタンは出さない
         var schedule = _tabCache.TryGetValue("schedule", out var sv) ? sv as ScheduleView : null;
         var backToFixes = false;
         ContentDialog? shown = null;
@@ -767,7 +793,7 @@ public sealed partial class MainWindow : Window
                 FrameworkElement Consulted(ConsultItem m)
                 {
                     var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-                    var chip = Views.AnalysisView.TagChip(ConsultList.Done, MagiEngine.V6.MagiAccent.Orange);
+                    var chip = TagChip.Create(ConsultList.Done, MagiEngine.V6.MagiAccent.Orange);
                     chip.VerticalAlignment = VerticalAlignment.Center;
                     row.Children.Add(chip);
                     var undo = new HyperlinkButton { Content = ConsultList.UndoButton, MinHeight = 44 };
@@ -830,7 +856,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// [違反箇所へのジャンプ] <c>AnalysisView</c>「違反の場所」から呼ばれる。勤務表タブへ切替え
-    /// （<c>NavigationView</c> の選択表示も同期させる）てから、対象セルへスクロール＋一時ハイライト
+    /// （左端の画面切り替えの選択表示も同期させる）てから、対象セルへスクロール＋一時ハイライト
     /// する（<see cref="ScheduleView.FocusCell"/>）。<see cref="ShowTab"/> が呼ばれた後は
     /// <c>_tabCache["schedule"]</c> に <see cref="ScheduleView"/> が必ず存在する（初回訪問でも
     /// このタイミングで構築される）。

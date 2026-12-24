@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using MagiApp.ViewModels;
 using MagiEngine.V6;
 using Microsoft.UI;
+using MagiApp.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -21,7 +22,7 @@ namespace MagiApp.WinUI.Views;
 /// [フェーズ8→9] 「勤務表」タブの内容。フェーズ8の縦断スライスで <c>MainWindow</c> に直接書いていた
 /// グリッド描画コードを、フェーズ9のマルチタブ化に伴いこの <see cref="UserControl"/> へ切り出した。
 ///
-/// [2026-09-11, ItemsView化] マトリックス本体は <c>ItemsView</c>（<c>ScheduleView.xaml</c>）＋
+/// [2026-09-11, ItemsView化] マトリックス本体は <c>ItemsRepeater</c>（<c>ScheduleView.xaml</c>）＋
 /// <see cref="ScheduleRowVm"/>/<see cref="ScheduleCellVm"/>（<c>ScheduleGridModels.cs</c>）へ移行。
 /// <see cref="RenderSchedule"/> は毎回セルの UI 要素を作り直すのでなく、行・セルのコレクション自体は
 /// 使い回して値だけ書き換える（<see cref="SyncCount{T}"/>）。実体化済みセルの参照は
@@ -76,7 +77,7 @@ public sealed partial class ScheduleView : UserControl
 
     private static readonly string[] WeekdayJa = { "月", "火", "水", "木", "金", "土", "日" };
 
-    /// <summary>[2026-09-11, ItemsView化] <see cref="ScheduleItemsView"/> の <c>ItemsSource</c>。
+    /// <summary>[2026-09-11, ItemsView化] <see cref="ScheduleRows"/> の <c>ItemsSource</c>。
     /// <see cref="RenderSchedule"/> はこのコレクション自体を使い回し、値だけを書き換える
     /// （<see cref="ScheduleCellVm"/> のKDoc参照）。</summary>
     private readonly ObservableCollection<ScheduleRowVm> _rows = new();
@@ -156,7 +157,7 @@ public sealed partial class ScheduleView : UserControl
         _goEditLanding = goEditLanding;
         _showRelax = showRelax;
         InitializeComponent();
-        ScheduleItemsView.ItemsSource = _rows;
+        ScheduleRows.ItemsSource = _rows;
         _renderCoalescer = new CoalescedRender(DispatcherQueue, Render);
         // [レビュー指摘 2026-09-04] タブはキャッシュされ再利用されるので、Unloaded で外した購読を Loaded で戻す
         //   （旧: コンストラクタで一度だけ購読＝一度離れたタブは以後の状態変化を受け取らず、表示もボタンの活性も
@@ -166,11 +167,70 @@ public sealed partial class ScheduleView : UserControl
         Loaded += (_, _) => { if (_uiSub.Attach()) Render(); };
         Unloaded += (_, _) => _uiSub.Detach();
         // [Android 3.718.0] 勤務表の前に出す画面は画面の 1/3 まで（この View の高さ＝勤務表タブの表示域）。
-        SizeChanged += (_, _) => ProblemPanel.MaxHeight = CellSheetLogic.PanelMaxHeight(ActualHeight, 480);
+        SizeChanged += (_, e) => PlacePanel(e.NewSize.Width);
+        GridScroll.SizeChanged += (_, _) => FitCells();
         Render();
     }
 
     /// <summary>勤務表の前に出す画面の高さの上限（ダイアログ・フライアウトも同じ 1/3。測れていなければ従来の値）。</summary>
+    private bool _sidePanel;
+    private bool _panelPlaced;
+
+    /// <summary>右の欄に置けるだけの幅があるか。境目は、右の欄（340）を引いても表に月の大半が入る幅。</summary>
+    private const double SidePanelFrom = 1100;
+
+    /// <summary>問題一覧／セルの編集の置き場所: 広ければ右の欄（最初から開く）、狭ければ表の下。</summary>
+    private void PlacePanel(double width)
+    {
+        var side = width >= SidePanelFrom;
+        if (!_panelPlaced || side != _sidePanel)
+        {
+            var opening = side && !_panelPlaced;
+            _panelPlaced = true;
+            _sidePanel = side;
+            Grid.SetColumn(ProblemPanel, side ? 1 : 0);
+            Grid.SetRow(ProblemPanel, side ? 0 : 3);
+            Grid.SetRowSpan(ProblemPanel, side ? 5 : 1);
+            ProblemPanel.Width = side ? 340 : double.NaN;
+            if (opening && _panelCell is null) _panelList = true;
+            _renderCoalescer.Request();
+        }
+        ProblemPanel.MaxHeight = side ? double.PositiveInfinity : CellSheetLogic.PanelMaxHeight(ActualHeight, 480);
+    }
+
+    private const double MinCellWidth = 40;
+    private const double MaxCellWidth = 64;
+    private double _cellWidth = MinCellWidth;
+
+    /// <summary>月の全日が横スクロールなしで入るよう、表の幅を日数で分ける（広い画面ではセルを広げて横いっぱいに使う）。</summary>
+    private void FitCells()
+    {
+        var days = DayCount();
+        if (days <= 0 || GridScroll.ActualWidth <= 0) return;
+        const double cellMargin = 2, scrollBar = 16;
+        var name = _nameWidth;
+        var fit = Math.Clamp(Math.Floor((GridScroll.ActualWidth - scrollBar - name - cellMargin) / days - cellMargin), MinCellWidth, MaxCellWidth);
+        if (Math.Abs(fit - _cellWidth) < 0.5) return;
+        _cellWidth = fit;
+        foreach (var row in _rows)
+            for (var c = 1; c < row.Cells.Count; c++) row.Cells[c].Width = _cellWidth;
+        AlignDayTally();
+    }
+
+    /// <summary>日別の集計の列を、上の勤務表の日の列と縦にそろえる（同じ日を上下に見比べられる）。</summary>
+    private void AlignDayTally()
+    {
+        const double cellMargin = 2;
+        for (var c = 0; c < DayTallyGridHost.ColumnDefinitions.Count; c++)
+            DayTallyGridHost.ColumnDefinitions[c].Width = new GridLength((c == 0 ? _nameWidth : _cellWidth) + cellMargin);
+    }
+
+    /// <summary>職員名の列の幅。どの行も同じ幅でないと日の列が縦にそろわないので、いちばん長い名前（全角 15・半角 8 の見積もり＋▼▲と余白）に合わせる。</summary>
+    private double _nameWidth = 112;
+
+    private static double NameWidthFor(IEnumerable<string> names) =>
+        Math.Clamp(names.Select(n => n.Sum(ch => ch < 0x100 || (ch >= 0xFF61 && ch <= 0xFF9F) ? 8.0 : 15.0)).DefaultIfEmpty(0).Max() + 32, 112, 220);
+
     private double DialogMaxHeight(double fallback) => CellSheetLogic.PanelMaxHeight(ActualHeight, fallback);
 
     // [2026-09-10, カクつき/フリーズ対策] 進捗バーストで Render() が連打されないよう CoalescedRender で間引く
@@ -267,7 +327,8 @@ public sealed partial class ScheduleView : UserControl
             var n = counts.GetValueOrDefault(b.Key);
             var chip = new ToggleButton
             {
-                Content = $"{b.Label} {n}", IsChecked = _vioEnabled.Contains(b.Key), MinHeight = 40,
+                Content = $"{b.Label} {n}", IsChecked = _vioEnabled.Contains(b.Key),
+                BorderThickness = new Thickness(_vioEnabled.Contains(b.Key) ? 2 : 1),
                 Opacity = n == 0 ? 0.5 : 1.0,
             };
             var key = b.Key;
@@ -289,12 +350,11 @@ public sealed partial class ScheduleView : UserControl
     {
         SearchLegendBar.Visibility = ui.Loaded ? Visibility.Visible : Visibility.Collapsed;
         if (!ui.Loaded) return;
-        var title = "検索・凡例" + (!_searchLegendOpen && _nameQuery.Length > 0 ? $"（検索中: {_nameQuery}）" : "");
-        Disclosure.Set(SearchLegendToggle, title, _searchLegendOpen);
-        SearchLegendPanel.Visibility = _searchLegendOpen ? Visibility.Visible : Visibility.Collapsed;
-        if (!_searchLegendOpen) return;
         if (SearchBox.Text != _nameQuery) SearchBox.Text = _nameQuery;
         SearchClearButton.Visibility = _nameQuery.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Disclosure.Set(SearchLegendToggle, "色と印の見かた", _searchLegendOpen);
+        SearchLegendPanel.Visibility = _searchLegendOpen ? Visibility.Visible : Visibility.Collapsed;
+        if (!_searchLegendOpen) return;
 
         ViolationLegendHost.Visibility = ui.ViolationCells.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (ui.ViolationCells.Count > 0 && !PanelCache.Same(ViolationLegendHost,
@@ -408,7 +468,7 @@ public sealed partial class ScheduleView : UserControl
     /// 固定インデックスのリストで持たずキー引きにする）。未実体化（未Loaded）なら0を返す。</summary>
     private double HeaderX(int d) =>
         d >= 0 && _cellElements.TryGetValue((0, d + 1), out var header)
-            ? header.TransformToVisual(ScheduleItemsView).TransformPoint(new Windows.Foundation.Point(0, 0)).X
+            ? header.TransformToVisual(ScheduleRows).TransformPoint(new Windows.Foundation.Point(0, 0)).X
             : 0;
 
     /// <summary>左端に見えている日から現在週を求める（自由スクロールにも追従）。右端まで来ていれば最終週。</summary>
@@ -717,7 +777,7 @@ public sealed partial class ScheduleView : UserControl
                 {
                     el.StartBringIntoView();
                     if (el.Parent is ScheduleCellHost host && host.Focus(FocusState.Keyboard)) return;
-                    if (el.DataContext is ScheduleCellVm { AutomationName: { } name }) Announce(name);
+                    if (el.Tag is ScheduleCellVm { AutomationName: { } name }) Announce(name);
                 }
             });
             e.Handled = true;
@@ -726,7 +786,7 @@ public sealed partial class ScheduleView : UserControl
         if (e.Key is Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.Space && _kbCell is { } kc && !ui.Running)
         {
             MarkTapped(kc.I, kc.J);
-            if (CellSheetLogic.PanelModeOf(_panelList, _panelCell is not null) != CellSheetLogic.PanelMode.Closed)
+            if (_sidePanel || CellSheetLogic.PanelModeOf(_panelList, _panelCell is not null) != CellSheetLogic.PanelMode.Closed)
             {
                 _panelCell = kc;
                 Render();
@@ -740,7 +800,7 @@ public sealed partial class ScheduleView : UserControl
     /// ポインターのフォーカスでは描き直さない（タップは <see cref="OnScheduleCellTapped"/> の担当）。</summary>
     private void OnScheduleCellGotFocus(object sender, RoutedEventArgs e)
     {
-        if (sender is not ScheduleCellHost { FocusState: FocusState.Keyboard or FocusState.Programmatic, DataContext: ScheduleCellVm { IsDataCell: true } vm }) return;
+        if (sender is not ScheduleCellHost { FocusState: FocusState.Keyboard or FocusState.Programmatic, Tag: ScheduleCellVm { IsDataCell: true } vm }) return;
         if (_kbCell is { } kc && kc.I == vm.I && kc.J == vm.J) return;
         _kbCell = (vm.I, vm.J);
         Render();
@@ -773,8 +833,12 @@ public sealed partial class ScheduleView : UserControl
             return;
         }
         ProblemPanel.Visibility = Visibility.Visible;
-        ProblemPanel.MaxHeight = DialogMaxHeight(480);
         var body = ProblemPanelBody;
+        // 作成中の進み具合の描き直しで、欄の中身を作り直さない（欄はいつも出ているので、ちらつきとスクロールの戻りが見えてしまう）。
+        static int Id(object? o) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(o!);
+        if (PanelCache.Same(body, string.Join("|", mode, _panelCell, _panelPick, _panelPickRow, _panelPickFamily, _softOpen, _sidePanel, ui.Running, ui.HasResult, ui.CheckRev, ui.StartDate, ui.Days,
+                Id(ui.Schedule), Id(ui.ViolationCellFamilies), Id(ui.NeedViolations), Id(ui.StaffNames), Id(ui.ShiftSymbols), Id(ui.ShiftColorHex), Id(ui.ShiftTextHex), Id(ui.ManualPins),
+                Id(ui.Wishes), Id(ui.ExtBanned), Id(ui.WishSelfConflicts), ui.Running ? 0 : Id(ui.Breakdown), Id(ui.Display)))) return;
         body.Children.Clear();
         var items = _vm.HardViolationItemsFor(LabelOf);
         if (mode == CellSheetLogic.PanelMode.List)
@@ -797,7 +861,7 @@ public sealed partial class ScheduleView : UserControl
             ProblemPanelListButton.Visibility = Visibility.Collapsed;
             if (rows.Any(r => r.Hard))
             {
-                var start = new Button { Content = CellSheetLogic.HardListStartButton, HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 48, Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+                var start = new Button { Content = CellSheetLogic.HardListStartButton, HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 48, Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"] };
                 var first = rows.First(r => r.Hard).Cell;
                 start.Click += (_, _) => OpenCellSheet(first.I, first.J);
                 body.Children.Add(start);
@@ -823,31 +887,25 @@ public sealed partial class ScheduleView : UserControl
                     Background = r.Hard ? (Brush)Application.Current.Resources["MagiErrorBrush"] : new SolidColorBrush(ColorHex.Parse(MagiAccent.Orange, Microsoft.UI.Colors.Gray)),
                     Child = new TextBlock { Text = "!", Foreground = new SolidColorBrush(Microsoft.UI.Colors.White), FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
-                var open = new Button { Content = CellSheetLogic.ProblemOpenButton, MinHeight = 48, CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerCapsule"] };
+                var open = new Button { Content = CellSheetLogic.ProblemOpenButton, MinHeight = 48 };
                 var cell = r.Cell;
                 var rowIdx = idx;
                 var fam = r.Family;
                 open.Click += (_, _) => OpenCellSheet(cell.I, cell.J);
-                var row = HomeView.ProblemItemRow(mark, parts.Name, parts.Reason, r.WishOnly ? NextActionGuide.WishOnlyTag : null,
+                var row = ProblemItem.Create(mark, parts.Name, parts.Reason, r.WishOnly ? NextActionGuide.WishOnlyTag : null,
                     (Brush)Application.Current.Resources["MagiOnWarnContainerBrush"],
                     () => { _panelPickRow = rowIdx; _panelPickFamily = fam; _panelPick = cell; FocusCell(cell.I, cell.J); }, open);
                 if (idx == pickedIdx)
                 {
-                    // [Android 3.727.162] 選んだ行は淡い面＋主色 2px の枠（Kotlin ProblemItemRow(selected)）。この配色の primaryContainer は濃い地なので、行の黒い字が読める淡い面を使う。
-                    var pickBg = (Brush)Application.Current.Resources["MagiSecondaryContainerBrush"];
-                    var pickEdge = (Brush)Application.Current.Resources["MagiPrimaryBrush"];
-                    row.Background = pickBg; row.BorderBrush = pickEdge; row.BorderThickness = new Thickness(2);
-                    foreach (var visual in new[] { "PointerOver", "Pressed" })
-                    {
-                        row.Resources["ButtonBackground" + visual] = pickBg;
-                        row.Resources["ButtonBorderBrush" + visual] = pickEdge;
-                    }
+                    ProblemItem.MarkSelected(row);
                     row.Loaded += (_, _) => row.StartBringIntoView();   // 戻ったら見ていた行（または次の問題）まで送る
                 }
                 body.Children.Add(row);
             }
             if (CellSheetLogic.TourCovULine(ui.Breakdown.GetValueOrDefault("covU")) is { } covLine)
-                body.Children.Add(new TextBlock { Text = covLine, FontSize = 12, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+                body.Children.Add(new TextBlock { Text = covLine, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+            if (rows.Count == 0)
+                body.Children.Add(new TextBlock { Text = "表のセルを押すと、ここで勤務を変えられます。", Foreground = (Brush)Application.Current.Resources["MagiOnSurfaceVariantBrush"], TextWrapping = TextWrapping.Wrap });
             return;
         }
         var (i, j) = _panelCell!.Value;
@@ -862,19 +920,39 @@ public sealed partial class ScheduleView : UserControl
         ProblemPanelListButton.Visibility = ui.HasResult && !ui.Running ? Visibility.Visible : Visibility.Collapsed;
         var status = _vm.CellStatusFor(i, j, LabelOf);
         var tourAt = items.ToList().FindIndex(t => t.Staff == i && t.Days.Contains(j));
-        var causeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var causeRow = new StackPanel { Spacing = 6 };
         if (CellSheetLogic.CellSheetBadge(status.Severity, tourAt >= 0 ? tourAt : null, items.Count) is { } badge)
-            causeRow.Children.Add(AnalysisView.TagChip(badge, status.Severity == CellSeverity.Hard ? MagiAccent.Red : MagiAccent.Orange));
-        causeRow.Children.Add(new TextBlock { Text = status.Severity == CellSeverity.None ? "このセルに違反はありません" : status.Cause, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
+        {
+            var chip = TagChip.Create(badge, status.Severity == CellSeverity.Hard ? MagiAccent.Red : MagiAccent.Orange);
+            chip.HorizontalAlignment = HorizontalAlignment.Left;
+            causeRow.Children.Add(chip);
+        }
+        causeRow.Children.Add(new TextBlock { Text = status.Severity == CellSeverity.None ? "このセルに違反はありません" : status.Cause, TextWrapping = TextWrapping.Wrap });
         body.Children.Add(causeRow);
         var canDo = CellSheetLogic.SheetCanDo(_vm.AllowedByStaff(), i, ui.ShiftSymbols.Count);
-        var picks = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        // 担当できるシフトを 3 列のタイルで（色は表のセルと同じ。今の勤務は ✓ と主色の太枠）。
+        var picks = new Grid { ColumnSpacing = 8, RowSpacing = 8 };
+        for (var c = 0; c < 3; c++) picks.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         foreach (var k in Enumerable.Range(0, ui.ShiftSymbols.Count).Where(canDo.Contains))
         {
             var kk = k;
-            var b = new Button { Content = (kk == cur ? "✓ " : "") + Sym(kk), MinHeight = 48, MinWidth = 56, IsEnabled = !ui.Running };
+            var n = picks.Children.Count;
+            if (n % 3 == 0) picks.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var tileFg = kk < ui.ShiftTextHex.Count ? ParseHexColor(ui.ShiftTextHex[kk], Colors.Black) : Colors.Black;
+            var b = new Button
+            {
+                Content = new TextBlock { Text = (kk == cur ? "✓ " : "") + Sym(kk), FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = new SolidColorBrush(tileFg), TextTrimming = TextTrimming.CharacterEllipsis },
+                MinHeight = 48, Padding = new Thickness(4), HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = !ui.Running,
+                CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"],
+                Background = kk < ui.ShiftColorHex.Count ? new SolidColorBrush(ParseHexColor(ui.ShiftColorHex[kk], Colors.Transparent)) : new SolidColorBrush(Colors.Transparent),
+                BorderThickness = new Thickness(kk == cur ? 3 : 1),
+                BorderBrush = (Brush)Application.Current.Resources[kk == cur ? "MagiPrimaryBrush" : "MagiOutlineBrush"],
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, Sym(kk) + (kk == cur ? "・今の勤務" : ""));
             // 選んだだけでは反映しない＝既存の「影響を確認して適用」（ShowCellEditor の段 2）へ。
             b.Click += (_, _) => { if (kk != cur) { _cellSheetExpanded = true; ShowCellEditor(ProblemPanel, i, j, 0, 2, kk); } };
+            Grid.SetColumn(b, n % 3);
+            Grid.SetRow(b, n / 3);
             picks.Children.Add(b);
         }
         // [Android 3.727.9 画面案] 関係する日の札と「直す手」（このセルだけを変えて必須が減る最善の 1 手、押すとすぐ当てる＝元に戻せる）。
@@ -886,7 +964,7 @@ public sealed partial class ScheduleView : UserControl
             foreach (var d in related)
             {
                 var dd = d;
-                var chip = new ToggleButton { Content = DayText.Short(ui.StartDate, dd), IsChecked = dd == j, MinHeight = 48, CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerCapsule"] };
+                var chip = new ToggleButton { Content = DayText.Short(ui.StartDate, dd), IsChecked = dd == j, BorderThickness = new Thickness(dd == j ? 2 : 1) };
                 chip.Click += (_, _) => { if (dd != j) OpenCellSheet(i, dd); else chip.IsChecked = true; };
                 days.Children.Add(chip);
             }
@@ -895,19 +973,36 @@ public sealed partial class ScheduleView : UserControl
         var fixHost = new StackPanel { Spacing = 8 };
         body.Children.Add(fixHost);
         if (status.Severity != CellSeverity.None && !ui.Running) _ = FillFixMoveAsync(fixHost, i, j, status.Severity, cur, Sym, DayText.Short(ui.StartDate, j));
-        body.Children.Add(new ScrollViewer { Content = picks, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        body.Children.Add(picks);
         var detail = new HyperlinkButton { Content = CellSheetLogic.CellDetailButton, MinHeight = 48 };
         detail.Click += (_, _) => ShowCellEditor(ProblemPanel, i, j);
         body.Children.Add(detail);
         // 希望・手動固定は一覧の行（iOS の一覧の形）。
         var pinned = ui.ManualPins.Contains($"{i},{j}");
-        var wishRow = HomeView.ProblemItemRow(new Border(), CellSheetLogic.PeekWishRow, "", null, (Brush)Application.Current.Resources["MagiOutlineBrush"],
+        var wishRow = ProblemItem.Create(new Border(), CellSheetLogic.PeekWishRow, "", null, (Brush)Application.Current.Resources["MagiOutlineBrush"],
             () => ShowCellEditor(ProblemPanel, i, j, 1));
-        var pinRow = HomeView.ProblemItemRow(new Border(), pinned ? CellSheetLogic.PeekUnpinRow : CellSheetLogic.PeekPinRow, "", null, (Brush)Application.Current.Resources["MagiOutlineBrush"],
+        var pinRow = ProblemItem.Create(new Border(), pinned ? CellSheetLogic.PeekUnpinRow : CellSheetLogic.PeekPinRow, "", null, (Brush)Application.Current.Resources["MagiOutlineBrush"],
             () => _vm.TogglePin(i, j));
         wishRow.IsEnabled = pinRow.IsEnabled = !ui.Running;
         body.Children.Add(wishRow);
         body.Children.Add(pinRow);
+        if (!_sidePanel) return;
+        // 右の欄は縦に場所があるので、ほかの必須違反も同じ欄に並べる（押すとそのセルへ移る）。
+        var others = CellSheetLogic.ProblemRows(CellSheetLogic.HardViolationRows(items, ui.StaffNames, ui.WishSelfConflicts.SelectMany(g => g.WishKeys).ToHashSet(), LabelOf), items,
+            ui.ViolationCellFamilies, ui.StaffNames, ui.ShiftSymbols, ui.Schedule, ui.StartDate, LabelOf).Where(r => r.Hard).ToList();
+        if (others.Count == 0) return;
+        var othersTitle = new TextBlock { Text = $"{CellSheetLogic.ProblemListTitle}  {CellSheetLogic.ProblemListCount(DisplaySnapshots.DisplayHardText(ui))}", Margin = new Thickness(0, 12, 0, 0), Style = (Style)Application.Current.Resources["MagiTitleSmallTextStyle"] };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(othersTitle, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
+        body.Children.Add(othersTitle);
+        foreach (var r in others)
+        {
+            var parts = CellSheetLogic.ProblemRowParts(r.Line, r.Family == "covU" || r.Staff < 0 || r.Staff >= ui.StaffNames.Count ? null : ui.StaffNames[r.Staff]);
+            var cell = r.Cell;
+            var row = ProblemItem.Create(new Border(), parts.Name, parts.Reason, null, (Brush)Application.Current.Resources["MagiOutlineBrush"],
+                () => { FocusCell(cell.I, cell.J); _panelCell = (cell.I, cell.J); _renderCoalescer.Request(); });
+            if (cell.I == i && cell.J == j) ProblemItem.MarkSelected(row);
+            body.Children.Add(row);
+        }
     }
 
     private bool _softOpen;
@@ -936,7 +1031,7 @@ public sealed partial class ScheduleView : UserControl
         host.Children.Add(title);
         host.Children.Add(new Border { Background = (Brush)Application.Current.Resources["MagiTertiaryContainerBrush"], CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"], Padding = new Thickness(12),
             Child = new TextBlock { Text = "✓ " + CellSheetLogic.FixMoveLine(dayShort, sym(best)), Foreground = (Brush)Application.Current.Resources["MagiOnTertiaryContainerBrush"] } });
-        var apply = new Button { Content = CellSheetLogic.FixMoveApply, MinHeight = 48, HorizontalAlignment = HorizontalAlignment.Stretch, Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        var apply = new Button { Content = CellSheetLogic.FixMoveApply, MinHeight = 48, HorizontalAlignment = HorizontalAlignment.Stretch, Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"] };
         apply.Click += (_, _) => _vm.SetCell(i, j, best);
         host.Children.Add(apply);
     }
@@ -957,6 +1052,7 @@ public sealed partial class ScheduleView : UserControl
         RenderStateLine(ui);
         RenderSearchLegend(ui);
         RenderSchedule(ui);
+        FitCells();
         RenderStaffTally(ui);
         RenderDayTally(ui);
         RenderNavBar(ui);
@@ -964,7 +1060,7 @@ public sealed partial class ScheduleView : UserControl
     }
 
     /// <summary>[2026-09-11, ItemsView化] コレクション(<paramref name="coll"/>)の要素数を<paramref name="count"/>に
-    /// 合わせる。既存要素は使い回す（先頭から）＝<see cref="ScheduleItemsView"/>のコンテナ再利用・
+    /// 合わせる。既存要素は使い回す（先頭から）＝<see cref="ScheduleRows"/>のコンテナ再利用・
     /// スクロール位置維持のため、行・列数が変わらない限り毎回新しいインスタンスを作らない。</summary>
     private static void SyncCount<T>(ObservableCollection<T> coll, int count, Func<int, T> factory)
     {
@@ -1008,8 +1104,9 @@ public sealed partial class ScheduleView : UserControl
             shiftBg[k] = k < ui.ShiftColorHex.Count ? ParseHexColor(ui.ShiftColorHex[k], Colors.Transparent) : Colors.Transparent;
             shiftFg[k] = k < ui.ShiftTextHex.Count ? ParseHexColor(ui.ShiftTextHex[k], Colors.Black) : Colors.Black;
         }
-        var groundLum = RelLum(((SolidColorBrush)Application.Current.Resources["MagiBackgroundBrush"]).Color);
+        var groundLum = RelLum(((SolidColorBrush)Application.Current.Resources["MagiSurfaceBrush"]).Color);
 
+        _nameWidth = NameWidthFor(ui.StaffNames);
         // +1 行/列 = 日番号ヘッダー行(row 0)・職員名ヘッダー列(col 0)。
         SyncCount(_rows, staffCount + 1, _ => new ScheduleRowVm());
         for (var r = 0; r <= staffCount; r++)
@@ -1027,9 +1124,9 @@ public sealed partial class ScheduleView : UserControl
             cell.Text = text;
             cell.AutomationName = text;
             cell.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-            cell.MinWidth = col == 0 ? 96 : 32;
+            cell.Width = col == 0 ? _nameWidth : _cellWidth;
             cell.TextAlignment = TextAlignment.Center;
-            cell.Foreground = SolidBrushes.Of(Colors.Black);
+            cell.Foreground = (Brush)Application.Current.Resources["MagiOnBackgroundBrush"];
             cell.Tooltip = null;
             cell.WishDotVisibility = Visibility.Collapsed;
             cell.SecondDotVisibility = Visibility.Collapsed;
@@ -1114,7 +1211,7 @@ public sealed partial class ScheduleView : UserControl
             cell.I = i;
             cell.J = j;
             cell.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
-            cell.MinWidth = 32;
+            cell.Width = _cellWidth;
             cell.TextAlignment = TextAlignment.Center;
             cell.Tooltip = null;
             var key = $"{i},{j}";
@@ -1225,7 +1322,7 @@ public sealed partial class ScheduleView : UserControl
     /// はコンテナを使い回すため、固定の参照を持たずこの方式で最新の実体を追う）。</summary>
     private void OnScheduleCellLoaded(object sender, RoutedEventArgs e)
     {
-        if (sender is not Border { DataContext: ScheduleCellVm vm } border) return;
+        if (sender is not Border { Tag: ScheduleCellVm vm } border) return;
         _cellElements[(vm.Row, vm.Col)] = border;
         if (vm.Row == 0 && vm.Col == 0) _nameHeaderWidth = border;
         if (_focusCell is { } fc && ((fc.I < 0 && vm.Row == 0 && fc.J == vm.Col - 1) || (fc.I >= 0 && vm.Row == fc.I + 1 && vm.Col == fc.J + 1)))
@@ -1234,7 +1331,7 @@ public sealed partial class ScheduleView : UserControl
 
     private void OnScheduleCellUnloaded(object sender, RoutedEventArgs e)
     {
-        if (sender is not Border { DataContext: ScheduleCellVm vm } border) return;
+        if (sender is not Border { Tag: ScheduleCellVm vm } border) return;
         var key = (vm.Row, vm.Col);
         if (_cellElements.TryGetValue(key, out var existing) && ReferenceEquals(existing, border)) _cellElements.Remove(key);
         if (ReferenceEquals(_focusCellElement, border)) _focusCellElement = null;
@@ -1246,7 +1343,7 @@ public sealed partial class ScheduleView : UserControl
 
     private void OnScheduleCellPointerPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
-        if (sender is Border { DataContext: ScheduleCellVm { IsDataCell: true } } border && !_vm.Ui.Running)
+        if (sender is Border { Tag: ScheduleCellVm { IsDataCell: true } } border && !_vm.Ui.Running)
             if (PressOverlayOf(border) is { } overlay) overlay.Visibility = Visibility.Visible;
     }
 
@@ -1257,12 +1354,16 @@ public sealed partial class ScheduleView : UserControl
 
     private void OnScheduleCellTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
     {
-        if (sender is Border { DataContext: ScheduleCellVm { IsHeader: true } hv }) { ShowHeaderMarkDialog(hv); return; }
-        if (sender is not Border { DataContext: ScheduleCellVm { IsDataCell: true } vm } border) return;
+        if (sender is Border { Tag: ScheduleCellVm { IsHeader: true } hv }) { ShowHeaderMarkDialog(hv); return; }
+        if (sender is not Border { Tag: ScheduleCellVm { IsDataCell: true } vm } border) return;
+        // 押したセルから矢印キーで動けるよう、注目もそのセルへ移す（処理済みにしないと ScrollViewer が表の先頭のセルへ移す）。
+        e.Handled = true;
+        _kbCell = (vm.I, vm.J);
+        (border.Parent as ScheduleCellHost)?.Focus(FocusState.Pointer);
         if (_vm.Ui.Running) return;
         MarkTapped(vm.I, vm.J);
-        // [Android 3.718.0] 下のパネルを開いている間は、セルのタップで同じパネルがそのセルの編集に切り替わる（閉じない）。
-        if (CellSheetLogic.PanelModeOf(_panelList, _panelCell is not null) != CellSheetLogic.PanelMode.Closed)
+        // [Android 3.718.0] パネルを開いている間は、セルのタップで同じパネルがそのセルの編集に切り替わる（閉じない）。右の欄に置ける幅なら、閉じていても右の欄で開く。
+        if (_sidePanel || CellSheetLogic.PanelModeOf(_panelList, _panelCell is not null) != CellSheetLogic.PanelMode.Closed)
         {
             _panelCell = (vm.I, vm.J);
             Render();
@@ -1361,6 +1462,7 @@ public sealed partial class ScheduleView : UserControl
             }
         }
         plan.ApplyTo(DayTallyGridHost, ref _dayTallySig);
+        AlignDayTally();
     }
 
     private string? _staffTallySig;
@@ -1825,7 +1927,7 @@ public sealed partial class ScheduleView : UserControl
                 if (ui.SaveState == SaveState.Failed)
                 {
                     // 失敗している間だけ塗り（帯の中の主はこれ 1 つ）。
-                    var retry = new Button { Content = CellSheetLogic.SaveRetryButton, MinHeight = 48, Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+                    var retry = new Button { Content = CellSheetLogic.SaveRetryButton, MinHeight = 48, Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"] };
                     retry.Click += (_, _) => _vm.RetrySave();
                     banner.Children.Add(retry);
                 }
@@ -1886,7 +1988,7 @@ public sealed partial class ScheduleView : UserControl
                     if (cc.A.Reason is { } rs) ccol.Children.Add(new TextBlock { Text = rs, FontSize = 13, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
                     if (cc.B is { } cb) ccol.Children.Add(new TextBlock { Text = cb.Label, TextWrapping = TextWrapping.Wrap });
                     var aBtn = new Button { Content = CellSheetLogic.ContestAButton, MinHeight = 48, HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = !ui.Running,
-                        Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+                        Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"] };
                     aBtn.Click += (_, _) => Pick(cc.A.Suggestion);
                     ccol.Children.Add(aBtn);
                     if (cc.B is { } cb2)
@@ -1987,7 +2089,7 @@ public sealed partial class ScheduleView : UserControl
             {
                 ButtonBase nfList = primaryElsewhere
                     ? new HyperlinkButton { Content = AnalysisTriage.NoFixListButton, MinHeight = 48 }
-                    : new Button { Content = AnalysisTriage.NoFixListButton, MinHeight = 48, Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+                    : new Button { Content = AnalysisTriage.NoFixListButton, MinHeight = 48, Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"] };
                 var nfFirst = nfTour[0].Cell;
                 nfList.Click += (_, _) => { hide(); OpenCellSheet(nfFirst.I, nfFirst.J); };
                 host.Children.Add(nfList);
@@ -2085,7 +2187,7 @@ public sealed partial class ScheduleView : UserControl
                 var name = ts < ui.StaffNames.Count ? ui.StaffNames[ts] : $"#{ts}";
                 var item = ConsultList.CountShortage(name, target.Shift < ui.ShiftSymbols.Count ? ui.ShiftSymbols[target.Shift] : "",
                     CellSheetLogic.FixTargetHead(target, target.CountOf(ui.Schedule))[0], ts);
-                if (ConsultList.IsConsulted(ui.Consults, item)) buttons.Children.Add(AnalysisView.TagChip(ConsultList.Done, MagiAccent.Orange));
+                if (ConsultList.IsConsulted(ui.Consults, item)) buttons.Children.Add(TagChip.Create(ConsultList.Done, MagiAccent.Orange));
                 else
                 {
                     var consult = new Button { Content = ConsultList.Button, MinHeight = 48 };
@@ -2193,6 +2295,14 @@ public sealed partial class ScheduleView : UserControl
     /// <summary>勤務表のそのセルへ送ってシートを開く（巡回の入口・必須違反の一覧と同じ）。</summary>
     internal void OpenCellSheet(int i, int j)
     {
+        // 右の欄に置ける幅（まだ配置前なら、置き場所は PlacePanel が後で決める）なら欄をそのセルに切り替える。狭い画面だけ、従来どおりセルのシート。
+        if (_sidePanel || !_panelPlaced)
+        {
+            if (_vm.Ui.Running) { FocusCell(i, j); return; }
+            _panelCell = (i, j);
+            FocusCell(i, j);
+            return;
+        }
         FocusCell(i, j);
         DispatcherQueue.TryEnqueue(() => ShowCellEditor((FrameworkElement?)_focusCellElement ?? HardListButton, i, j));
     }
@@ -2285,7 +2395,7 @@ public sealed partial class ScheduleView : UserControl
     /// <summary>日見出しの「過剰」の印の色。見出しの地（画面の地に曜日の淡い色を重ねた色）の上で読める色へ（Kotlin <c>ensureReadable(headerTint ?: headerBg, vioSoftColor)</c>）。</summary>
     private static Brush CoverageOverBrush(UiState ui, Color? tint)
     {
-        var g = ((SolidColorBrush)Application.Current.Resources["MagiBackgroundBrush"]).Color;
+        var g = ((SolidColorBrush)Application.Current.Resources["MagiSurfaceBrush"]).Color;
         static byte Over(byte t, byte b) => (byte)Math.Round((t * HeaderTintAlpha + b * (255 - HeaderTintAlpha)) / 255.0);
         var ground = tint is { } t0 ? $"#{Over(t0.R, g.R):X2}{Over(t0.G, g.G):X2}{Over(t0.B, g.B):X2}" : ColorHex.ToHex(g);
         var soft = string.IsNullOrWhiteSpace(ui.ViolationSoftColorHex) ? ColorHex.DefaultSoftVioHex : ui.ViolationSoftColorHex;
@@ -2735,7 +2845,7 @@ public sealed partial class ScheduleView : UserControl
         // 対象の行と札（S-2）: 今の勤務はここで言う。巡回中の必須は「必須 2/5」。
         var target = CellSheetLogic.CellSheetTarget(name, ScheduleUtil.FormatDay(ui.StartDate, j), cur >= 0 ? Sym(cur) : null);
         var badge = CellSheetLogic.CellSheetBadge(status.Severity, tourAt >= 0 ? tourAt : null, tourItems.Count);
-        FrameworkElement? BadgeChip() => badge is null ? null : AnalysisView.TagChip(badge, status.Severity == CellSeverity.Hard ? MagiAccent.Red : MagiAccent.Orange);
+        FrameworkElement? BadgeChip() => badge is null ? null : TagChip.Create(badge, status.Severity == CellSeverity.Hard ? MagiAccent.Red : MagiAccent.Orange);
         int? tourNext = tour.Next ?? (tourAt < 0 && tour.Prev is null && tourItems.Count > 0 ? 0 : null);
         if (tourNext is { } nextAt && step == 0)
         {
@@ -2865,7 +2975,7 @@ public sealed partial class ScheduleView : UserControl
             // 主ボタンはシフト行の下に全幅で 1 つ（S-3・INV-09）。押すとこのセルの変更案の一覧を開いた状態で広げる（INV-01）。
             if (CellSheetLogic.PeekSearchAction(mode, status.Severity) is { } searchLabel)
             {
-                var sb = new Button { Content = searchLabel, MinHeight = 48, HorizontalAlignment = HorizontalAlignment.Stretch, Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+                var sb = new Button { Content = searchLabel, MinHeight = 48, HorizontalAlignment = HorizontalAlignment.Stretch, Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"] };
                 sb.Click += (_, _) => { _cellSheetExpanded = true; _searchOnOpen = true; Reopen(i, j, 0); };
                 peek.Children.Add(sb);
             }
@@ -2912,7 +3022,7 @@ public sealed partial class ScheduleView : UserControl
         Button Wide(string text, bool accent = false)
         {
             var b = new Button { Content = text, MinHeight = 48, HorizontalAlignment = HorizontalAlignment.Stretch };
-            if (accent) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+            if (accent) b.Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"];
             return b;
         }
 
@@ -3032,7 +3142,7 @@ public sealed partial class ScheduleView : UserControl
             panel.Children.Add(apply);
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             var item = ConsultList.CellChange(review, i, j, name, ConsultList.IsoDate(ui.StartDate, j));
-            if (ConsultList.IsConsulted(ui.Consults, item)) row.Children.Add(AnalysisView.TagChip(ConsultList.Done, MagiAccent.Orange));
+            if (ConsultList.IsConsulted(ui.Consults, item)) row.Children.Add(TagChip.Create(ConsultList.Done, MagiAccent.Orange));
             else
             {
                 var consult = new Button { Content = ConsultList.Button, MinHeight = 48 };
