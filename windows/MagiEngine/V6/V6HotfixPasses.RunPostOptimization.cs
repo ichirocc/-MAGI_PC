@@ -398,7 +398,7 @@ public static partial class V6HotfixPasses
             var r1 = C1RepairOperators.JointLns(state, work, config: first, shouldStop: stop, quantitativeRangeEval: p.QuantitativeRangeEval);
             if (r1.Applied == 0) return r1;
             var r2 = C1RepairOperators.JointLns(state, r1.NewSchedule, config: cfg, shouldStop: stop, quantitativeRangeEval: p.QuantitativeRangeEval);
-            return r2 with { BeforeTotal = r1.BeforeTotal, Applied = r1.Applied + r2.Applied, Logs = r1.Logs.Concat(r2.Logs).ToList() };
+            return r2.After(r1);
         }));
         if (pipelineOn && !pipelineAtEnd) chain.Adopt(chain.Timed("後処理 玉突き連鎖(予察つき)", "玉突きパイプライン", RunPipeline));
         var tPersonalLns = EngineClock.NowMs();
@@ -412,7 +412,7 @@ public static partial class V6HotfixPasses
             var r1 = PersonalBalanceJointLnsPolish.Apply(state, work, config: first, shouldStop: stop, quantitativeRangeEval: p.QuantitativeRangeEval);
             if (r1.Applied == 0) return r1;
             var r2 = PersonalBalanceJointLnsPolish.Apply(state, r1.NewSchedule, config: cfg, shouldStop: stop, quantitativeRangeEval: p.QuantitativeRangeEval);
-            return r2 with { BeforeTotal = r1.BeforeTotal, Applied = r1.Applied + r2.Applied, Logs = r1.Logs.Concat(r2.Logs).ToList() };
+            return r2.After(r1);
         }));
         var tFinal = EngineClock.NowMs();
         if (p.ComponentRepairEnabled && p.ComponentRepairFinal && !stop())

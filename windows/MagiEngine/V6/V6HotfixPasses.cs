@@ -44,5 +44,19 @@ public static partial class V6HotfixPasses
         IReadOnlyList<CombinatorialRepair.Candidate>? RejectedCandidates = null,
         /// <summary>このパスが自身の keep-best ループで既に評価済みの <c>NewSchedule</c> に対応する報告書。
         /// 未設定(null)のパスは呼出側で再チェックする。</summary>
-        ViolationReport? Report = null);
+        ViolationReport? Report = null)
+    {
+        /// <summary>短い試し走り <paramref name="first"/> の続きとしてまとめる（件数・ログ・回数の固定で止めた手は両方の合計、盤面と採らなかった候補はこちら）。</summary>
+        public CyclicSwapResult After(CyclicSwapResult first)
+        {
+            var pins = new PinBlockAttribution();
+            if (first.PinBlocks is { } a) pins.Merge(a);
+            if (PinBlocks is { } b) pins.Merge(b);
+            return this with
+            {
+                BeforeTotal = first.BeforeTotal, Applied = first.Applied + Applied, Logs = first.Logs.Concat(Logs).ToList(),
+                ObservedPinBlockedAttempts = pins.Attempts, PinBlocks = pins,
+            };
+        }
+    }
 }

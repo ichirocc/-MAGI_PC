@@ -351,7 +351,7 @@ public static partial class V6PortAnalyzer
                     var already = 0; var free = 0; var cascade = 0; var forbid = 0;
                     for (var i = 0; i < p.S; i++)
                     {
-                        if (!p.MayPlaceAt(i, j, k)) continue;
+                        if (!p.MayPlaceAt(i, j, k) && !(p.WishLocked(i, j) && p.LockTo(i, j) == k)) continue;
                         var m = norm[i][j];
                         // [3.391.0] 上の capacity と同じ事前フィルタ＝同じ条件に揃える（WishLocked）。
                         if (p.WishLocked(i, j) && p.LockTo(i, j) != k) continue;   // 実現可能な希望が別シフト=capacity 対象外
