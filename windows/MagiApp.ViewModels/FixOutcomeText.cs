@@ -69,7 +69,9 @@ public static class FixOutcomeText
         return soft.Length > 0 ? $"要調整の変化：{soft}" : null;
     }
 
-    public const string NoFixSuggestionText = "今の勤務表で、1手で減らせる案は見つかりませんでした。上の職員を押すと、その人に絞って探します";
+    public const string NoFixSuggestionText = "今の勤務表で、1手で減らせる案は見つかりませんでした。勤務表の集計で回数を押すと、その職員に絞って探します";
+
+    public const string FixNotSearchedText = "「直し方を探す」を押すと、いまの勤務表から直し方を探します。";
 
     /// <summary>自動で整えた結果の通知（採用したか＝<paramref name="adopted"/>）。要調整は単位ごと、必須違反は残りの有無だけ言う。</summary>
     public static string PolishResultText(bool adopted, string softBefore, string softAfter, int hardAfter, string hardAfterText) =>

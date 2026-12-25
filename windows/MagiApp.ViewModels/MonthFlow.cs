@@ -37,6 +37,14 @@ public static class MonthFlow
         };
     }
 
+    /// <summary>設定の見直しの見出し。直す件数は流れの「条件 見直し N件」と同じ数え方で、上限0の案内は分けて言う。</summary>
+    public static string SettingIssuesTitle(IReadOnlyList<SettingIssue> issues)
+    {
+        var fix = SettingIssues.FixItems(issues).Count;
+        var notes = issues.Count - fix;
+        return $"設定の見直し（{fix}件{(notes > 0 ? $"・上限0の案内 {notes}件" : "")}）";
+    }
+
     /// <summary>上の札（結果が無いとき）。要調整の件数は単位が混ざって読めないので出さず、「くわしい診断」に任せる。</summary>
     public static string BoardBadgeLabel(bool computed, long hard, IReadOnlyDictionary<string, int> breakdown) =>
         computed && hard > 0 ? $"必須違反 {AnalysisTriage.HardText(breakdown, hard)}" : "作成前";

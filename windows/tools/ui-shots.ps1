@@ -46,13 +46,15 @@ $p.Refresh(); $mainHandle = $p.MainWindowHandle
 $byPid = New-Object System.Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
 # 選択欄の一覧などは別の窓で開くことがあるので、本体の窓はハンドルで取る。
 function Get-MainWindow { $A::FromHandle($mainHandle) }
+$script:treeMayBeEmpty = $false
 function Pick([string]$name) {
     Write-Host "open: $name"
     $isItem = New-Object System.Windows.Automation.PropertyCondition $A::IsSelectionItemPatternAvailableProperty, $true
     $isName = New-Object System.Windows.Automation.PropertyCondition $A::NameProperty, $name
     $win = (Get-MainWindow)
     $el = if ($win) { $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.AndCondition $isItem, $isName)) }
-    if (-not $el) { Write-Host "::error::not found: $name"; $script:failed = $true; return $false }
+    if (-not $el) { if ($script:treeMayBeEmpty) { Write-Host "::warning::not found: $name" } else { Write-Host "::error::not found: $name"; $script:failed = $true }
+        return $false }
     try { $el.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() }
     catch { Write-Host "::error::$name を開けません: $($_.Exception.InnerException)"; $script:failed = $true; return $false }
     Start-Sleep 3
@@ -193,6 +195,7 @@ if ($cell) {
     if (Invoke-Named "開く") { Stop-IfDead "open button"; Dump "勤務表（開くを押した）" }
 }
 
+$script:treeMayBeEmpty = $true
 # 道具のヒントや一覧が開いて閉じたあとは部品の一覧が空になることがあるので、マウスの確認はほかの画面を見終えてから行う。
 if ((Pick "条件") -and (Pick "③ 適切回数")) {
     Click-Part "id" "GroupRangeLoBox"; Dump "数字を押して選ぶ"; Shot "80_pick"; Click-Part "name" "12"

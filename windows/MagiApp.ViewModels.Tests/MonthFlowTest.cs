@@ -1,3 +1,4 @@
+using MagiEngine.V6;
 using MagiApp.ViewModels;
 using Xunit;
 
@@ -45,5 +46,14 @@ public class MonthFlowTest
         Assert.Equal("作成前", MonthFlow.BoardBadgeLabel(false, 3, new Dictionary<string, int>()));
         Assert.Equal("作成前", MonthFlow.BoardBadgeLabel(true, 0, new Dictionary<string, int>()));
         Assert.Equal("必須違反 1件・2人", MonthFlow.BoardBadgeLabel(true, 3, new Dictionary<string, int> { ["c3n"] = 1, ["covU"] = 2 }));
+    }
+
+    [Fact]
+    public void IssuesTitleCountsLikeTheFlowAndNamesZeroCapNotesApart()
+    {
+        var fix = new SettingIssue(IssueKind.Wish, "a", "b", "c");
+        var note = fix with { ZeroCap = true };
+        Assert.Equal("設定の見直し（2件）", MonthFlow.SettingIssuesTitle(new[] { fix, fix }));
+        Assert.Equal("設定の見直し（1件・上限0の案内 2件）", MonthFlow.SettingIssuesTitle(new[] { fix, note, note }));
     }
 }

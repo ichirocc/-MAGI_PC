@@ -278,7 +278,7 @@ public sealed partial class AnalysisView : UserControl
         }
         if (ui.FixSuggestions.Count == 0 && !ui.FixSearching)
         {
-            FixList.Children.Add(BodyText(FixOutcomeText.NoFixSuggestionText, dim: true));
+            FixList.Children.Add(BodyText(ui.FixSearched ? FixOutcomeText.NoFixSuggestionText : FixOutcomeText.FixNotSearchedText, dim: true));
         }
         else if (!ui.FixSearching) FixList.Children.Add(BodyText(CellSheetLogic.ApplyUndoNote, dim: true));
     }
@@ -364,14 +364,14 @@ public sealed partial class AnalysisView : UserControl
         IssuesSection.Visibility = issues.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (issues.Count == 0) return;
 
-        IssuesTitle.Text = $"設定の見直し（{issues.Count}件）";
+        IssuesTitle.Text = MonthFlow.SettingIssuesTitle(issues);
         // 一括クリアが実際に消す件数（VM の担当可否判定）。行の種別で数えると希望どうしの c3w 衝突まで混ざる。
         var wishClear = _vm.WishOutOfScopeCount();
         // 一括クリアは一覧を開いて中身を見ているときだけ（見ずに消させない、3.693.0）。
         ClearOutOfScopeWishesButton.Visibility = _issuesOpen && wishClear > 1 ? Visibility.Visible : Visibility.Collapsed;
         ClearOutOfScopeWishesButton.Content = CellSheetLogic.BulkClearWishesLabel(wishClear);
         ClearOutOfScopeWishesButton.IsEnabled = !ui.Running;
-        IssuesToggle.Content = _issuesOpen ? "ⓘ 一覧を閉じる" : $"ⓘ 一覧を見る（{issues.Count}件）";
+        IssuesToggle.Content = _issuesOpen ? "ⓘ 一覧を閉じる" : "ⓘ 一覧を見る";
         IssuesList.Visibility = _issuesOpen ? Visibility.Visible : Visibility.Collapsed;
         IssuesGoEditButton.Visibility = _goEdit is null ? Visibility.Collapsed : Visibility.Visible;
         IssuesGoEditButton.IsEnabled = !ui.Running;
