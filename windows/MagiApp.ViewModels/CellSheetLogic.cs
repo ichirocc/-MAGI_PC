@@ -152,6 +152,15 @@ public static class CellSheetLogic
             : new CellStatus(CellSeverity.Soft, $"⚠ 要調整：{detail}{more}", detail + more);
     }
 
+    /// <summary>先頭に出す違反の印を表の絞り込みで隠しているときだけ、その理由を添える（表に印が無いのにシートは「要調整」と出て食い違って見える。Kotlin <c>withHiddenMarkNote</c>）。</summary>
+    public static CellStatus WithHiddenMarkNote(CellStatus status, IReadOnlyList<string> families, IReadOnlySet<string> enabled)
+    {
+        var bucket = VioBuckets.Buckets.FirstOrDefault(b => families.Count > 0 && b.Families.Contains(families[0]));
+        if (bucket is null || status.Severity == CellSeverity.None || enabled.Contains(bucket.Key)) return status;
+        var note = $"。表では「{bucket.Label}」の印を絞り込みで隠しています";
+        return status with { Text = status.Text + note, Cause = status.Cause + note };
+    }
+
     private static string? FamilyDetail(MagiState state, Problem p, int[][] s, int i, int j, string fam, Func<string, string> labelOf)
     {
         string Sym(int k) => k >= 0 && k < state.Shifts.Count ? state.Shifts[k].Kigou : "?";
@@ -213,8 +222,9 @@ public static class CellSheetLogic
             case "covO":
             {
                 if (cur < 0) return null;
-                var lo = p.Need1[cur][j];
-                var hi = p.Use2 && p.Need2[cur][j] >= 0 ? p.Need2[cur][j] : lo;
+                // チェッカーと同じ実効値: 不足は CovUCell(got=0)、過剰は「どちらかの必要数以下なら過剰でない」ので大きい方。
+                var lo = p.CovUCell(cur, j, 0);
+                var hi = Math.Max(p.Need1[cur][j], p.Use2 ? p.Need2[cur][j] : -1);
                 var n = Enumerable.Range(0, p.S).Count(x => s[x][j] == cur);
                 return fam == "covU" ? $"{Sym(cur)}が人員不足（必要{lo}人に{n}人）" : $"{Sym(cur)}が人員過剰（適正{hi}人に{n}人）";
             }
@@ -853,7 +863,7 @@ public static class CellSheetLogic
     /// <summary>ちら見の操作行に並べるシフトの数: 「詳しく ▸」(64dp) と同じ行に 52dp＋間 6dp で入るだけ（1〜4。Kotlin <c>peekPickCount</c>）。</summary>
     public static int PeekPickCount(int contentWidthDp) => Math.Clamp((contentWidthDp - 64 + 6) / 58, 1, 4);
 
-    public const string PeekHardRiskNote = "⚠＝変えると必須違反";
+    public const string PeekHardRiskNote = "⚠＝変えると必須違反が増える";
 
     /// <summary>[S6] 既にある組の手順がこのセルを動かすなら、その行き先（新しく試算しない。Kotlin <c>peekRecommendation</c>）。</summary>
     public static int? PeekRecommendation(RelaxTrial.Result? r, int i, int j) =>
@@ -2326,7 +2336,13 @@ public static class CellSheetLogic
     }
 
     public const string PickMarksLegend = "●＝必須違反が減る　⚠＝必須違反が増える";
-    public const string TallyLegendText = "▼不足・▲超過（職員・日の欄の数字＝今の回数・人数、計（期間）の ▼2＝不足の日が 2日）";
+    public const string TallyLegendText = "▼下限割れ・▲上限超過・▽△目安の回数との差。計の ▼2 は人員不足の日が 2日";
+
+    /// <summary>シフト集計の職員別セルの印（Kotlin <c>tallyCountGlyph</c>）。▼▲＝個人の下限割れ・上限超過、▽△＝グループの目安の回数（適切回数）との差。</summary>
+    public static string TallyCountGlyph(string? cls) => cls switch
+    {
+        "vio-low" => "▼", "vio-high" => "▲", "vio-aptLow" => "▽", "vio-aptHigh" => "△", _ => "",
+    };
 
     /// <summary>次に確認する問題の名（職員の問題は「{名}さん {見出し}」）。</summary>
     public static string CreationNextProblem(string? staffName, string heading) =>

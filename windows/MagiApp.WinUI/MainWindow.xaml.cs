@@ -787,7 +787,7 @@ public sealed partial class MainWindow : Window
                 if (r.Staff is int i && r.Day is int j)
                 {
                     var b = new HyperlinkButton { Content = new TextBlock { Text = r.Text, TextWrapping = TextWrapping.Wrap }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, MinHeight = 44 };
-                    b.Click += (_, _) => { after = () => OpenCell(i, j); dialog.Hide(); };
+                    b.Click += (_, _) => { after = () => { if (r.Wish) OpenWishSheet(i, j); else OpenCell(i, j); }; dialog.Hide(); };
                     main = b;
                 }
                 else if (r.Landing is { } l)
@@ -895,8 +895,7 @@ public sealed partial class MainWindow : Window
         if (_tabCache["schedule"] is ScheduleView sv) sv.FocusCell(i, j);
     }
 
-    /// <summary>[Android 3.612.0 思考誘導S3] 今月タブの「ぶつかっている希望」から対象セルへ移る。Android はそのセルのシートを開くが、
-    /// この移植のセル編集はタップ位置を起点に出すため、ここでは勤務表のそのセルへスクロール＋ハイライトまで。</summary>
+    /// <summary>今月タブから対象のセルへ移る（勤務表のそのセルへ送って強調するだけ。シートも開くのは <see cref="OpenCellSheet"/>・<see cref="OpenWishSheet"/>）。</summary>
     internal void OpenCell(int i, int j) => JumpToCell(i, j);
 
     /// <summary>巡回の先頭のように、勤務表のそのセルのシートを開く（Kotlin goTourItem(0)。ステータスの札と人員不足の手伝いの終わりの段が使う）。</summary>
@@ -904,6 +903,13 @@ public sealed partial class MainWindow : Window
     {
         SelectTab("schedule");
         if (_tabCache["schedule"] is ScheduleView sv) sv.OpenCellSheet(i, j);
+    }
+
+    /// <summary>勤務表のそのセルの希望の画面を開く（「ぶつかっている希望」と、つくる前の確認の希望の行から）。</summary>
+    internal void OpenWishSheet(int i, int j)
+    {
+        SelectTab("schedule");
+        if (_tabCache["schedule"] is ScheduleView sv) sv.OpenWishSheet(i, j);
     }
 
     /// <summary>勤務表タブの問題一覧を開く（今月タブの「問題をすべて見る」、Android 3.727.9）。</summary>

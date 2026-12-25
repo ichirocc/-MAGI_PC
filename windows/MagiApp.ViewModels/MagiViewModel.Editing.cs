@@ -501,7 +501,7 @@ public sealed partial class MagiViewModel
         {
             LogOp("W", $"他の案 {i + 1} の適用後の再チェックに失敗: {e.GetType().Name}（盤面は適用済み・違反数は古い可能性）");
             Ui.MessageIsError = true;
-            Ui.Message = $"他の案 {i + 1} を適用しました。違反数の再計算に失敗したため、表示の違反数は未確認です（{FailureWords.Of(e, FailureKind.Engine)}）。設定タブの「いま診断し直す」で数え直せます";
+            Ui.Message = $"他の案 {i + 1} を適用しました。違反数の再計算に失敗したため、表示の違反数は未確認です（{FailureWords.Of(e, FailureKind.Engine)}）。設定タブの「問題がないか調べる」で数え直せます";
         }
     }
 
@@ -2229,7 +2229,7 @@ public sealed partial class MagiViewModel
             {
                 Ui.MessageIsError = true;
                 Ui.Running = OptimizeInFlight();
-                Ui.Message = $"{doneMessage}（問題がないか調べられませんでした: {FailureWords.Of(e, FailureKind.Engine)}。設定タブの「いま診断し直す」で調べ直せます）";
+                Ui.Message = $"{doneMessage}（問題がないか調べられませんでした: {FailureWords.Of(e, FailureKind.Engine)}。設定タブの「問題がないか調べる」で調べ直せます）";
             }
         }
     }

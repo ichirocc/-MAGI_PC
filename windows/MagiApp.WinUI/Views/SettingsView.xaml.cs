@@ -128,7 +128,9 @@ public sealed partial class SettingsView : UserControl
             SearchStrengthCombo.IsEnabled = !ui.Running;
             BackgroundRunButton.IsEnabled = ui.Loaded && !ui.Running;
             AptFairUnguardedToggle.IsOn = ui.AptFairToleranceUnguarded;
-            AptFairUnguardedToggle.IsEnabled = !ui.Running && ui.SearchStrength == SearchStrength.Thorough;
+            var aptFairAllowed = MagiEngine.V6.ObjectiveWeights.AllowsAptFairTolerance();
+            AptFairUnguardedToggle.IsEnabled = !ui.Running && ui.SearchStrength == SearchStrength.Thorough && aptFairAllowed;
+            AptFairUnguardedRow.Note = MagiViewModel.AptFairNote(aptFairAllowed);
 
             var tag = ui.V6Algorithm.ToString();
             var match = AlgorithmCombo.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string?)i.Tag == tag);
@@ -779,6 +781,7 @@ public sealed partial class SettingsView : UserControl
         if (m == MagiEngine.V6.ObjectiveWeights.Method) return;
         _vm.SetObjectiveMethod(m);
         RenderWeightTable();
+        Render();
     }
 
     private void OnAgentAutoToggled(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)

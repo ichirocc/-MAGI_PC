@@ -498,6 +498,11 @@ public sealed partial class MagiViewModel
 
     public const string ObjectiveMethodNote = "優先順位（既定）: 個人の回数・期間の制約を先に、連続の希望・グループの人数・グループ内の偏りを次に、適切回数は最後に直します。必ず守るものは同じです。重み（従来）は前の版と同じ直し方です";
 
+    /// <summary>「容認 6% で重い違反の増加も許す」の説明（Kotlin <c>APT_FAIR_PRIORITY_NOTE</c>／<c>APT_FAIR_UNGUARDED_NOTE</c>）。直す順番が優先順位のときは計算で使わない。</summary>
+    public static string AptFairNote(bool allowed) => allowed
+        ? "じっくりのときだけ、期間の制約などが1件増える手も採ります。測っても良くならなかったので、既定はOFFです"
+        : "直す順番が優先順位のときは使いません（適切回数・偏りの重さは優先順位の重みで決めます）。じっくりの 6% 容認も同じく使いません";
+
     /// <summary>Kotlin <c>setEjectionChain</c> の移植（C# の玉突きはパイプラインだけ＝「しない」「見込みのある所だけ」の 2 択）。保存しない。</summary>
     public static bool EjectionChainOn => PolishGate.EjectionPipelineFocus != EjectionChainPipeline.Focus.OFF;
 

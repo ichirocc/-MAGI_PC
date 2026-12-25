@@ -60,7 +60,7 @@
                                     <ComboBoxItem Content="じっくり" Tag="Thorough" />
                                 </ComboBox>
                             </controls:SettingRow>
-                            <controls:SettingRow Title="容認 6% で重い違反の増加も許す" Note="試験中。じっくりのときだけ、期間の制約などが1件増える手も採ります（測定では効果なし・既定OFF）">
+                            <controls:SettingRow x:Name="AptFairUnguardedRow" Title="容認 6% で重い違反の増加も許す">
                                 <ToggleSwitch x:Name="AptFairUnguardedToggle" OnContent="ON" OffContent="OFF" Toggled="OnAptFairUnguardedToggled" />
                             </controls:SettingRow>
                         </StackPanel>

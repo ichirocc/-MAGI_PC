@@ -97,6 +97,9 @@ public sealed partial class ScheduleView : UserControl
     /// <summary>[Android 3.718.0] 下のパネルの状態（問題一覧／セルの編集）と、編集中のセル・一覧で選んだセル（Kotlin <c>problemList</c>/<c>editingCell</c>/<c>listFocus</c>）。</summary>
     private bool _panelList;
     private (int I, int J)? _panelCell;
+    /// <summary>セルのシートで開いているセル（閉じている間は null）。欄かシートで開いているセルの違反の範囲（何日から何日まで）を、表で枠で示す。</summary>
+    private (int I, int J)? _sheetCell;
+    private Flyout? _sheetFlyout;
     private (int I, int J)? _panelPick;
     private int? _panelPickRow;   // [3.720.0] 問題一覧で押した行（同じマスの別の行と分ける）
     private string? _panelPickFamily;   // [3.721.1] その行の族（作り直し後の行番号ずれを補う）
@@ -845,7 +848,7 @@ public sealed partial class ScheduleView : UserControl
         var body = ProblemPanelBody;
         // 作成中の進み具合の描き直しで、欄の中身を作り直さない（欄はいつも出ているので、ちらつきとスクロールの戻りが見えてしまう）。
         static int Id(object? o) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(o!);
-        if (PanelCache.Same(body, string.Join("|", mode, _panelCell, _panelPick, _panelPickRow, _panelPickFamily, _softOpen, _sidePanel, ui.Running, ui.HasResult, ui.CheckRev, ui.StartDate, ui.Days,
+        if (PanelCache.Same(body, string.Join("|", mode, _panelCell, _panelPick, _panelPickRow, _panelPickFamily, _softOpen, string.Join(',', _vioEnabled), _sidePanel, ui.Running, ui.HasResult, ui.CheckRev, ui.StartDate, ui.Days,
                 Id(ui.Schedule), Id(ui.ViolationCellFamilies), Id(ui.NeedViolations), Id(ui.StaffNames), Id(ui.ShiftSymbols), Id(ui.ShiftColorHex), Id(ui.ShiftTextHex), Id(ui.ManualPins),
                 Id(ui.Wishes), Id(ui.ExtBanned), Id(ui.WishSelfConflicts), ui.Running ? 0 : Id(ui.Breakdown), Id(ui.Display)))) return;
         body.Children.Clear();
@@ -927,7 +930,7 @@ public sealed partial class ScheduleView : UserControl
         ProblemPanelTitle.Foreground = (Brush)Application.Current.Resources["MagiOnSurfaceVariantBrush"];
         ProblemPanelListButton.Content = CellSheetLogic.PanelListButton;
         ProblemPanelListButton.Visibility = ui.HasResult && !ui.Running ? Visibility.Visible : Visibility.Collapsed;
-        var status = _vm.CellStatusFor(i, j, LabelOf);
+        var status = _vm.CellStatusFor(i, j, LabelOf, _vioEnabled);
         var tourAt = items.ToList().FindIndex(t => t.Staff == i && t.Days.Contains(j));
         var causeRow = new StackPanel { Spacing = 6 };
         if (CellSheetLogic.CellSheetBadge(status.Severity, tourAt >= 0 ? tourAt : null, items.Count) is { } badge)
@@ -937,6 +940,8 @@ public sealed partial class ScheduleView : UserControl
             causeRow.Children.Add(chip);
         }
         causeRow.Children.Add(new TextBlock { Text = status.Severity == CellSeverity.None ? _vm.QuietNoteFor(i, j) : status.Cause, TextWrapping = TextWrapping.Wrap });
+        if (status.Severity != CellSeverity.None && _vm.ShortSideCautionFor(i, j, name) is { } caution)
+            causeRow.Children.Add(new TextBlock { Text = caution, TextWrapping = TextWrapping.Wrap });
         body.Children.Add(causeRow);
         var canDo = CellSheetLogic.SheetCanDo(_vm.AllowedByStaff(), i, ui.ShiftSymbols.Count);
         // 担当できるシフトを 3 列のタイルで（色は表のセルと同じ。今の勤務は ✓ と主色の太枠）。
@@ -965,7 +970,7 @@ public sealed partial class ScheduleView : UserControl
             picks.Children.Add(b);
         }
         // [Android 3.727.9 画面案] 関係する日の札と「直す手」（このセルだけを変えて必須が減る最善の 1 手、押すとすぐ当てる＝元に戻せる）。
-        var partners = status.Severity == CellSeverity.Hard ? _vm.ViolationPartnerDaysFor(i, j) : Array.Empty<int>();
+        var partners = status.Severity != CellSeverity.None ? _vm.ViolationPartnerDaysFor(i, j) : Array.Empty<int>();
         var related = partners.Append(j).Distinct().OrderBy(d => d).ToList();
         if (related.Count >= 2)
         {
@@ -1104,6 +1109,8 @@ public sealed partial class ScheduleView : UserControl
         _countBadges = GridDisplayMarks.CountBadges(ui, _vioEnabled);
         var c1Marks = GridDisplayMarks.C1DisplayMarks(ui);
         var c1Band = GridDisplayMarks.C1Band(ui, _vioEnabled, staffCount, dayCount);
+        var openCell = _sheetCell ?? _panelCell;
+        var openRange = openCell is { } oc ? _vm.ViolationRange(oc.I, oc.J) : null;
         var highContrast = _a11ySettings.HighContrast;
         _c1Stuck = GridDisplayMarks.C1Stuck(ui);
         // セルごとに引き直さない（色の文字列の解釈・輝度の計算・資源の検索は描画 1 回に 1 度）。
@@ -1283,11 +1290,12 @@ public sealed partial class ScheduleView : UserControl
             if (vioBrush is not null) { cell.DashBrush = vioBrush; cell.CornerBrush = vioBrush; }
             // [集中モード] 違反・未反映希望・注目セル以外を淡色に沈める（非表示にはしない＝被覆の文脈は残す）。
             var unreflectedWish = ui.Wishes.TryGetValue(key, out var wk0) && wk0 != k;
-            var cellFocused = _focusCell is { } fc0 && fc0.I == i && fc0.J == j;
+            var inOpenRange = openRange is { } span && openCell!.Value.I == i && j >= span.Start && j <= span.End;
+            var cellFocused = inOpenRange || (_focusCell is { } fc0 && fc0.I == i && fc0.J == j);
             var dimmed = _focusMode && vioClass is null && !unreflectedWish && !cellFocused;
             // [違反箇所へのジャンプ] 注目セルは一時的に主色の太枠へ差し替える（FocusCell 参照。
             // Kotlin原本は cs.primary、旧実装のDodgerBlueは原本に無い独自色だったため差し替え）。
-            var isFocused = (_focusCell is { } fc && fc.I == i && fc.J == j) || (_kbCell is { } kc && kc.I == i && kc.J == j);
+            var isFocused = cellFocused || (_kbCell is { } kc && kc.I == i && kc.J == j);
             // 淡い塗りなので、輪郭は引かない（ほぼ全部のマスに付いて格子になる。Android 3.727.174）。ハイコントラストだけ引く。
             switch (A11y.CellBorderOf(isFocused, thickness.Left > 0, highContrast))
             {
@@ -1416,7 +1424,7 @@ public sealed partial class ScheduleView : UserControl
                     var brush = VioTint(ui, vioClass);
                     var (si, sk, sc, sv) = (i, k, count, vioClass);
                     Action<FrameworkElement>? onClick = vioClass is null ? null : _ => ShowStaffTallyDetail(ui, si, sk, sc, sv!);
-                    plan.Add(i + 1, k + 1, count.ToString(), header: false, tint: brush, onClick: onClick, clickKey: vioClass);
+                    plan.Add(i + 1, k + 1, CellSheetLogic.TallyCountGlyph(vioClass) + count, header: false, tint: brush, onClick: onClick, clickKey: vioClass);
                 }
             }
             // 「計（期間）」: そのシフトに人員不足▼・過剰▲の日があれば日数を添え、タップで日の一覧（Kotlin TallyCard と同じ）。
@@ -2310,6 +2318,18 @@ public sealed partial class ScheduleView : UserControl
         DispatcherQueue.TryEnqueue(() => ShowCellEditor((FrameworkElement?)_focusCellElement ?? HardListButton, i, j));
     }
 
+    /// <summary>勤務表のそのセルへ送って、希望の画面を開く（「ぶつかっている希望」の行から。Kotlin は sheetMode=1 で開く）。</summary>
+    internal void OpenWishSheet(int i, int j)
+    {
+        if (_sidePanel && !_vm.Ui.Running) _panelCell = (i, j);
+        FocusCell(i, j);
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            _cellSheetExpanded = true;
+            ShowCellEditor(_sidePanel ? ProblemPanel : (FrameworkElement?)_focusCellElement ?? HardListButton, i, j, 1);
+        });
+    }
+
     private void ShowShortageFixFlyout(FrameworkElement anchor, int day, int shift)
     {
         // [2026-09-02, 配線] EditBlockedNow。ShowCellEditor と同じ理由＝ SetCell を呼ぶ入口はここも同じで、
@@ -2797,6 +2817,18 @@ public sealed partial class ScheduleView : UserControl
     /// 右上の角に印）→ ③ 影響を確認して適用。選んだだけでは反映しない。希望どおりのセルに違反があれば「他の人で補う（推奨）」を先に出す。
     /// </summary>
     /// <param name="step">割当（mode 0）の段: 0＝問題を確認、1＝自分で勤務を選ぶ、2＝影響を確認して適用（<paramref name="pickTo"/> へ変える）。</param>
+    /// <summary>希望の画面で拡張希望の指定日を開いたとき（シフトのボタンは押せない）: 理由と、拡張希望を見直せる希望の登録への行き先（Kotlin <c>ExtWishDayRow</c>）。</summary>
+    private FrameworkElement ExtWishDayRow(IReadOnlyList<string> kigou, int i, int j, Action hide)
+    {
+        var row = new StackPanel { Spacing = 4 };
+        row.Children.Add(new TextBlock { Text = CellSheetLogic.ExtWishDayNote(kigou), FontSize = 14, TextWrapping = TextWrapping.Wrap });
+        if (_goEditLanding is null) return row;
+        var go = new Button { Content = CellSheetLogic.WishDayButton(DayText.Short(_vm.Ui.StartDate, j)), MinHeight = 48 };
+        go.Click += (_, _) => { hide(); _goEditLanding(new EditLanding(0, null, WishStaff: i, Day: j), null); };
+        row.Children.Add(go);
+        return row;
+    }
+
     private void ShowCellEditor(FrameworkElement anchor, int i, int j, int mode = 0, int step = 0, int? pickTo = null)
     {
         if (_vm.EditBlockedNow()) return;
@@ -2807,7 +2839,7 @@ public sealed partial class ScheduleView : UserControl
         int? wish = ui.Wishes.TryGetValue($"{i},{j}", out var w) ? w : null;
         string Sym(int? k) => k is { } kk && kk >= 0 && kk < ui.ShiftSymbols.Count ? ui.ShiftSymbols[kk] : "—";
         var name = i < ui.StaffNames.Count ? ui.StaffNames[i] : $"#{i}";
-        var status = _vm.CellStatusFor(i, j, LabelOf);
+        var status = _vm.CellStatusFor(i, j, LabelOf, _vioEnabled);
         var dilemma = CellSheetLogic.IsWishDilemma(wish, cur, status.Severity);
         var relax = _vm.RelaxTrialFor();
         var handoff = CellSheetLogic.RelaxHandoffOf(relax?.Result, ui.RelaxSearching, _vm.RelaxNoWall(), i, j, _vm.RelaxStopped(), _vm.RelaxUnavailable(), _vm.RelaxFailed());
@@ -2826,7 +2858,13 @@ public sealed partial class ScheduleView : UserControl
         var flyout = new Flyout { XamlRoot = anchor.XamlRoot, Content = sheetBody };
         var reopening = false;
         void Reopen(int ni, int nj, int m, int st = 0, int? to = null) { reopening = true; flyout.Hide(); ShowCellEditor(anchor, ni, nj, m, st, to); }
-        flyout.Closed += (_, _) => { if (!reopening) _cellSheetExpanded = false; };
+        flyout.Closed += (_, _) =>
+        {
+            if (!reopening) _cellSheetExpanded = false;
+            if (!reopening && ReferenceEquals(_sheetFlyout, flyout)) { _sheetFlyout = null; _sheetCell = null; _renderCoalescer.Request(); }
+        };
+        _sheetFlyout = flyout;
+        if (_sheetCell != (i, j)) { _sheetCell = (i, j); _renderCoalescer.Request(); }
 
         // 見出し行の［↶ 元に戻す］（Kotlin CellEditSheet の SheetUndoButton）。有効条件は下部バーと同じ（CanUndo かつ実行中でない）。
         //   戻すと盤面が変わるのでシートを開き直す。
@@ -2954,6 +2992,7 @@ public sealed partial class ScheduleView : UserControl
             }
             var picks = CellSheetLogic.PeekShifts(_vm.SheetShifts(), canDo, cur, wish).Take(CellSheetLogic.PeekPickCount((int)peek.MaxWidth - 32)).ToList();
             var zc = _vm.ZeroCapShiftsFor(i);
+            var peekExt = mode == 1 ? CellSheetLogic.ExtWishDayKigou(_vm.ExtWishViews(), i, j, ui.ShiftSymbols) : null;
             var marks = new Dictionary<int, TextBlock>();
             foreach (var k in ui.LeftHand ? Enumerable.Reverse(picks) : picks)
             {
@@ -2967,7 +3006,7 @@ public sealed partial class ScheduleView : UserControl
                 var mk = new TextBlock { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
                 g.Children.Add(mk);
                 marks[k] = mk;
-                var b = new Button { Content = g, MinHeight = 48, Width = 56, Padding = new Thickness(2), Margin = new Thickness(0, 0, 6, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(sbg), BorderThickness = new Thickness(sel ? 4 : 1) };
+                var b = new Button { Content = g, IsEnabled = peekExt is null, MinHeight = 48, Width = 56, Padding = new Thickness(2), Margin = new Thickness(0, 0, 6, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(sbg), BorderThickness = new Thickness(sel ? 4 : 1) };
                 var kk = k;
                 b.Click += (_, _) =>
                 {
@@ -2982,6 +3021,7 @@ public sealed partial class ScheduleView : UserControl
             more.Click += (_, _) => { _cellSheetExpanded = true; Reopen(i, j, mode); };
             acts.Children.Add(more);
             peek.Children.Add(extra);
+            if (peekExt is not null) peek.Children.Add(ExtWishDayRow(peekExt, i, j, flyout.Hide));
             peek.Children.Add(acts);
             // 主ボタンはシフト行の下に全幅で 1 つ（S-3・INV-09）。押すとこのセルの変更案の一覧を開いた状態で広げる（INV-01）。
             if (CellSheetLogic.PeekSearchAction(mode, status.Severity) is { } searchLabel)
@@ -3020,10 +3060,11 @@ public sealed partial class ScheduleView : UserControl
         //   段の切替はシートを開き直す（Reopen）＝ほかの切替（割当/希望・前日/翌日）と同じ形。
         // このセルが足りない側（当日の自分の勤務の不足・自分の回数の不足）の族は、このセルの問題として赤で出さない。
         var shortSide = _vm.CellShortSideFamilies(i, j);
-        var fams = _vm.CellProblemFamilies(i, j).Select(f => f.StartsWith("vio-", StringComparison.Ordinal) ? f[4..] : f).Where(f => !shortSide.Contains(f)).ToList();
+        var fams = _vm.CellProblemFamilies(i, j).ToList();
         var pinned = ui.ManualPins.Contains($"{i},{j}");
         var left = ui.LeftHand;
         var zeroCaps = _vm.ZeroCapShiftsFor(i);
+        var extKigou = mode == 1 ? CellSheetLogic.ExtWishDayKigou(_vm.ExtWishViews(), i, j, ui.ShiftSymbols) : null;
         var marksByShift = new Dictionary<int, TextBlock>();
         var dilemmaChoice = mode == 2 ? 2 : 0;
         if (mode == 2) mode = 0;
@@ -3040,6 +3081,7 @@ public sealed partial class ScheduleView : UserControl
         // シフトのボタン（② 自分で勤務を選ぶ・希望の画面）。割当では選ぶと ③ 影響の確認へ（この時点では反映しない）。
         void AddShiftGrid()
         {
+            if (extKigou is not null) panel.Children.Add(ExtWishDayRow(extKigou, i, j, flyout.Hide));
             var grid = new Grid { ColumnSpacing = 8, RowSpacing = 8 };
             for (var c = 0; c < CellSheetLogic.Columns; c++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var slots = CellSheetLogic.Slots(_vm.SheetShifts(), canDo, left);
@@ -3063,7 +3105,7 @@ public sealed partial class ScheduleView : UserControl
                     var btn = new Button
                     {
                         Content = content, MinHeight = 52, Padding = new Thickness(4), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                        Background = new SolidColorBrush(sbg), BorderThickness = new Thickness(sel ? 4 : 1), IsEnabled = mode == 1 || sl.CanDo,
+                        Background = new SolidColorBrush(sbg), BorderThickness = new Thickness(sel ? 4 : 1), IsEnabled = mode == 1 ? extKigou is null : sl.CanDo,
                     };
                     var kk = k;
                     btn.Click += (_, _) =>
@@ -3108,7 +3150,7 @@ public sealed partial class ScheduleView : UserControl
             var shortCaution = _vm.ShortSideCautionFor(i, j, name);
             if (shortCaution is not null) problemPanel.Children.Add(Body(shortCaution));
             if (fams.Count == 0 && shortCaution is null) problemPanel.Children.Add(Body($"{_vm.QuietNoteFor(i, j)}。"));
-            var partnersNow = status.Severity == CellSeverity.Hard ? _vm.ViolationPartnerDaysFor(i, j) : Array.Empty<int>();
+            var partnersNow = status.Severity != CellSeverity.None ? _vm.ViolationPartnerDaysFor(i, j) : Array.Empty<int>();
             if (CellSheetLogic.SequenceLine(_vm.Ui.StartDate, _vm.Ui.Schedule[i], partnersNow.Append(j).Distinct().ToList(), _vm.Ui.ShiftSymbols) is { } seq)
                 problemPanel.Children.Add(Body(seq));
         }
@@ -3193,7 +3235,7 @@ public sealed partial class ScheduleView : UserControl
                 statusBox.Children.Add(new TextBlock { Text = status.Text, TextWrapping = TextWrapping.Wrap, MaxLines = 2 });
                 panel.Children.Add(statusBox);
             }
-            var partners = status.Severity == CellSeverity.Hard ? _vm.ViolationPartnerDaysFor(i, j) : Array.Empty<int>();
+            var partners = status.Severity != CellSeverity.None ? _vm.ViolationPartnerDaysFor(i, j) : Array.Empty<int>();
             // [3.714.0] 問題が 1 つでも説明の文は「詳しく見る」の中（主は「変更案を探す」＝これは文字ボタン）。
             if (mode == 0 && fams.Count >= 1)
             {
@@ -3409,8 +3451,8 @@ public sealed partial class ScheduleView : UserControl
         void RefreshEvaluated()
         {
             if (cts.IsCancellationRequested) return;
-            status = _vm.CellStatusFor(i, j, LabelOf);
-            fams = _vm.CellProblemFamilies(i, j).Select(f => f.StartsWith("vio-", StringComparison.Ordinal) ? f[4..] : f).ToList();
+            status = _vm.CellStatusFor(i, j, LabelOf, _vioEnabled);
+            fams = _vm.CellProblemFamilies(i, j).ToList();
             if (refreshMode == 0 && refreshStep == 0) { FillProblem(); FillCounts(); }
             if (refreshMode == 1) ctxText.Text = CtxLine();
             if (showMarks) _ = FillMarksAsync();

@@ -45,6 +45,21 @@ public class DisplaySnapshotTest
         Assert.Equal(CellSeverity.None, snap.CellMarkAt(-1, -1).Severity);
     }
 
+    /// <summary>人が足りない勤務に入っている人のセルは、必須違反の原因ではない＝赤にせず「必要な勤務です」と言う。</summary>
+    [Fact]
+    public void shortSideCellIsNotShownAsAViolationOfThatPerson()
+    {
+        var ui = NewUi();
+        var k = S[0][0];
+        var vm = new MagiViewModel { _state = St, _currentSchedule = S };
+        vm.Ui.Schedule = ui.Schedule; vm.Ui.StaffNames = St.StaffList.Select(x => x.Name).ToList(); vm.Ui.ShiftSymbols = St.Shifts.Select(x => x.Kigou).ToList();
+        vm.Ui.StartDate = St.StartDate;
+        vm.Ui.NeedFamilies = new Dictionary<string, IReadOnlyList<string>> { [$"{k},0"] = new[] { "vio-covU" } };
+        Assert.Empty(vm.CellProblemFamilies(0, 0));
+        Assert.Equal(CellSeverity.None, vm.CellStatusFor(0, 0, Label).Severity);
+        Assert.StartsWith($"{St.StaffList[0].Name}さんの{St.Shifts[k].Kigou}は必要な勤務です", vm.QuietNoteFor(0, 0));
+    }
+
     [Fact]
     public void hardTextEqualsUnitTotalsAndDisplayHardTextReadsIt()
     {

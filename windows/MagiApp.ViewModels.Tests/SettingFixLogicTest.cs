@@ -171,6 +171,20 @@ public class SettingFixLogicTest
     }
 
     [Fact]
+    public void StaleRangeFixDoesNotOverwriteWhatTheUserJustFixed()
+    {
+        var s = DemandState(2);
+        var issue = new SettingIssue(IssueKind.Range, "x", "x", "x", Action: SettingFixAction.ZeroRangeLo, ActionLabel: "x", RangeKey: "0,1", NewLo: "0");
+        MagiState With(Range r) => s with { StaffRange = new Dictionary<string, Range> { ["0,1"] = r } };
+        // 診断時は下限 3。そのあと利用者が 0 へ直した＝「下限を0にする」を押しても何も変えない。
+        Assert.Null(SettingFixLogic.Apply(With(new Range("0", "5")), issue));
+        // まだ下限 3 > 0 のままなら直す。上限は触らない。
+        Assert.Equal(new Range("0", "5"), SettingFixLogic.Apply(With(new Range("3", "5")), issue)!.StaffRange["0,1"]);
+        // 設定が消えていたら空の設定を作らない。
+        Assert.Null(SettingFixLogic.Apply(s with { StaffRange = new Dictionary<string, Range>() }, issue));
+    }
+
+    [Fact]
     public void StaleWishIsNotRemovedWhenTheWishChangedAfterDiagnosis()
     {
         var issue = new SettingIssue(IssueKind.Wish, "X 8/1", "p", "f", Action: SettingFixAction.RemoveWish, WishKey: "0,0", WishShift: 1);

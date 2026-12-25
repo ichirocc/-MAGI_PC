@@ -9,7 +9,14 @@ public sealed partial class MagiViewModel
         m.TryGetValue(key, out var v) ? v : Array.Empty<string>();
 
     /// <summary>1 行の状態（このセルの族＋c1 の表示アンカー、今のシフトの人員、この職員の今のシフトの回数）。</summary>
-    public CellStatus CellStatusFor(int i, int j, Func<string, string> labelOf)
+    /// <paramref name="vioEnabled"/>＝表の絞り込み（渡すと、隠している種類の違反なら表に印が無い理由を添える）。
+    public CellStatus CellStatusFor(int i, int j, Func<string, string> labelOf, IReadOnlySet<string>? vioEnabled = null)
+    {
+        var status = CellStatusOf(i, j, labelOf);
+        return vioEnabled is null ? status : CellSheetLogic.WithHiddenMarkNote(status, CellProblemFamilies(i, j), vioEnabled);
+    }
+
+    private CellStatus CellStatusOf(int i, int j, Func<string, string> labelOf)
     {
         var st = _state;
         var sched = _currentSchedule;
@@ -20,16 +27,12 @@ public sealed partial class MagiViewModel
         return CellSheetLogic.StatusLine(st, ScheduleUtil.CachedProblem(st), sched, i, j, fams, labelOf);
     }
 
-    /// <summary>このセルに重なった問題の族（重い順。状態の 1 行・問題の選択が共有）。</summary>
+    /// <summary>このセルに重なった問題の族（重い順、足りない側を除く。状態の 1 行・問題の選択・詳しくが共有）。</summary>
     public IReadOnlyList<string> CellProblemFamilies(int i, int j)
     {
         var sched = _currentSchedule;
         if (sched is null || i < 0 || i >= sched.Length || j < 0 || j >= sched[i].Length) return Array.Empty<string>();
-        var cur = sched[i][j];
-        return CellSheetLogic.StatusFamilies(
-            CellSheetLogic.SheetCellClasses(GridDisplayMarks.DisplayCellClasses(Ui, $"{i},{j}", GridDisplayMarks.C1DisplayMarks(Ui)), C1ShortageAt(i, j) is not null),
-            cur >= 0 ? FamiliesAt(Ui.NeedFamilies, $"{cur},{j}") : Array.Empty<string>(),
-            cur >= 0 ? FamiliesAt(Ui.CountFamilies, $"{i},{cur}") : Array.Empty<string>());
+        return DisplaySnapshots.CellMarkFamilies(Ui, i, j, GridDisplayMarks.C1DisplayMarks(Ui));
     }
 
     /// <summary>
@@ -105,9 +108,10 @@ public sealed partial class MagiViewModel
         return s => memo.TryGetValue(s, out var v) ? v : memo[s] = CellSheetLogic.ResolvesAtCell(st, sched, before, s.Ops, i, j, family);
     }
 
-    /// <summary>違反の印が無いセル (i, j) に出す 1 行（前後の日の並びをこの日が途切れさせていればそれを言う）。</summary>
+    /// <summary>違反の印が無いセル (i, j) に出す 1 行（足りない側ならその注意、前後の日の並びをこの日が途切れさせていればそれを言う）。</summary>
     public string QuietNoteFor(int i, int j)
     {
+        if (ShortSideCautionFor(i, j, i >= 0 && i < Ui.StaffNames.Count ? Ui.StaffNames[i] : $"#{i}") is { } caution) return caution;
         var st = _state;
         var sched = _currentSchedule;
         var line = st is null || sched is null || i < 0 || i >= sched.Length || j < 0 || j >= sched[i].Length ? null
@@ -169,12 +173,7 @@ public sealed partial class MagiViewModel
         var st = _state;
         var sched = _currentSchedule;
         if (st is null || sched is null || i < 0 || i >= sched.Length || j < 0 || j >= sched[i].Length) return Array.Empty<string>();
-        var cur = sched[i][j];
-        var fams = CellSheetLogic.StatusFamilies(
-            CellSheetLogic.SheetCellClasses(GridDisplayMarks.DisplayCellClasses(Ui, $"{i},{j}", GridDisplayMarks.C1DisplayMarks(Ui)), C1ShortageAt(i, j) is not null),
-            cur >= 0 ? FamiliesAt(Ui.NeedFamilies, $"{cur},{j}") : Array.Empty<string>(),
-            cur >= 0 ? FamiliesAt(Ui.CountFamilies, $"{i},{cur}") : Array.Empty<string>());
-        return CellSheetLogic.CellDetailLines(st, ScheduleUtil.CachedProblem(st), sched, i, j, fams, labelOf);
+        return CellSheetLogic.CellDetailLines(st, ScheduleUtil.CachedProblem(st), sched, i, j, CellProblemFamilies(i, j), labelOf);
     }
 
     /// <summary>ボタンに出すシフト（誰か 1 人でも担当できるもの）。</summary>

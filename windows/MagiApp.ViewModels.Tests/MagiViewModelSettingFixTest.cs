@@ -162,7 +162,7 @@ public class MagiViewModelSettingFixTest
     }
 
     [Fact]
-    public void ApplySettingFixZeroRangeLoDefaultsToEmptyRangeWhenKeyAbsent()
+    public void ApplySettingFixZeroRangeLoDoesNotCreateARangeWhenKeyAbsent()
     {
         var st = MinimalState.Build();
         var vm = new MagiViewModel { _state = st };
@@ -172,9 +172,7 @@ public class MagiViewModelSettingFixTest
 
         vm.ApplySettingFix(issue);
 
-        var r = vm._state!.StaffRange["0,1"];
-        Assert.Equal("0", r.Lo);
-        Assert.Equal("", r.Hi);
+        Assert.False(vm._state!.StaffRange.ContainsKey("0,1"));
     }
 
     // ===================================================================
