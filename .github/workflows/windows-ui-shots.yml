@@ -1,6 +1,6 @@
 name: Windows Port - UI Screenshots
 
-# WinUI の画面は Linux で動かせないので、Windows ランナーで起動して 5 画面を撮り、成果物 ui-shots に置く。
+# WinUI の画面は Linux で動かせないので、Windows ランナーで起動して 4 画面を撮り、成果物 ui-shots に置く。
 # 起動しない・画面を開くと落ちる変更もここで赤になる。
 
 on:

@@ -1,4 +1,4 @@
-﻿# 画面の見た目の確認: unpackaged の exe を起動し、左の画面切り替えと編集・設定の一覧を順に選んで、画面を PNG に撮る（windows-ui-shots.yml が使う）。
+﻿# 画面の見た目の確認: unpackaged の exe を起動し、左の画面切り替えと条件・設定の一覧を順に選んで、画面を PNG に撮る（windows-ui-shots.yml が使う）。
 param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$State, [Parameter(Mandatory)][string]$Out, [int]$Width = 1920, [int]$Height = 1080, [int]$Scale = 100)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Windows.Forms, System.Drawing
@@ -100,9 +100,9 @@ function Test-ListPick([string]$list, [string]$combo) {
 
 Shot "00_start"; Stop-IfDead "start"
 $pages = [ordered]@{
-    "ホーム" = @(); "勤務表" = @(); "分析" = @()
-    "編集" = @("対象の月", "希望シフト", "日別の必要人数", "職員", "個人別の回数", "全体の確認・日数", "① シフト", "①② グループ・スキル", "① 担当できるシフト", "③ 適切回数", "④⑤ ルール")
-    "設定" = @("計算", "表示", "データ", "詳細設定（上級者向け）", "ログ")
+    "今月" = @(); "勤務表" = @()
+    "条件" = @("対象の月", "希望シフト", "日別の必要人数", "職員", "個人別の回数", "全体の確認・日数", "① シフト", "①② グループ・スキル", "① 担当できるシフト", "③ 適切回数", "④⑤ ルール")
+    "設定" = @("データ", "計算", "表示", "詳細設定（上級者向け）", "ログ")
 }
 $lists = @{ "職員" = @("StaffListView", "StaffCombo"); "① シフト" = @("ShiftListView", "MasterShiftCombo"); "①② グループ・スキル" = @("GroupListView", "MasterGroupCombo") }
 $n = 1
@@ -138,8 +138,15 @@ function Expect([string]$what, [string]$want, [string]$got) {
     if ($want -ne $got) { Write-Host "::error::マウスだけの入力が違います: $what"; $script:failed = $true }
 }
 
+function Invoke-Named([string]$name) {
+    $el = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::NameProperty, $name))
+    if (-not $el) { Write-Host "::warning::not found: $name"; return $false }
+    $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3
+    return $true
+}
+
 # 下書きを作って勤務表が変わったあとの画面と、セルを選んだときの欄も見る。
-$null = Pick "ホーム"
+$null = Pick "今月"
 $win = (Get-MainWindow)
 $draft = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::NameProperty, "希望と期間の制約で下書きをつくる"))
 if ($draft) {
@@ -147,7 +154,8 @@ if ($draft) {
     Start-Sleep 2
     $yes = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::NameProperty, "置き換える"))
     if ($yes) { $yes.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
-    Start-Sleep 25; Stop-IfDead "draft"; Shot "90_home_after"; Dump "ホーム（下書きのあと）"
+    Start-Sleep 25; Stop-IfDead "draft"; Shot "90_home_after"; Dump "今月（下書きのあと）"
+    if (Invoke-Named "くわしい診断") { Stop-IfDead "detail"; Dump "今月（くわしい診断を開いた）"; Shot "90_detail"; $null = Invoke-Named "くわしい診断" }
     foreach ($key in "^z", "^y") {
         [System.Windows.Forms.SendKeys]::SendWait($key); Start-Sleep 3
         $redo = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::AutomationIdProperty, "RedoButton"))
@@ -158,12 +166,6 @@ if ($draft) {
 $null = Pick "勤務表"; Stop-IfDead "schedule after draft"
 $isCell = New-Object System.Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([System.Windows.Automation.ControlType]::DataItem)
 $cell = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, $isCell) | Where-Object { $_.Current.Name -like "*Enterで変更" } | Select-Object -Index 3
-function Invoke-Named([string]$name) {
-    $el = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::NameProperty, $name))
-    if (-not $el) { Write-Host "::warning::not found: $name"; return $false }
-    $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3
-    return $true
-}
 if ($cell) {
     $r = $cell.Current.BoundingRectangle
     $at = $A::FromPoint((New-Object System.Windows.Point ($r.X + $r.Width / 2), ($r.Y + $r.Height / 2)))
@@ -189,7 +191,7 @@ if ($cell) {
 }
 
 # 道具のヒントや一覧が開いて閉じたあとは部品の一覧が空になることがあるので、マウスの確認はほかの画面を見終えてから行う。
-if ((Pick "編集") -and (Pick "③ 適切回数")) {
+if ((Pick "条件") -and (Pick "③ 適切回数")) {
     Click-Part "id" "GroupRangeLoBox"; Dump "数字を押して選ぶ"; Shot "80_pick"; Click-Part "name" "12"
     Expect "下限" "12" (Text-Of "GroupRangeLoBox")
 }
@@ -217,7 +219,7 @@ if (Pick "④⑤ ルール") {
 if (Invoke-Named "▶ 再作成する") {
     $null = Invoke-Named "再作成"   # つくる前の確認のダイアログ
     Start-Sleep 15; Stop-IfDead "running"; Shot "92_running"; Dump "作成中（勤務表）"
-    foreach ($page in "ホーム", "分析", "編集", "設定") { $null = Pick $page; Stop-IfDead "running / $page"; Shot "93_running"; Dump "作成中（$page）" }
+    foreach ($page in "今月", "条件", "設定") { $null = Pick $page; Stop-IfDead "running / $page"; Shot "93_running"; Dump "作成中（$page）" }
 }
 Stop-Process -Id $watch.Id -Force -ErrorAction SilentlyContinue
 if (-not $p.HasExited) { Stop-Process -Id $p.Id }
