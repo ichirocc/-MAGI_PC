@@ -12,6 +12,9 @@ Copy-Item $State (Join-Path $data "magi_autosave.json") -Force
 $p = Start-Process $Exe -PassThru
 Start-Sleep 15
 $p.Refresh(); Write-Host "started: responding=$($p.Responding) cpu=$($p.CPU)"
+# 起動に失敗するとエラーの窓だけが残り、プロセスは動いたままになる。
+$startLog = Join-Path $data "startup_error.log"
+if (Test-Path $startLog) { Get-Content $startLog -Encoding UTF8 | Select-Object -Last 80 | Write-Host; Stop-Process -Id $p.Id -Force; throw "the app failed to start" }
 # 画面が固まると下の操作は戻ってこない。別プロセスで見張り、固まったら画面のスレッドの居場所を残して終わらせる。
 $watch = Start-Process powershell -PassThru -NoNewWindow -ArgumentList "-NoProfile", "-Command", "Start-Sleep 360; dotnet-stack report -p $($p.Id); Stop-Process -Id $($p.Id) -Force"
 
@@ -49,7 +52,7 @@ function Pick([string]$name) {
     $isName = New-Object System.Windows.Automation.PropertyCondition $A::NameProperty, $name
     $win = (Get-MainWindow)
     $el = if ($win) { $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.AndCondition $isItem, $isName)) }
-    if (-not $el) { Write-Host "::warning::not found: $name"; return $false }
+    if (-not $el) { Write-Host "::error::not found: $name"; $script:failed = $true; return $false }
     try { $el.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() }
     catch { Write-Host "::error::$name を開けません: $($_.Exception.InnerException)"; $script:failed = $true; return $false }
     Start-Sleep 3
