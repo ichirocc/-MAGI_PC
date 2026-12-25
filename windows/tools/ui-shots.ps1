@@ -12,9 +12,9 @@ Copy-Item $State (Join-Path $data "magi_autosave.json") -Force
 $p = Start-Process $Exe -PassThru
 Start-Sleep 15
 $p.Refresh(); Write-Host "started: responding=$($p.Responding) cpu=$($p.CPU)"
-# 起動に失敗するとエラーの窓だけが残り、プロセスは動いたままになる。
+# 起動に失敗するとエラーの窓だけが残り、プロセスは動いたままになる。窓が出れば記録に「ウィンドウ表示」が残る。
 $startLog = Join-Path $data "startup_error.log"
-if (Test-Path $startLog) { Get-Content $startLog -Encoding UTF8 | Select-Object -Last 80 | Write-Host; Stop-Process -Id $p.Id -Force; throw "the app failed to start" }
+if (-not (Test-Path $startLog) -or -not ((Get-Content $startLog -Encoding UTF8 -Raw) -match "ウィンドウ表示")) { Get-Content $startLog -Encoding UTF8 -ErrorAction SilentlyContinue | Select-Object -Last 80 | Write-Host; Stop-Process -Id $p.Id -Force; throw "the app failed to start" }
 # 画面が固まると下の操作は戻ってこない。別プロセスで見張り、固まったら画面のスレッドの居場所を残して終わらせる。
 $watch = Start-Process powershell -PassThru -NoNewWindow -ArgumentList "-NoProfile", "-Command", "Start-Sleep 360; dotnet-stack report -p $($p.Id); Stop-Process -Id $($p.Id) -Force"
 
