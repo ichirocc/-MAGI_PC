@@ -166,7 +166,7 @@
             </Border>
 
             </StackPanel>
-            <StackPanel Spacing="20">
+            <StackPanel x:Name="SideColumn" Spacing="20">
             <StackPanel x:Name="AlternativesPanel" Style="{StaticResource MagiCardStackStyle}">
                 <TextBlock Text="他の案" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
                 <TextBlock x:Name="AlternativesWorseText" TextWrapping="Wrap" FontSize="14" Opacity="0.8" />

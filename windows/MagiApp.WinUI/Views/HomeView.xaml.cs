@@ -83,7 +83,7 @@ public sealed partial class HomeView : UserControl
     /// <summary>直らない理由の説明（操作の助言・人員の原因）を渡す。画面では下半分の「くわしい診断」の中に出す。中身は引き続きここが描く。</summary>
     internal UIElement DetachDiagnosis()
     {
-        ((Panel)DiagPanel.Parent).Children.Remove(DiagPanel);
+        SideColumn.Children.Remove(DiagPanel);   // 画面に載る前は DiagPanel.Parent が null
         return DiagPanel;
     }
 
