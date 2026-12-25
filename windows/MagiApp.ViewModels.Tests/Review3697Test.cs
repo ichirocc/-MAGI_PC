@@ -8,11 +8,10 @@ public class Review3697Test
     [Fact]
     public void UiLinesUseTheFixedWords()
     {
-        Assert.Equal("画面: ホーム", UiLine(new UiOp.Tab(0)));
+        Assert.Equal("画面: 今月", UiLine(new UiOp.Tab(0)));
         Assert.Equal("画面: 勤務表", UiLine(new UiOp.Tab(1)));
-        Assert.Equal("画面: 編集", UiLine(new UiOp.Tab(2)));
-        Assert.Equal("画面: 分析", UiLine(new UiOp.Tab(3)));
-        Assert.Equal("画面: 設定", UiLine(new UiOp.Tab(4)));
+        Assert.Equal("画面: 条件", UiLine(new UiOp.Tab(2)));
+        Assert.Equal("画面: 設定", UiLine(new UiOp.Tab(3)));
         Assert.Equal("巡回 開始: 必須違反 5か所", UiLine(new UiOp.TourStart(5)));
         Assert.Equal("巡回 終了: 3/5", UiLine(new UiOp.TourEnd(2), tourTotal: 5));
         Assert.Equal("作成前の確認: 開く", UiLine(new UiOp.PreRunOpen()));

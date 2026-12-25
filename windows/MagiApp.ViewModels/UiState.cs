@@ -127,10 +127,10 @@ public sealed partial class UiState : ObservableObject
 
     /// <summary>[Android 3.612.0 思考誘導S4] 直近の実行で長く改善せず採用盤面にも残った必須族（盤面を変えたら空）。</summary>
     [ObservableProperty] private IReadOnlyList<string> stalledHardFamilies = Array.Empty<string>();
-    [ObservableProperty] private V6FinalPort.StopSummary? stopSummary;   // [3.643.0] 直近の実行がどう終わったか（ホームの説明行）。結果が無効になる操作で null
+    [ObservableProperty] private V6FinalPort.StopSummary? stopSummary;   // [3.643.0] 直近の実行がどう終わったか（今月タブの説明行）。結果が無効になる操作で null
     /// <summary>採用した勤務表の根拠（証明済みの最少・重みのギャップ）。<see cref="StopSummary"/> と同じ寿命＝そちらを変えると消えるので、入れるのは後。</summary>
     [ObservableProperty] private V6FinalPort.BoundSummary? boundSummary;
-    /// <summary>必須違反の原因の組（分析タブの札）。<see cref="StopSummary"/> と同じ寿命。</summary>
+    /// <summary>必須違反の原因の組（今月タブの札）。<see cref="StopSummary"/> と同じ寿命。</summary>
     [ObservableProperty] private IReadOnlyList<HardCauseText.Block> hardCauses = Array.Empty<HardCauseText.Block>();
     partial void OnStopSummaryChanged(V6FinalPort.StopSummary? value) { BoundSummary = null; HardCauses = Array.Empty<HardCauseText.Block>(); }
     /// <summary>［そろえて組み直す］の実行中（<see cref="MagiViewModel.EqualizeAndResolve"/>）。進捗の行・札を組み直しの語と枠で出す印。</summary>
@@ -199,9 +199,9 @@ public sealed partial class UiState : ObservableObject
     [ObservableProperty] private IReadOnlyDictionary<string, int> wishes = new Dictionary<string, int>();
     /// <summary>印と一文の写し（<see cref="DisplaySnapshot"/>）。検査結果の反映（MakeUi）で作り直す。保存しない。</summary>
     [ObservableProperty] private DisplaySnapshot? display;
-    /// <summary>ホームの先頭の直す手が解消する必須違反の名と場所（VM が作る。<see cref="TopFixResolved.Matches"/> で鮮度を照合）。保存しない。</summary>
+    /// <summary>今月タブの先頭の直す手が解消する必須違反の名と場所（VM が作る。<see cref="TopFixResolved.Matches"/> で鮮度を照合）。保存しない。</summary>
     [ObservableProperty] private TopFixResolved? topFixResolved;
-    /// <summary>必須違反を減らすすべての案の解消の鍵の和集合（分析タブの 3 点目。VM が背景で作る）。保存しない。</summary>
+    /// <summary>必須違反を減らすすべての案の解消の鍵の和集合（今月タブの 3 点目。VM が背景で作る）。保存しない。</summary>
     [ObservableProperty] private FixResolvedUnion? fixResolvedUnion;
     /// <summary>[S5] 試算できる希望のキー（実現可能で手動固定でない）。</summary>
     [ObservableProperty] private IReadOnlySet<string> lockedWishKeys = new HashSet<string>();

@@ -12,7 +12,7 @@ using Microsoft.UI.Xaml.Media;
 namespace MagiApp.WinUI;
 
 /// <summary>
-/// [フェーズ9→Phase 10] アプリのルートウィンドウ。5タブ（ホーム/勤務表/編集/分析/設定）の
+/// [フェーズ9→Phase 10] アプリのルートウィンドウ。4タブ（今月/勤務表/条件/設定）の
 /// ナビゲーション殻を持つ。
 ///
 /// [起動時の初期化] <see cref="MagiViewModel.RestoreOnStartup"/>（前回の自動保存からの復元。
@@ -264,17 +264,17 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>狭いウィンドウでは、元に戻す／やり直しを印だけにし、札の前の語を隠す（作成のボタンと札は残す）。</summary>
+    /// <summary>狭いウィンドウでは、元に戻す／やり直しを印だけにし、札の前の月を隠す（作成のボタンと札は残す）。</summary>
     private void FitTopBar(double width)
     {
         UndoLabel.Visibility = RedoLabel.Visibility = width < 900 ? Visibility.Collapsed : Visibility.Visible;
-        StatusPrefixText.Visibility = width < 1100 ? Visibility.Collapsed : Visibility.Visible;
+        MonthText.Visibility = width < 1000 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>各タブの内容は初回選択時に構築してキャッシュする（クラスKDoc参照）。</summary>
     private void ShowTab(string tag)
     {
-        // [3.646.0 L03] 編集タブを離れたら「元の確認へ戻る」は消える（Kotlin: LaunchedEffect(tab)）。
+        // [3.646.0 L03] 条件タブを離れたら「元の確認へ戻る」は消える（Kotlin: LaunchedEffect(tab)）。
         if (tag != "edit" && _tabCache.TryGetValue("edit", out var edit) && edit is EditView ev) ev.ClearReturn();
         _currentTag = tag;
         _vm.LogUi(new OpLogText.UiOp.Tab(Array.IndexOf(TabTags, tag)));   // [3.697.0] 画面の遷移を操作ログへ（同じタブの連続は VM が捨てる）
@@ -283,11 +283,11 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>タブの Tag を Kotlin の tab 番号（<see cref="OpLogText.TabNames"/> の添字）へ。</summary>
-    private static readonly string[] TabTags = { "home", "schedule", "edit", "analysis", "settings" };
+    private static readonly string[] TabTags = { "home", "schedule", "edit", "settings" };
 
     private string _currentTag = "home";
 
-    /// <summary>[3.707.0 3a-3] 結果のあとに編集タブで月次条件を変えたか（セッションの中だけ。作成を始めたら戻す）。EditView が立てる。</summary>
+    /// <summary>[3.707.0 3a-3] 結果のあとに条件タブで月次条件を変えたか（セッションの中だけ。作成を始めたら戻す）。EditView が立てる。</summary>
     internal bool CondEdited { get; set; }
 
     /// <summary>
@@ -300,25 +300,20 @@ public sealed partial class MainWindow : Window
     {
         var ui = _vm.Ui;
         ShellRoot.Background = HostGround.Background = _a11ySettings.HighContrast ? null : (Brush)Application.Current.Resources["MagiBackgroundBrush"];
-        SectionTitleText.Text = _currentTag switch
-        {
-            "home" => "ホーム", "schedule" => "勤務表", "edit" => "編集", "analysis" => "分析", "settings" => "設定", _ => "",
-        };
+        SectionTitleText.Text = Array.IndexOf(TabTags, _currentTag) is >= 0 and var tab ? MonthFlow.TabLabels[tab] : "";
 
         StatusBadgeButton.Visibility = ui.Loaded ? Visibility.Visible : Visibility.Collapsed;
-        if (!ui.Loaded) StatusPrefixText.Text = "";
+        MonthText.Text = ui.Loaded ? DayText.Month(ui.StartDate) : "";
         var saveWord = ui.Loaded ? CellSheetLogic.TopBarSaveWord(ui.SaveState) : null;
         SaveWordButton.Visibility = saveWord is null ? Visibility.Collapsed : Visibility.Visible;
         SaveWordText.Text = saveWord ?? "";
         if (ui.Loaded)
         {
             string label, bg, fg;
-            var status = CellSheetLogic.BoardStatusLines(ui.EngineRan, ui.HasResult, ui.CheckRev > 0, ui.BestHard, ui.BestSoft, ui.Breakdown, ui.RanBeforeEdit);
             if (ui.Running) (label, bg, fg) = (AnalysisTriage.RunningBadgeLabel(ui.Breakdown, ui.BestHard, ui.Equalizing), "MagiPrimaryContainerBrush", "MagiOnPrimaryContainerBrush");
-            else if (ui.HasResult && ui.BestHard == 0) (label, bg, fg) = (CellSheetLogic.ReadyBadgeLabel(ui.BestSoft, ui.Breakdown), "MagiTertiaryContainerBrush", "MagiOnTertiaryContainerBrush");
+            else if (ui.HasResult && ui.BestHard == 0) (label, bg, fg) = (CellSheetLogic.ReadyBadge, "MagiTertiaryContainerBrush", "MagiOnTertiaryContainerBrush");
             else if (ui.HasResult) (label, bg, fg) = ($"必須違反 {DisplaySnapshots.DisplayHardText(ui)}", "MagiErrorContainerBrush", "MagiOnErrorContainerBrush");
-            else (label, bg, fg) = (status.Second, "MagiSurfaceVariantBrush", "MagiOnSurfaceVariantBrush");
-            StatusPrefixText.Text = ui.Running ? "" : status.First;
+            else (label, bg, fg) = (MonthFlow.BoardBadgeLabel(ui.CheckRev > 0, ui.BestHard, ui.Breakdown), "MagiSurfaceVariantBrush", "MagiOnSurfaceVariantBrush");
             // 必須違反が残るときは「順に見る」巡回の入口、必須 0 は配布前の確認へ（要調整が残っても「配布可」と言い切らない）。
             // 巡回できるセルが無い（必須が人員不足だけ）ときは押せない「必須違反 N」のまま（screen_spec「巡回」）。
             var tourable = !ui.Running && ui.HasResult && ui.BestHard > 0 && TourItemCount(ui) > 0;
@@ -342,19 +337,20 @@ public sealed partial class MainWindow : Window
         if (ui.Running) CondEdited = false;
         MainActionButton.Content = stopping ? "■ " + CellSheetLogic.StopButtonLabel(ui.Running, ui.FixSearching, ui.AgentRunning) : ui.HasResult ? "▶ 再作成する" : "▶ 勤務表をつくる";
         MainActionButton.IsEnabled = stopping || ui.Loaded;
-        // ホームの主カードが［勤務表をつくる］を出す段は、上の帯の同じボタンを隠す（1 画面に同じボタンを 2 つ置かない）。
+        // 今月タブの主カードが［勤務表をつくる］を出す段は、上の帯の同じボタンを隠す（1 画面に同じボタンを 2 つ置かない）。
         MainActionButton.Visibility = _currentTag == "home" && CellSheetLogic.HomeCardShowsMake(ui.Running, ui.FixSearching, ui.HasResult,
-            ui.DraftStage && ui.EngineRan, ui.CoverageDiag?.AllInfeasible == true) ? Visibility.Collapsed : Visibility.Visible;
-        // ホームでは思考誘導カードの大ボタンが主操作＝上の帯は外枠に落とす（主操作は画面に 1 つ、統合仕様 INV-09）。
-        // 作成直後の自動探索（FixSearching）を止めるのはここだけ（ホームのカードに同じボタンを置かない）。塗りは主カードに譲る（INV-09）。
-        // 設定タブも外枠（Android 3.706.0）。分析タブは主ボタンを持たない（Android 3.727.7 UI-S6）。
+            ui.DraftStage && ui.EngineRan, ui.CoverageDiag?.AllInfeasible == true)
+            || _currentTag == "settings" && !stopping ? Visibility.Collapsed : Visibility.Visible;
+        // 「今月」では主カードの大ボタンが主操作＝上の帯は外枠に落とす（主操作は画面に 1 つ、統合仕様 INV-09）。
+        // 作成直後の自動探索（FixSearching）を止めるのはここだけ（今月タブのカードに同じボタンを置かない）。塗りは主カードに譲る（INV-09）。
+        // 設定では、計算していない間は作成のボタンを出さない（Android 3.727.181）。
         var secondary = !ui.Running && (_currentTag == "home" || _currentTag == "settings"
-            // 編集タブの月次条件は見出しの主が Rerun のときだけ塗り（Android 3.707.0 Q10）。
+            // 条件タブの月次条件は見出しの主が Rerun のときだけ塗り（Android 3.707.0 Q10）。
             || (_currentTag == "edit" && _tabCache.TryGetValue("edit", out var ec) && ec is EditView ev && CellSheetLogic.EditBarSecondary(ev.HeaderPlanNow())));
         // [3.721.0] 再作成しても同じ結果になる間は、塗りの主を変更案（案が無ければ問題一覧）へ譲る。
         var footer = stopping ? (secondary ? RerunFooter.Outlined : RerunFooter.Filled) : _vm.RerunFooterNow(secondary);
         secondary = footer != RerunFooter.Filled;
-        FixPrimaryButton.Visibility = footer is RerunFooter.FixSearch or RerunFooter.ProblemList ? Visibility.Visible : Visibility.Collapsed;
+        FixPrimaryButton.Visibility = _currentTag != "settings" && footer is (RerunFooter.FixSearch or RerunFooter.ProblemList) ? Visibility.Visible : Visibility.Collapsed;
         FixPrimaryButton.Content = footer == RerunFooter.FixSearch ? CellSheetLogic.PeekSearchButton : AnalysisTriage.NoFixListButton;
         _footer = footer;
         var res = Application.Current.Resources;
@@ -383,7 +379,7 @@ public sealed partial class MainWindow : Window
         return _tourCache.Count;
     }
 
-    private async void OnStatusBadgeClick(object sender, RoutedEventArgs e)
+    private void OnStatusBadgeClick(object sender, RoutedEventArgs e)
     {
         var ui = _vm.Ui;
         if (ui.Running || !ui.HasResult) return;
@@ -397,12 +393,25 @@ public sealed partial class MainWindow : Window
             }
             return;
         }
+        ShowPreDistribution();
+    }
+
+    /// <summary>配布前の確認を開く（上の札と、流れの「配る」）。結果が無い・作成中は開かない。</summary>
+    internal async void ShowPreDistribution()
+    {
+        if (_vm.Ui.Running || !_vm.Ui.HasResult) return;
         SelectTab("home");
-        if (_tabCache.TryGetValue("home", out var home) && home is HomeView hv)
-        {
-            try { await hv.ShowPreDistributionAsync(); }
-            catch (Exception) { _vm.Notify("配布前の確認を開けませんでした。開いている画面を閉じてから、もう一度押してください", "W"); }
-        }
+        try { await MonthTab.Home.ShowPreDistributionAsync(); }
+        catch (Exception) { _vm.Notify("配布前の確認を開けませんでした。開いている画面を閉じてから、もう一度押してください", "W"); }
+    }
+
+    private MonthView MonthTab => (MonthView)GetOrCreateTab("home");
+
+    /// <summary>「残っている問題」へ（旧「分析」タブへの移動はすべてここ）。</summary>
+    internal void GoProblems()
+    {
+        SelectTab("home");
+        MonthTab.ScrollToProblems();
     }
 
     private RerunFooter _footer = RerunFooter.Filled;
@@ -410,7 +419,7 @@ public sealed partial class MainWindow : Window
     private void OnFixPrimaryClick(object sender, RoutedEventArgs e)
     {
         if (_footer == RerunFooter.FixSearch) _vm.FindFixSuggestions();
-        else SelectTab("analysis");
+        else GoProblems();
     }
 
     /// <summary>Ctrl＋<paramref name="key"/>。入力欄では文字の取り消しに譲り、確認の画面などが開いている間は動かさない。</summary>
@@ -443,14 +452,9 @@ public sealed partial class MainWindow : Window
         {
             content = tag switch
             {
-                "home" => new HomeView(_vm, this),
-                "schedule" => new ScheduleView(_vm, () => SelectTab("analysis"), GoEditLandingFrom, ShowRelaxTrial),
+                "home" => new MonthView(_vm, this, CreateProblems()),
+                "schedule" => new ScheduleView(_vm, GoProblems, GoEditLandingFrom, ShowRelaxTrial),
                 "edit" => new EditView(_vm, this),
-                // 「設定へ」は種類に対応する節（回数→③・決まり→⑤）、必要人数・希望・種類なしは月次条件の先頭（3.646.0 L04）。
-                // セルの行は巡回と同じくそのセルのシートを開く（Android 3.705.0）。
-                "analysis" => new AnalysisView(_vm, OpenCellSheet, kind => GoEditLandingFrom(
-                    VioBuckets.YearSectionForIssueKind(kind) is { } sec ? new EditLanding(2, sec) : null, new EditReturn("問題の一覧", EditReturn.Analysis)),
-                    (landing, title) => GoEditLandingFrom(landing, new EditReturn(title, EditReturn.Analysis))),
                 "settings" => new SettingsView(_vm, this),
                 _ => PlaceholderTab(tag),
             };
@@ -459,7 +463,13 @@ public sealed partial class MainWindow : Window
         return content;
     }
 
-    /// <summary>[phase9 #2] タブ切替（左端の画面切り替えの選択表示も同期）。ホームの処方箋カードの導線が使う。</summary>
+    /// <summary>「設定へ」は種類に対応する節（回数→③・決まり→⑤）、必要人数・希望・種類なしは月次条件の先頭（3.646.0 L04）。
+    /// セルの行は巡回と同じくそのセルのシートを開く（Android 3.705.0）。</summary>
+    private AnalysisView CreateProblems() => new(_vm, OpenCellSheet, kind => GoEditLandingFrom(
+        VioBuckets.YearSectionForIssueKind(kind) is { } sec ? new EditLanding(2, sec) : null, new EditReturn(MonthFlow.ProblemsHeading, EditReturn.Analysis)),
+        (landing, title) => GoEditLandingFrom(landing, new EditReturn(title, EditReturn.Analysis)));
+
+    /// <summary>[phase9 #2] タブ切替（左端の画面切り替えの選択表示も同期）。今月タブの処方箋カードの導線が使う。</summary>
     internal void SelectTab(string tag)
     {
         ShowTab(tag);
@@ -467,7 +477,7 @@ public sealed partial class MainWindow : Window
         if (item is not null) Nav.SelectedItem = item;
     }
 
-    /// <summary>編集タブを入口（0=月次条件／1=職員管理／2=年間マスター）を指定して開く。needShift＝必要人数カレンダーで先に選ぶシフト、
+    /// <summary>条件タブを入口（0=月次条件／1=職員管理／2=年間マスター）を指定して開く。needShift＝必要人数カレンダーで先に選ぶシフト、
     /// countStaff＝個人の回数の対象の職員（3.644.0、つくる前の確認の着地）。</summary>
     internal void OpenEditDoor(int door, int? wishStaff = null, string? section = null, int? needShift = null, int? countStaff = null, int? day = null)
     {
@@ -495,7 +505,7 @@ public sealed partial class MainWindow : Window
         OpenEditDoor(GuidedFixRules.DoorFor(l), l.WishStaff, l.Section, l.NeedShift, l.CountStaff, l.Day);
     }
 
-    /// <summary>呼出元を覚えて着地する（編集タブの先頭に「元の確認へ戻る」を出す。3.646.0 L03）。</summary>
+    /// <summary>呼出元を覚えて着地する（条件タブの先頭に「元の確認へ戻る」を出す。3.646.0 L03）。</summary>
     internal void GoEditLandingFrom(EditLanding? l, EditReturn? r)
     {
         GoEditLanding(l);
@@ -509,8 +519,8 @@ public sealed partial class MainWindow : Window
         switch (r.Origin)
         {
             case EditReturn.PreRun: SelectTab("home"); _vm.ReopenPreRun(); break;
-            case EditReturn.Guided: SelectTab("home"); if (_tabCache.TryGetValue("home", out var h) && h is HomeView hv) _ = hv.ShowGuidedFixAsync(); break;
-            case EditReturn.Analysis: SelectTab("analysis"); break;
+            case EditReturn.Guided: SelectTab("home"); _ = MonthTab.Home.ShowGuidedFixAsync(); break;
+            case EditReturn.Analysis: GoProblems(); break;
             default: if (r.Cell is { } cell) JumpToCell(cell.I, cell.J); else SelectTab("schedule"); break;
         }
     }
@@ -519,7 +529,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>[3.644.0/UX-03] 複数人の入れ替えを当てる前の一覧（Kotlin <c>ChainFixPreviewDialog</c>）。変わる人・日・勤務（前 → 後）と必須の増減を見せ、
     /// 「この変更を適用する」で <see cref="MagiViewModel.ApplyChainPreview"/>（指紋照合・FixApplyGate・Undo を通る）、「今は変更しない」で閉じる。
-    /// 3.646.0: ホームの描画からここへ＝分析タブ・セルのシートの「この手を使う」（<see cref="MagiViewModel.PreviewFixSuggestion"/>）でも、開いているタブに関係なく出る。</summary>
+    /// 3.646.0: 今月タブの描画からここへ＝今月タブ・セルのシートの「この手を使う」（<see cref="MagiViewModel.PreviewFixSuggestion"/>）でも、開いているタブに関係なく出る。</summary>
     private async Task ShowChainPreviewAsync(ChainFixPreview p)
     {
         if (ReferenceEquals(p, _chainPreviewShown)) return;
@@ -854,18 +864,18 @@ public sealed partial class MainWindow : Window
     internal void ShowWishConflicts()
     {
         SelectTab("home");
-        if (_tabCache.TryGetValue("home", out var c) && c is HomeView hv) _ = hv.ShowWishConflictsAsync();
+        _ = MonthTab.Home.ShowWishConflictsAsync();
     }
 
-    /// <summary>[S6] ホームの「設定を緩める候補」ダイアログを開く（セルシートの受け渡し。組は VM が持つので画面はどこからでも同じ）。</summary>
+    /// <summary>[S6] 今月タブの「設定を緩める候補」ダイアログを開く（セルシートの受け渡し。組は VM が持つので画面はどこからでも同じ）。</summary>
     internal void ShowRelaxTrial((int I, int J)? from = null)
     {
         SelectTab("home");
-        if (_tabCache.TryGetValue("home", out var c) && c is HomeView hv) _ = hv.ShowRelaxTrialAsync(from);
+        _ = MonthTab.Home.ShowRelaxTrialAsync(from);
     }
 
     /// <summary>[phase9 #2] 勤務表CSVの書き出し。ピッカーの配線は設定タブに1つだけ置き、ここは委譲する。</summary>
-    /// <summary>[phase9 #5] 「データを開く」（ホームの空状態カード）。ピッカーは設定タブのものへ委譲。</summary>
+    /// <summary>[phase9 #5] 「データを開く」（今月タブの空状態カード）。ピッカーは設定タブのものへ委譲。</summary>
     internal Task OpenDataAsync() =>
         GetOrCreateTab("settings") is SettingsView sv ? sv.OpenDataAsync() : Task.CompletedTask;
 
@@ -885,7 +895,7 @@ public sealed partial class MainWindow : Window
         if (_tabCache["schedule"] is ScheduleView sv) sv.FocusCell(i, j);
     }
 
-    /// <summary>[Android 3.612.0 思考誘導S3] ホームの「ぶつかっている希望」から対象セルへ移る。Android はそのセルのシートを開くが、
+    /// <summary>[Android 3.612.0 思考誘導S3] 今月タブの「ぶつかっている希望」から対象セルへ移る。Android はそのセルのシートを開くが、
     /// この移植のセル編集はタップ位置を起点に出すため、ここでは勤務表のそのセルへスクロール＋ハイライトまで。</summary>
     internal void OpenCell(int i, int j) => JumpToCell(i, j);
 
@@ -896,7 +906,7 @@ public sealed partial class MainWindow : Window
         if (_tabCache["schedule"] is ScheduleView sv) sv.OpenCellSheet(i, j);
     }
 
-    /// <summary>勤務表タブの問題一覧を開く（ホームの「問題をすべて見る」、Android 3.727.9）。</summary>
+    /// <summary>勤務表タブの問題一覧を開く（今月タブの「問題をすべて見る」、Android 3.727.9）。</summary>
     internal void OpenProblemList()
     {
         SelectTab("schedule");
@@ -904,7 +914,7 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// [フェーズ9] 未知のタグに対する防御（5タグはすべて実装済みのため通常は到達しない）。
+    /// [フェーズ9] 未知のタグに対する防御（4タグはすべて実装済みのため通常は到達しない）。
     /// switch 式の網羅性を静的に証明できない以上、黙って空を出すよりは理由を画面に出す。
     /// </summary>
     private static UIElement PlaceholderTab(string label) => new TextBlock

@@ -1,7 +1,7 @@
 namespace MagiApp.ViewModels.Tests;
 
 /// <summary>
-/// Kotlin <c>Review3720Test</c> の 1 対 1 移植。3.720.0: 編集タブ② 職員管理・年間マスターの見出し・体制の行・回数のシートのボタン・問題一覧の選んだ行。
+/// Kotlin <c>Review3720Test</c> の 1 対 1 移植。3.720.0: 条件タブ② 職員管理・年間マスターの見出し・体制の行・回数のシートのボタン・問題一覧の選んだ行。
 /// </summary>
 public class Review3720Test
 {

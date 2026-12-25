@@ -4,8 +4,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!--
-      [フェーズ9] Android版の5タブ（ホーム/勤務表/編集/分析/設定）に対応するナビゲーション殻。
-      左端の画面切り替え（Nav）の選択に応じて HostContent（ContentControl）の内容を差し替える方式（Frame+Page方式ではなく、5タブとも同一の MagiViewModel インスタンスを
+      [フェーズ9] Android版の4タブ（今月/勤務表/条件/設定、3.727.181）に対応するナビゲーション殻。
+      左端の画面切り替え（Nav）の選択に応じて HostContent（ContentControl）の内容を差し替える方式（Frame+Page方式ではなく、4タブとも同一の MagiViewModel インスタンスを
       共有するため、コンストラクタ注入で足りる——MainWindow.xaml.cs 参照）。
       各タブの内容は初回選択時に構築してキャッシュする（未選択タブの ObservableObject 購読と
       無駄な再描画を避ける）。
@@ -53,12 +53,12 @@
             <TextBlock Grid.Column="0" Text="MAGI" VerticalAlignment="Center" Style="{StaticResource MagiTitleMediumTextStyle}" FontWeight="Bold" Foreground="{StaticResource MagiPrimaryBrush}" />
             <TextBlock x:Name="SectionTitleText" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource MagiTitleLargeTextStyle}" AutomationProperties.HeadingLevel="Level1" />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <!-- [3.670.0] 札の前に自動作成の状態（「未計算」では、警告が今の勤務表の評価か分からなかった）。 -->
                 <!-- [3.701.0] 自動保存に失敗しているときだけ error 色の語（押すと保存の失敗のダイアログ）。 -->
                 <HyperlinkButton x:Name="SaveWordButton" MinHeight="48" Padding="6,0" Visibility="Collapsed" Click="OnSaveWordClick">
                     <TextBlock x:Name="SaveWordText" FontSize="14" FontWeight="Bold" Foreground="{StaticResource MagiErrorBrush}" TextWrapping="Wrap" MaxLines="2" />
                 </HyperlinkButton>
-                <TextBlock x:Name="StatusPrefixText" FontSize="14" Opacity="0.8" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+<!-- どの月の勤務表か。状態は札 1 つだけ（自動作成の状態は「今月」の流れの帯）。 -->
+                <TextBlock x:Name="MonthText" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 <!-- 必須違反が残る＝巡回の入口、必須 0＝配布前の確認（Kotlin MagiTopBar の押せる札）。押せない状態は当たり判定を切る。
                      札の色は中の Border が持つ＝ボタンの背景は重ねた時・押した時も透明（状態の色を既定の灰色で上書きしない）。 -->
                 <Button x:Name="StatusBadgeButton" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="48"
@@ -111,10 +111,10 @@
                     </ResourceDictionary.ThemeDictionaries>
                 </ResourceDictionary>
             </ListView.Resources>
-            <ListViewItem Tag="home" Style="{StaticResource RailItemStyle}" AutomationProperties.Name="ホーム">
+            <ListViewItem Tag="home" Style="{StaticResource RailItemStyle}" AutomationProperties.Name="今月">
                 <StackPanel Spacing="2" HorizontalAlignment="Center">
                     <FontIcon Glyph="&#xE80F;" FontSize="22" />
-                    <TextBlock Text="ホーム" FontSize="14" HorizontalAlignment="Center" />
+                    <TextBlock Text="今月" FontSize="14" HorizontalAlignment="Center" />
                 </StackPanel>
             </ListViewItem>
             <ListViewItem Tag="schedule" Style="{StaticResource RailItemStyle}" AutomationProperties.Name="勤務表">
@@ -123,16 +123,10 @@
                     <TextBlock Text="勤務表" FontSize="14" HorizontalAlignment="Center" />
                 </StackPanel>
             </ListViewItem>
-            <ListViewItem Tag="edit" Style="{StaticResource RailItemStyle}" AutomationProperties.Name="編集">
+            <ListViewItem Tag="edit" Style="{StaticResource RailItemStyle}" AutomationProperties.Name="条件">
                 <StackPanel Spacing="2" HorizontalAlignment="Center">
                     <FontIcon Glyph="&#xE70F;" FontSize="22" />
-                    <TextBlock Text="編集" FontSize="14" HorizontalAlignment="Center" />
-                </StackPanel>
-            </ListViewItem>
-            <ListViewItem Tag="analysis" Style="{StaticResource RailItemStyle}" AutomationProperties.Name="分析">
-                <StackPanel Spacing="2" HorizontalAlignment="Center">
-                    <FontIcon Glyph="&#xE9D9;" FontSize="22" />
-                    <TextBlock Text="分析" FontSize="14" HorizontalAlignment="Center" />
+                    <TextBlock Text="条件" FontSize="14" HorizontalAlignment="Center" />
                 </StackPanel>
             </ListViewItem>
             <ListViewItem Tag="settings" Style="{StaticResource RailItemStyle}" AutomationProperties.Name="設定">

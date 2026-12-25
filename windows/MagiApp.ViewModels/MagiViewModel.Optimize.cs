@@ -106,7 +106,7 @@ public sealed partial class MagiViewModel
         Ui.PreRunRepeatHint = null;
     }
 
-    /// <summary>編集タブの「元の確認へ戻る」: 勤務表を作成するシートを今のデータで作り直して出す（実行はしない）。残る項目が無くても出す（3.704.0）。Kotlin <c>reopenPreRun</c>。</summary>
+    /// <summary>条件タブの「元の確認へ戻る」: 勤務表を作成するシートを今のデータで作り直して出す（実行はしない）。残る項目が無くても出す（3.704.0）。Kotlin <c>reopenPreRun</c>。</summary>
     public void ReopenPreRun()
     {
         var st = _state; var sched = _currentSchedule;

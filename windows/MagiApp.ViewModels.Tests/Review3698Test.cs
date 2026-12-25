@@ -2,7 +2,7 @@ using MagiEngine.V6;
 
 namespace MagiApp.ViewModels.Tests;
 
-/// <summary>Kotlin <c>Review3698Test</c> の 1 対 1 移植。3.698.0: ホームの主カードを「見出し → 状態 2 行 → 主ボタン 1 つ」に（並びは純関数、対象は INV-01、単位は INV-07）。</summary>
+/// <summary>Kotlin <c>Review3698Test</c> の 1 対 1 移植。3.698.0: 今月タブの主カードを「見出し → 状態 2 行 → 主ボタン 1 つ」に（並びは純関数、対象は INV-01、単位は INV-07）。</summary>
 public class Review3698Test
 {
     private static UiState Ui(bool running, bool hasResult, bool hard0, bool? engineRan = null) =>

@@ -296,10 +296,10 @@ public sealed partial class MagiViewModel
     /// タイトルに年月が無ければ当年1月、<see cref="FlatRosterCsvImport"/> は曜日行から当年で最初に
     /// 一致する月・曜日行が無ければ当年1月）。期間は勤務表の根幹で、間違っていれば曜日の平準化も
     /// 日付表示もずれるのに、画面には「N名 / M日」しか出ず推定したことすら伝わらなかった。何日から
-    /// 取り込んだかを必ず出す。挙動は不変＝知らせるだけで、違っていれば編集タブの「月次条件」で直せる。
+    /// 取り込んだかを必ず出す。挙動は不変＝知らせるだけで、違っていれば条件タブの「月次条件」で直せる。
     /// </summary>
     private static string PeriodNote(string startDate) =>
-        $"｜期間の開始を「{startDate}」として取り込みました（CSVに年月が無い場合は推定です。編集タブの「月次条件」で直せます）";
+        $"｜期間の開始を「{startDate}」として取り込みました（CSVに年月が無い場合は推定です。条件タブの「月次条件」で直せます）";
 
     /// <summary>テンプレCSVの凡例に無い記号を名指しする（Kotlin <c>rosterUnknownNote</c>、Android 3.475.0）。</summary>
     private string RosterUnknownNote(IReadOnlyList<string> unknown)
@@ -549,7 +549,7 @@ public sealed partial class MagiViewModel
                 Ui.MessageIsError = true;
                 Ui.Running = false;
                 Ui.Message = res.AmbiguousNames.Count > 0
-                    ? $"CSVを取り込めませんでした。{ScheduleCsvBridge.AmbiguousText(res.AmbiguousNames)}。編集タブ＞職員管理とCSVの両方で名前を区別してから、もう一度取り込んでください"
+                    ? $"CSVを取り込めませんでした。{ScheduleCsvBridge.AmbiguousText(res.AmbiguousNames)}。条件タブ＞職員管理とCSVの両方で名前を区別してから、もう一度取り込んでください"
                     : "CSVを取り込めませんでした。一致する職員名がありません。CSVの1列目の氏名と列の並び（氏名, 1日目, 2日目, …）を今のデータに合わせてから、もう一度取り込んでください";
                 LogOp("W", "CSV取込 失敗: 職員名が0件一致のため取込を中止しました（氏名/列レイアウトを確認）");
                 return;
@@ -868,6 +868,12 @@ public sealed partial class MagiViewModel
     /// <summary>別のデータや別の月に移ったら、前の CSV の保存は今の内容と関係がない＝印を消す。</summary>
     internal void ClearCsvSaved() { _csvMark.Clear(); Ui.CsvSavedAt = null; }
     /// <summary>[3.643.0→3.644.0] 保存した内容と今の内容を区別する（仕様 5.4）: 同じなら「この内容で保存済み」、違えば「保存した CSV は今の内容と違う」。</summary>
+    /// <summary>今月の流れ（<see cref="MonthFlow"/>）の今の 4 段。</summary>
+    public IReadOnlyList<FlowStep> MonthFlowNow() => MonthFlow.Steps(Ui.Running, Ui.HasResult, Ui.BestHard, AnalysisTriage.HardText(Ui.Breakdown, Ui.BestHard),
+        MagiEngine.V6.SettingIssues.FixItems(Ui.SettingIssues).Count,
+        CellSheetLogic.BoardStatusLines(Ui.EngineRan, Ui.HasResult, Ui.CheckRev > 0, Ui.BestHard, Ui.BestSoft, Ui.Breakdown, Ui.RanBeforeEdit).First,
+        _csvMark.SavedMatches(_state, _currentSchedule) == true);
+
     public string? CsvSavedLine() => _csvMark.Line(Ui.CsvSavedAt, _state, _currentSchedule);
 
     /// <summary>

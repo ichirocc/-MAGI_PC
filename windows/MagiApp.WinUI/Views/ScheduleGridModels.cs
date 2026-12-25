@@ -49,7 +49,13 @@ public sealed partial class ScheduleCellVm : ObservableObject
     [ObservableProperty] private double width = 32;
     // [x:Bindの自動bool→Visibility変換に依存しないため、Visibility型そのものを持つ]
     [ObservableProperty] private Visibility wishDotVisibility = Visibility.Collapsed;
-    [ObservableProperty] private Brush wishDotColor = new SolidColorBrush(Colors.Transparent);
+    /// <summary>希望が反映済み＝マスの下の短い緑の線（未反映の桃の丸とは形でも見分ける）。</summary>
+    [ObservableProperty] private Visibility wishLineVisibility = Visibility.Collapsed;
+    /// <summary>日の見出し: 曜日は小さく、日付は大きく、その下に人員の印。日の見出しでないセルでは部品ごと作らない。</summary>
+    [ObservableProperty] private bool isDay;
+    [ObservableProperty] private string dayWeek = "";
+    [ObservableProperty] private string dayNumber = "";
+    [ObservableProperty] private string dayMark = "";
     // 最重の族に隠れた別の族がある＝左上の小さな点（Kotlin FlatCell の secondDot）。
     [ObservableProperty] private Visibility secondDotVisibility = Visibility.Collapsed;
     [ObservableProperty] private Brush secondDotColor = new SolidColorBrush(Colors.Transparent);

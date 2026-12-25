@@ -203,7 +203,7 @@ public sealed partial class MagiViewModel
             v6Logs.AddRange(sanity.Guidance.Take(12).Select(g => $"{(g.Neutral ? "[I] 設定の案内" : "[W] 設定ミス")}: {g.Where} — {g.Problem} → {g.Fix}"));
             // 12 件で切ると主因が無言で落ちる（Android 3.636.0）＝残りは件数と見出しだけ出す。
             if (sanity.Guidance.Count > 12)
-                v6Logs.Add($"[I] 設定の案内: ほか {sanity.Guidance.Count - 12} 件（{string.Join("・", sanity.Guidance.Skip(12).Select(g => g.Where))}）＝全件はホームの設定の見直し");
+                v6Logs.Add($"[I] 設定の案内: ほか {sanity.Guidance.Count - 12} 件（{string.Join("・", sanity.Guidance.Skip(12).Select(g => g.Where))}）＝全件は今月タブの設定の見直し");
             if (coverageDiag is not null) v6Logs.AddRange(coverageDiag.LogLines());
             if (forbiddenDiag is not null) v6Logs.AddRange(forbiddenDiag.LogLines());
 
@@ -291,7 +291,7 @@ public sealed partial class MagiViewModel
     /// <summary>[テスト可視性のための追加] 直近の <see cref="ExplainHardCauses"/> が背後で走らせる Task。</summary>
     internal Task? LastHardCauseTask { get; private set; }
 
-    /// <summary>必須違反の原因（互いに素な最小の組）を CP-SAT で求めて操作ログと分析タブの札へ（Kotlin <c>explainHardCauses</c>。最大 15 秒・結果は表示済み＝待たせない）。日またぎの原因も名指しする。</summary>
+    /// <summary>必須違反の原因（互いに素な最小の組）を CP-SAT で求めて操作ログと今月タブの札へ（Kotlin <c>explainHardCauses</c>。最大 15 秒・結果は表示済み＝待たせない）。日またぎの原因も名指しする。</summary>
     internal void ExplainHardCauses(MagiState st, int[][] schedule, int hard)
     {
         _hardCauseCts?.Cancel();
@@ -331,7 +331,7 @@ public sealed partial class MagiViewModel
     private readonly SemaphoreSlim _deepDiagLock = new(1, 1);
 
     /// <summary>
-    /// 塞がっていると出た禁止の並びに、崩す手が本当に無いかを「変更案を探す」と同じ探索で確かめ、分析タブの判定へ入れる
+    /// 塞がっていると出た禁止の並びに、崩す手が本当に無いかを「変更案を探す」と同じ探索で確かめ、今月タブの判定へ入れる
     /// （<see cref="V6PortAnalyzer.ConfirmForbiddenWalls"/>。最長 8 秒＝勤務表は待たせない、Android 3.727.172）。つくった勤務表がそのまま出ている間だけ
     /// （維持・エージェントの後・他の案・設定だけ直した後も含む）。手で直した盤面は、直すたびに数秒の探索が走るので求めない。
     /// </summary>

@@ -9,7 +9,7 @@ public sealed record ShiftSlot(int Shift, bool CanDo);
 public enum CellSeverity { Hard, Soft, None }
 
 /// <summary>直し方探しの状態（計算・チェック待ち／未開始／探索中／完了／失敗）。</summary>
-/// <summary>ホームの主カードの段（主ボタンの行き先）。文言と色は HomeView が段ごとに決める（Kotlin <c>HomePlanKind</c>）。</summary>
+/// <summary>今月タブの主カードの段（主ボタンの行き先）。文言と色は HomeView が段ごとに決める（Kotlin <c>HomePlanKind</c>）。</summary>
 public enum HomePlanKind { Running, Make, Draft, PreDist, WishInfeasible, DataInfeasible, GuidedFix, ApplyMove, Searching, Relax, WishFloor, Wishes, List }
 
 /// <summary>主ボタン（1 つだけ）と補助ボタンの行き先。</summary>
@@ -17,7 +17,7 @@ public enum HomeAction { None, Make, SmartInitial, PreDist, Schedule, ShowWishes
 
 public sealed record HomePlan(HomePlanKind Kind, HomeAction Primary, bool PrimaryEnabled, HomeAction? Helper);
 
-/// <summary>ホームの主カードの区画。並びの順は <see cref="CellSheetLogic.HomeCardSectionsOf"/> が決め、HomeView はその順に描くだけ（Kotlin <c>HomeSection</c> と 1 対 1）。</summary>
+/// <summary>今月タブの主カードの区画。並びの順は <see cref="CellSheetLogic.HomeCardSectionsOf"/> が決め、HomeView はその順に描くだけ（Kotlin <c>HomeSection</c> と 1 対 1）。</summary>
 public enum HomeSection { Creation, Headline, Badges, Status, NextItems, Progress, Primary, Helper, Others, Detail, Satisfaction, Info }
 
 public enum FixPanelState { WaitCheck, NotStarted, Running, Done, Failed, Cancelled }
@@ -73,7 +73,7 @@ public sealed record ProblemRow(string Family, int Staff, IReadOnlyList<int> Day
     public (int I, int J) Cell => (Staff, Days[0]);
 }
 
-/// <summary>ホームの「次にやること」の 1 行（Kotlin <c>HomeNextItem</c>）。TourAt＝巡回の何件目（押すとそのセルのシートを開く）。</summary>
+/// <summary>今月タブの「次にやること」の 1 行（Kotlin <c>HomeNextItem</c>）。TourAt＝巡回の何件目（押すとそのセルのシートを開く）。</summary>
 public sealed record HomeNextItem(int Rank, string Name, string Reason, string? Tag, int TourAt, (int I, int J) Cell, string Family = "");
 
 public sealed record TourItem(string Family, int Staff, IReadOnlyList<int> Days, string Heading, IReadOnlyList<string>? Syms = null, string DayMd = "")
@@ -81,7 +81,7 @@ public sealed record TourItem(string Family, int Staff, IReadOnlyList<int> Days,
     public (int I, int J) Cell => (Staff, Days[0]);
 }
 
-/// <summary>[Android 3.727.1] ホームの日ごとの印（Kotlin <c>DayStripMark</c>）。</summary>
+/// <summary>[Android 3.727.1] 今月タブの日ごとの印（Kotlin <c>DayStripMark</c>）。</summary>
 public sealed record DayStripMark(int Day, string Dom, string Dow, bool Short, int HardCells)
 {
     public bool Ok => !Short && HardCells == 0;
@@ -942,11 +942,11 @@ public static class CellSheetLogic
         return total <= 0L ? 0f : Math.Clamp(elapsedMs / (float)total, 0f, 1f);
     }
 
-    /// <summary>ホームの輪の進み具合。［そろえて組み直す］の実行中は組み直しの持ち時間（<see cref="GroupEqualizeResolveSec"/>）の枠。そろえる段（数秒）が先に走るので、終わる少し前に輪が満ちることがある。</summary>
+    /// <summary>今月タブの輪の進み具合。［そろえて組み直す］の実行中は組み直しの持ち時間（<see cref="GroupEqualizeResolveSec"/>）の枠。そろえる段（数秒）が先に走るので、終わる少し前に輪が満ちることがある。</summary>
     public static float RunProgressFraction(UiState ui) =>
         ui.Equalizing ? Math.Clamp(ui.ElapsedMs / (float)(GroupEqualizeResolveSec * 1000.0), 0f, 1f) : RunProgressFraction(ui.BudgetSec, ui.ElapsedMs);
 
-    /// <summary>ホームの進捗の行の見出し（Kotlin <c>progressHead</c>）と全文（<c>progressLine</c>）。</summary>
+    /// <summary>今月タブの進捗の行の見出し（Kotlin <c>progressHead</c>）と全文（<c>progressLine</c>）。</summary>
     public const string ProgressHeadBuilding = "勤務表を組んでいます";
     public static string ProgressHead(UiState ui) => ui.Equalizing ? GroupEqualizeResolving : ProgressHeadBuilding;
     public static string ProgressLine(UiState ui) => $"{ProgressHead(ui)} ・ {ProgressSummary(ui)}";
@@ -958,7 +958,7 @@ public static class CellSheetLogic
         return $"経過 {sec / 60}:{sec % 60:00}";
     }
 
-    /// <summary>[Android 3.727.1・iOS の天気] ホームの日ごとの印（Kotlin <c>dayStripMarks</c>）。Short＝人員不足の枠がある日、HardCells＝必須違反のセルの数。</summary>
+    /// <summary>[Android 3.727.1・iOS の天気] 今月タブの日ごとの印（Kotlin <c>dayStripMarks</c>）。Short＝人員不足の枠がある日、HardCells＝必須違反のセルの数。</summary>
     public static IReadOnlyList<DayStripMark> DayStripMarks(UiState ui)
     {
         var n = ui.Days;
@@ -1160,8 +1160,7 @@ public static class CellSheetLogic
     public const string BackToFixesButton = "別案を見る";
 
     /// <summary>必須 0 の結果の札。「配布可」とは言い切らず、配布前の確認へ案内する。</summary>
-    public static string ReadyBadgeLabel(long soft, IReadOnlyDictionary<string, int>? breakdown = null) =>
-        soft > 0 ? $"要調整 {(breakdown is null ? null : AnalysisTriage.UnitTotals(breakdown, MirrorKeys.Soft)) ?? $"{soft}件"}・配布前の確認" : "必須違反 0・配布前の確認";
+    public const string ReadyBadge = "必須違反 0・配布前の確認";
 
     /// <summary>集計期間（見出しの 2 行目）。</summary>
     public static string? PeriodLine(string startDate, int days) =>
@@ -1557,7 +1556,7 @@ public static class CellSheetLogic
     public static IReadOnlySet<ViolationKey> FixResolvedUnionOf(IReadOnlyList<IReadOnlyList<FixCell>> opsList, Func<IReadOnlyList<FixCell>, IReadOnlySet<ViolationKey>> resolve) =>
         opsList.SelectMany(resolve).ToHashSet();
 
-    /// <summary>分析タブの「変更案で直せる必須違反 Nか所」の N。未探索・盤面か案が変わった後は null（出さない）。</summary>
+    /// <summary>今月タブの「変更案で直せる必須違反 Nか所」の N。未探索・盤面か案が変わった後は null（出さない）。</summary>
     public static int? AnalysisFixResolved(UiState ui)
     {
         if (!ui.FixSearched) return null;
@@ -1566,7 +1565,7 @@ public static class CellSheetLogic
         return ui.FixResolvedUnion is { } u && u.Matches(opsList, ui.Schedule) ? u.Keys.Count : null;
     }
 
-    /// <summary>ホームの「直す手」の見出し。解消する必須違反の名と場所が分かれば 2 件まで名指しする（3 件目からは件数）。</summary>
+    /// <summary>今月タブの「直す手」の見出し。解消する必須違反の名と場所が分かれば 2 件まで名指しする（3 件目からは件数）。</summary>
     public static string HomeFixHeadline(string hard, IReadOnlyList<string> resolved)
     {
         if (resolved.Count == 0) return $"必須違反 {hard} を減らす手があります";
@@ -1755,7 +1754,7 @@ public static class CellSheetLogic
     /// <summary>同じ探索の設定で再作成するときの一言。<paramref name="top"/>＝前回いちばん多い必須違反（「族名（N単位）」）。</summary>
     public static string PreRunRepeatHintText(string? top) =>
         "前回と同じ組む時間・方式で再作成します。" + (top is null ? "" : $"前回いちばん多い必須違反は{top}です。") +
-        "同じ設定では同じ違反が残りやすいため、編集タブでこれを 1 つ緩めると減る見込みがあります。";
+        "同じ設定では同じ違反が残りやすいため、条件タブでこれを 1 つ緩めると減る見込みがあります。";
 
     /// <summary>
     /// 「勤務表を作成する」を一度見たら出さない基準＝設定と希望と、再作成で外れる手置きのセル（<paramref name="clears"/>）。
@@ -1867,7 +1866,7 @@ public static class CellSheetLogic
     public const string WishConflictsButton = "ぶつかっている希望を見る";
 
     /// <summary>
-    /// [3.707.0 E-2] 編集タブ（scope 0=月次条件／1=職員管理／2=年間マスター）の見出し（Kotlin <c>editHeaderPlan</c>）。点は 3 つまで、1 点に単位は 1 つ（INV-07）。
+    /// [3.707.0 E-2] 条件タブ（scope 0=月次条件／1=職員管理／2=年間マスター）の見出し（Kotlin <c>editHeaderPlan</c>）。点は 3 つまで、1 点に単位は 1 つ（INV-07）。
     /// 主ボタン（Q10）: 実行中は無し、入力パネルを開いている間は Panel、結果のあとに条件を変えたなら Rerun、
     /// 職員かシフトが無ければ OpenMaster（シフトはあって職員だけ無ければ AddStaff）、それ以外は区分ごとの主（月次＝EditNeed）。
     /// </summary>
@@ -1936,11 +1935,11 @@ public static class CellSheetLogic
     public static string RaiseCapButton(int n) => $"上限を{n}回に上げて適用";
     public static string LowerFloorButton(int n) => $"下限を{n}回に下げて適用";
 
-    /// <summary>ホームの主カードが［勤務表をつくる］を出す段（<see cref="HomePlanOf"/> の Make・Draft と同じ条件）。このとき下部バーの同じボタンは隠す。</summary>
+    /// <summary>今月タブの主カードが［勤務表をつくる］を出す段（<see cref="HomePlanOf"/> の Make・Draft と同じ条件）。このとき下部バーの同じボタンは隠す。</summary>
     public static bool HomeCardShowsMake(bool running, bool fixSearching, bool hasResult, bool draft, bool infeasible) =>
         !running && !fixSearching && (!hasResult || (draft && !infeasible));
 
-    /// <summary>ホームの「原因の診断」に畳むカードのうち、いま中身があるものの数（各カードの表示条件と同じ）。</summary>
+    /// <summary>今月タブの「原因の診断」に畳むカードのうち、いま中身があるものの数（各カードの表示条件と同じ）。</summary>
     public static int HomeDiagnosisCount(UiState ui) => new[]
     {
         ui.CopilotHint is not null || (ui.PolishExhausted && !ui.Running),
@@ -1950,7 +1949,7 @@ public static class CellSheetLogic
         ui.ObservedPinBlockedAttempts > 0,
     }.Count(b => b);
 
-    /// <summary>[3.707.0 3a-3] 下部バーの作成ボタンを外枠にするか（編集タブでは見出しの主が Rerun のときだけ塗り）。</summary>
+    /// <summary>[3.707.0 3a-3] 下部バーの作成ボタンを外枠にするか（条件タブでは見出しの主が Rerun のときだけ塗り）。</summary>
     public static bool EditBarSecondary(EditHeaderPlan plan) => plan.Primary is { } p && p != EditHeaderPrimary.Rerun;
 
     /// <summary>[3.707.0 3b-1] 希望カードの職員の行。</summary>
@@ -2055,7 +2054,7 @@ public static class CellSheetLogic
     /// <summary>確認の画面から当てる案は、案を作ったときの盤面の指紋が要る（0＝不明なら断る。今の全体の指紋で代わりに通さない）。null＝断らない（Kotlin <c>fixOriginRefusal</c>）。</summary>
     public static string? FixOriginRefusal(long originBoard, bool fromPreview) => fromPreview && originBoard == 0L ? FixOriginUnknownMessage : null;
 
-    /// <summary>ホームの「次にやること」の段を決める（Kotlin <c>homePlan</c>、純関数）。主ボタンは常に 1 つ＝組立中と探索中だけ押せない。
+    /// <summary>今月タブの「次にやること」の段を決める（Kotlin <c>homePlan</c>、純関数）。主ボタンは常に 1 つ＝組立中と探索中だけ押せない。
     /// 保存の失敗と相談中は段を変えない＝完成の見出しと書き出しを止めない（D10）。</summary>
     public static HomePlan HomePlanOf(bool running, bool hasResult, bool hard0,
         bool infeasible = false, bool hasPinned = false, bool guided = false,
@@ -2080,11 +2079,11 @@ public static class CellSheetLogic
         return new(HomePlanKind.List, HomeAction.ShowList, true, null);
     }
 
-    /// <summary>主ボタンが分析タブへ行く段（「ほかの問題を見る」と行き先が同じ）。</summary>
+    /// <summary>主ボタンが今月タブへ行く段（「ほかの問題を見る」と行き先が同じ）。</summary>
     private static readonly HashSet<HomeAction> HomeActionsToAnalysis = new() { HomeAction.ShowMove, HomeAction.ShowList };
 
     /// <summary>
-    /// ホームの主カードの並び（Kotlin <c>homeCardSections</c>、純関数）: 作成の 2 行 → 見出し → 札 → 状態（2 行まで）→ 次にやること → 主ボタン 1 つ → 補助 →「ほかの問題を見る」→
+    /// 今月タブの主カードの並び（Kotlin <c>homeCardSections</c>、純関数）: 作成の 2 行 → 見出し → 札 → 状態（2 行まで）→ 次にやること → 主ボタン 1 つ → 補助 →「ほかの問題を見る」→
     /// 詳細 → でき具合 → 「…」（でき具合の意味・下書きから作り直す。UI-S1 のまれな操作）。実行中は進捗の行だけ。でき具合は結果があるときだけ（作っていないのに出さない）。
     /// </summary>
     public static IReadOnlyList<HomeSection> HomeCardSectionsOf(HomePlan plan, UiState ui)
@@ -2115,7 +2114,7 @@ public static class CellSheetLogic
     public const string HomeListButton = "必須を見る";
     public const string HomePreDistButton = "配布前の確認";
     public const string PreDistTitle = "配布前の確認";
-    public const string HomeSoftNote = "要調整は分析で確認";
+    public const string HomeSoftNote = "要調整の内訳は下の「くわしい診断」にあります";
     public const string HomeOthersButton = "ほかの問題を見る";
     public const string InterruptedTitle = "前回の勤務表づくりは途中で止まりました";
     public const string EmptyStateTitle = "データを開く";
@@ -2545,8 +2544,6 @@ public static class CellSheetLogic
     public const string SettingsHeading = "設定";
     public const string BudgetChangeButton = "組む時間を変える";
     public static string BudgetShortLine(int sec) => $"組む時間 {BudgetText(sec)}";
-    /// <summary>[3.714.0] 編集タブの見出しと 1 行。</summary>
-    public const string EditTabLine = "希望・人数・基本";
 
     /// <summary>名前・記号が引けないときの共通の表示（番号を見せない）。</summary>
     public const string UnknownLabel = "—";
@@ -2554,7 +2551,7 @@ public static class CellSheetLogic
     /// <summary>進捗の基準（InitHard/InitSoft）を取り直すかの指紋＝データの指紋＋盤面差し替えの回数。</summary>
     public static long InitBaseKeyOf(long stateKey, long boardReplaceRev) => unchecked(stateKey * 1_000_003L + boardReplaceRev);
 
-    /// <summary>ホームの見出しが読む解消の行（鮮度が合わなければ空＝件数だけの見出し）。</summary>
+    /// <summary>今月タブの見出しが読む解消の行（鮮度が合わなければ空＝件数だけの見出し）。</summary>
     public static IReadOnlyList<string> TopFixResolvedLabels(UiState ui)
     {
         var top = ui.FixSuggestions.FirstOrDefault(f => f.DeltaHard < 0);
@@ -2667,7 +2664,7 @@ public sealed record CountEffect(int Before, int After, int Target, bool Under, 
         : $"適用後も、{basis}を{GapAfter}{Unit}超えます";
 }
 
-/// <summary>人員不足の 1 文（ホームの「いま決めること」と人員不足の手伝いの題）と、札・状態の行（Kotlin <c>ShortageHeadline</c>）。</summary>
+/// <summary>人員不足の 1 文（今月タブの「いま決めること」と人員不足の手伝いの題）と、札・状態の行（Kotlin <c>ShortageHeadline</c>）。</summary>
 public sealed record ShortageHeadline(string Headline, string Status, string Badge);
 
 /// <summary>セルを 1 つ変える前の確認の中身（Kotlin <c>CellChangeReview</c>）。</summary>
@@ -2685,7 +2682,7 @@ public sealed record ContestCard(string Title, ContestOption A, ContestOption? B
 /// <summary>勤務表タブの状態の 1 行（Kotlin <c>ScheduleStateLine</c>）。TourFirst＝押すと巡回の先頭を開く（必須違反があり、セルで辿れるときだけ）。</summary>
 public sealed record ScheduleStateLine(string Text, bool Hard, bool TourFirst);
 
-/// <summary>[3.707.0 E-2] 編集タブの見出しカードの主ボタン（塗りは 1 つ＝INV-09）。Rerun は下部バーの「再作成」、Panel は開いている入力パネルの適用ボタン。</summary>
+/// <summary>[3.707.0 E-2] 条件タブの見出しカードの主ボタン（塗りは 1 つ＝INV-09）。Rerun は下部バーの「再作成」、Panel は開いている入力パネルの適用ボタン。</summary>
 public enum EditHeaderPrimary { EditNeed, OpenMaster, AddStaff, Rerun, Panel }
 public enum EditHeaderSecondary { WishConflicts }
 

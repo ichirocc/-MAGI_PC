@@ -1,0 +1,14 @@
+<UserControl
+    x:Class="MagiApp.WinUI.Views.MonthView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- 「今月」: 流れの帯（条件 → つくる → 直す → 配る）→ いまの状態と次の操作（HomeView）→ 残っている問題とくわしい診断（AnalysisView）。 -->
+    <ScrollViewer x:Name="Root" Padding="20">
+        <StackPanel Spacing="20">
+            <Grid x:Name="FlowGrid" ColumnSpacing="8" ColumnDefinitions="*,*,*,*" Visibility="Collapsed" />
+            <ContentControl x:Name="TopHost" HorizontalContentAlignment="Stretch" IsTabStop="False" />
+            <ContentControl x:Name="ProblemsHost" HorizontalContentAlignment="Stretch" IsTabStop="False" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

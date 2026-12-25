@@ -7,6 +7,9 @@ public static class DayText
 {
     public static string Full(string startDate, int j) => ScheduleUtil.FormatDay(startDate, j);
     public static string Short(string startDate, int j) { var f = Full(startDate, j); var q = f.IndexOf('('); return q >= 0 ? f[..q] : f; }
+    /// <summary>「2026年9月」。読めない日付は空。</summary>
+    public static string Month(string startDate) => DateTime.TryParse(startDate, System.Globalization.CultureInfo.InvariantCulture,
+        System.Globalization.DateTimeStyles.None, out var d) ? $"{d.Year}年{d.Month}月" : "";
     public static string Range(string startDate, int a, int b) => a == b ? Full(startDate, a) : $"{Short(startDate, a)}〜{Short(startDate, b)}";
 }
 
@@ -14,7 +17,7 @@ public static class DayText
 public sealed record InvolvedWish(int Staff, int Day, string Name, string Reason);
 
 /// <summary>
-/// [Android 3.612.0 思考誘導] ホームの主ボタンとその行き先が使う、画面に依存しない判定。
+/// [Android 3.612.0 思考誘導] 今月タブの主ボタンとその行き先が使う、画面に依存しない判定。
 /// Kotlin <c>fixImpactLines</c>（BreakdownLabels.kt）と <c>involvedWishes</c>（MagiViewState.kt）の移植。
 /// 族名の日本語は UI 層が持つので <c>labelOf</c> で受け取る（<see cref="AnalysisTriage"/> と同じ形）。
 /// </summary>
@@ -29,7 +32,7 @@ public sealed record WishTrialCandidates(IReadOnlyList<WishTrialRow> Direct, IRe
     public bool IsEmpty => Direct.Count == 0 && Shortfall.All(g => g.Rows.Count == 0);
 }
 
-/// <summary>[S6] 起点の違反の呼び方（名前・日の範囲・族名）。ダイアログの題とホームの見出しが共有する。Kotlin <c>RelaxTarget</c>。</summary>
+/// <summary>[S6] 起点の違反の呼び方（名前・日の範囲・族名）。ダイアログの題と今月タブの見出しが共有する。Kotlin <c>RelaxTarget</c>。</summary>
 public sealed record RelaxTarget(string Name, string Span, string What);
 
 /// <summary>[S6] 試算ダイアログの文（<c>docs/s6_relax_trial.md</c> §5）。Kotlin <c>RelaxTrialText</c>。盤面は持たない＝手順は言葉だけ。</summary>
@@ -37,7 +40,7 @@ public sealed record RelaxTrialText(
     string Title, string DialogTitle, string HardLine, string ScaleLine, IReadOnlyList<string> PrerequisiteRows, string Lead,
     IReadOnlyList<string> Rows, string SolveNote, IReadOnlyList<string> MoveLines, IReadOnlyList<string> OtherMoveLines, int OtherMoves, string? KeepNote);
 
-/// <summary>[S6] ホームの次にやることカードの文（見出し・本文・残る件数の注記）。Kotlin <c>RelaxCardText</c>。</summary>
+/// <summary>[S6] 今月タブの次にやることカードの文（見出し・本文・残る件数の注記）。Kotlin <c>RelaxCardText</c>。</summary>
 public sealed record RelaxCardText(string Headline, string Body, string? Note);
 
 public static class NextActionGuide
@@ -271,7 +274,7 @@ public static class NextActionGuide
     public const string RelaxRetryLabel = "もう一度試す";
     public static string RelaxPeekLabel(string sym) => $"例外として緩める候補: {sym}";
 
-    /// <summary>[S6] ホームの次にやることカードの文（Kotlin <c>relaxCardText</c>）。起点の違反と件数を名指しする。</summary>
+    /// <summary>[S6] 今月タブの次にやることカードの文（Kotlin <c>relaxCardText</c>）。起点の違反と件数を名指しする。</summary>
     public static RelaxCardText RelaxCardTextOf(RelaxTrial.Result r, UiState ui, Func<string, string> labelOf)
     {
         var t = RelaxTargetOf(r, ui, labelOf);

@@ -18,7 +18,7 @@
       RenderDayTally 参照、この仕組みの対象外）。
       セルタップで担当可能シフトの一覧から選んで編集できる（ScheduleView.xaml.cs の
       ShowCellEditor/MagiViewModel.SetCell 参照）。違反ハイライト（枠色）・希望バッジ・
-      分析タブからの違反箇所ジャンプ（FocusCell）は実装済み（クラスKDoc参照）。
+      今月タブからの違反箇所ジャンプ（FocusCell）は実装済み（クラスKDoc参照）。
       「元に戻す/やり直す」はシェル（MainWindow）のボタンに一本化（3.702.0 G2-9）。
       「まとめて割当」は複数セルへの一括代入（ScheduleView.xaml.cs の OnBulkAssignClick/MagiViewModel.SetCells 参照）。
       状態の 1 行（Kotlin ScheduleStateRow、3.702.0 G2-1。旧 phase9 #10 の人員不足サマリーを置き換え）。
@@ -124,7 +124,7 @@
                                             <Border Tag="{x:Bind}" Background="{x:Bind Background, Mode=OneWay}"
                                                     BorderBrush="{x:Bind BorderBrush, Mode=OneWay}"
                                                     BorderThickness="{x:Bind BorderThickness, Mode=OneWay}"
-                                                    CornerRadius="6"
+                                                    CornerRadius="8"
                                                     Margin="1"
                                                     Padding="2,0,2,4"
                                                     Width="{x:Bind Width, Mode=OneWay}"
@@ -148,10 +148,17 @@
                                                                Margin="0,5,0,0"
                                                                HorizontalAlignment="Center"
                                                                VerticalAlignment="Center" />
+                                                    <StackPanel x:Name="DayHead" x:Load="{x:Bind IsDay, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <TextBlock Text="{x:Bind DayWeek, Mode=OneWay}" FontSize="14" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
+                                                        <TextBlock Text="{x:Bind DayNumber, Mode=OneWay}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
+                                                        <TextBlock Text="{x:Bind DayMark, Mode=OneWay}" FontSize="14" FontWeight="{x:Bind FontWeight, Mode=OneWay}" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
+                                                    </StackPanel>
+                                                    <Rectangle Width="16" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="SeaGreen" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                                               Visibility="{x:Bind WishLineVisibility, Mode=OneWay}" IsHitTestVisible="False" />
                                                     <!-- [希望バッジ] 右下の丸。ShowWishDot でなく Visibility を直接持つ理由は
                                                          ScheduleGridModels.cs 参照（x:Bind の暗黙 bool→Visibility 変換に依存しない）。 -->
                                                     <Ellipse Width="8" Height="8"
-                                                             Fill="{x:Bind WishDotColor, Mode=OneWay}"
+                                                             Fill="HotPink"
                                                              Visibility="{x:Bind WishDotVisibility, Mode=OneWay}"
                                                              HorizontalAlignment="Right" VerticalAlignment="Bottom"
                                                              Margin="0,0,2,2" />

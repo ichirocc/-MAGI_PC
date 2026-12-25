@@ -67,7 +67,6 @@ public class Review3714Test
         Assert.Equal("組む時間 1分", CellSheetLogic.BudgetShortLine(60));
         Assert.Equal("組む時間 10秒", CellSheetLogic.BudgetShortLine(10));
         Assert.Equal("組む時間を変える", CellSheetLogic.BudgetChangeButton);
-        Assert.Equal("希望・人数・基本", CellSheetLogic.EditTabLine);
         Assert.Equal("まだ作っていません", CellSheetLogic.HomeHeadline(HomePlanKind.Make));
         Assert.Equal("データを開く", CellSheetLogic.EmptyStateTitle);
         Assert.Equal("勤務を見る", ConsultList.Open);
@@ -81,7 +80,7 @@ public class Review3714Test
         var fams = new[] { "c3n", "c3mn", "c3w", "pref", "extWish", "groupViol", "covU", "covO", "low", "high", "c1", "c41s", "c42s" };
         var labels = new Dictionary<string, string> { ["low"] = "下限割れ", ["high"] = "上限超過", ["c1"] = "期間の制約", ["c41s"] = "スキルグループのレンジ", ["c42s"] = "スキルグループペア" };
         var lines = fams.Select(f => CellSheetLogic.CellRuleLine(f, k => labels.GetValueOrDefault(k, k)))
-            .Concat(new[] { CellSheetLogic.EditTabLine, CellSheetLogic.BudgetShortLine(300), NextActionGuide.C3wShortLine(true, "Dﾃ"), NextActionGuide.C3wShortLine(false, "Pｼ"), CellSheetLogic.EmptyStateSubtitle(false) });
+            .Concat(new[] { CellSheetLogic.BudgetShortLine(300), NextActionGuide.C3wShortLine(true, "Dﾃ"), NextActionGuide.C3wShortLine(false, "Pｼ"), CellSheetLogic.EmptyStateSubtitle(false) });
         foreach (var l in lines) Assert.True(l.Length <= 22, l);
     }
 }

@@ -80,7 +80,7 @@ public class GuidedFixTest
         Assert.Equal(new EditLanding(2, "yr_ws1"), GuidedFixRules.LandingFor(infeasible));
         Assert.Equal("担当を見直す", GuidedFixRules.LandingButtonLabel(GuidedFixRules.LandingFor(infeasible)));
 
-        // [3.646.0 L01/L04] 原因が分からない不足は編集タブを開くだけにせず、その日のそのシフトの必要人数へ（旧 null）。
+        // [3.646.0 L01/L04] 原因が分からない不足は条件タブを開くだけにせず、その日のそのシフトの必要人数へ（旧 null）。
         Assert.Equal(new EditLanding(0, null, NeedShift: 1, Day: 0), GuidedFixRules.LandingFor(Sf(0, CoverageVerdict.Fixable)));
         Assert.Equal("データを見直す", GuidedFixRules.LandingButtonLabel(null));
     }

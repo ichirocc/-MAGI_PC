@@ -389,7 +389,7 @@ public static partial class V6PortAnalyzer
                 if (k >= 0 && k < p.K && !p.CanDo(i, k)) badAssign++;
             }
         }
-        if (badAssign > 0) warns.Add($"担当外のシフトに入っているセルが {badAssign} 件あります。勤務表で直すか、編集タブの『年間マスター』の『① シフト・グループ』で担当を追加できます");
+        if (badAssign > 0) warns.Add($"担当外のシフトに入っているセルが {badAssign} 件あります。勤務表で直すか、条件タブの『年間マスター』の『① シフト・グループ』で担当を追加できます");
 
         var badWish = 0;
         foreach (var (key, k) in state.Wishes)
@@ -405,7 +405,7 @@ public static partial class V6PortAnalyzer
                 badWish++;
             }
         }
-        if (badWish > 0) warns.Add($"期間の外か担当外の希望が {badWish} 件あります。編集タブの『月次条件』の『希望シフト登録』で見直せます");
+        if (badWish > 0) warns.Add($"期間の外か担当外の希望が {badWish} 件あります。条件タブの『月次条件』の『希望シフト登録』で見直せます");
 
         var badRange = 0;
         foreach (var (key, r) in state.StaffRange)
@@ -417,10 +417,10 @@ public static partial class V6PortAnalyzer
             if (lo is not null && hi is not null && lo.Value > hi.Value) badRange++;
         }
         if (badRange > 0) warns.Add($"ひとりの回数の上限・下限に、職員かシフトが見つからない行か、下限が上限より大きい行が {badRange} 件あります。" +
-            "編集タブの『年間マスター』の『③ 回数（1人あたり）』で見直せます");
+            "条件タブの『年間マスター』の『③ 回数（1人あたり）』で見直せます");
 
         var dup = DuplicatePatternCount(state);
-        if (dup > 0) warns.Add($"勤務の並びのルールに、同じ並びの重複が {dup} 件あります。編集タブの『年間マスター』の『⑤ 並び・期間の制約』で整理できます");
+        if (dup > 0) warns.Add($"勤務の並びのルールに、同じ並びの重複が {dup} 件あります。条件タブの『年間マスター』の『⑤ 並び・期間の制約』で整理できます");
         return warns;
     }
 
@@ -429,7 +429,7 @@ public static partial class V6PortAnalyzer
     {
         var notes = new List<string>();
         // 使わない設定の案内＝警告（画面の赤）でなく注記（ログだけ）。
-        if (state.Cons41.Count == 0) notes.Add("グループのレンジが未設定です。グループごとの1日の人数の範囲を使うなら、編集タブの『年間マスター』の『④ 人数と組み合わせ』で設定できます");
+        if (state.Cons41.Count == 0) notes.Add("グループのレンジが未設定です。グループごとの1日の人数の範囲を使うなら、条件タブの『年間マスター』の『④ 人数と組み合わせ』で設定できます");
         var aptSet = 0;
         foreach (var row in state.GroupShiftApt)
             foreach (var cell in row)

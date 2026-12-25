@@ -25,9 +25,9 @@
         <!-- 左の一覧で区分を選び、右に開いた区分だけを幅いっぱいに並べる（1 設定 1 行＝SettingRow）。 -->
         <ListView x:Name="SectionNav" Style="{StaticResource MagiSectionNavStyle}" SelectionChanged="OnSectionNavChanged" AutomationProperties.Name="設定の区分"
                   BorderThickness="0,0,1,0" BorderBrush="{StaticResource MagiOutlineVariantBrush}">
+            <ListViewItem Tag="data" Content="データ" FontSize="16" MinHeight="44" />
             <ListViewItem Tag="calc" Content="計算" FontSize="16" MinHeight="44" />
             <ListViewItem Tag="display" Content="表示" FontSize="16" MinHeight="44" />
-            <ListViewItem Tag="data" Content="データ" FontSize="16" MinHeight="44" />
             <ListViewItem Tag="advanced" Content="詳細設定（上級者向け）" FontSize="16" MinHeight="44" />
             <ListViewItem Tag="log" Content="ログ" FontSize="16" MinHeight="44" />
         </ListView>

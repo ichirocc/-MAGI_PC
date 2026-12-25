@@ -5,7 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!--
-      [フェーズ9] 「ホーム」タブの最初の実装。Kotlin原本の思考誘導ホーム（OperatorNextActionCard 等、
+      [フェーズ9] 「今月」の上半分（旧「ホーム」）の最初の実装。Kotlin原本の思考誘導ホーム（OperatorNextActionCard 等、
       MagiDashboardCards.kt）の本格移植ではなく、現在の状態（読込済みか・満足度・直近メッセージ・
       必須/合計違反）を読取専用で示す最小版。「勤務表をつくる」導線は既存の RunV6FullOptimize
       （フェーズ9ピース9で移植済み・テスト済み）へ直接委譲する。
@@ -36,148 +36,147 @@
 
       [Android 3.698.0] 主カードの区画は CellSheetLogic.HomeCardSectionsOf の並び（作成 → 見出し → 札 → 状態 2 行 → 主ボタン 1 つ → 補助 →
       ほかの問題 → 詳細 → でき具合 → ⓘ → 下書き。実行中は進捗だけ）。XAML はその正順で区画を置き、CodeBehind は区画ごとの表示と中身だけを決める。
-      ページ見出し「ホーム」はシェルの上部バーが持つ。「勤務表をつくる／バックグラウンド／やめる」の 3 ボタンは主ボタンと下部バーに重複するので外し、
+      画面の名前はシェルの上部バー、流れの帯とスクロールは MonthView が持つ。「勤務表をつくる／バックグラウンド／やめる」の 3 ボタンは主ボタンと下部バーに重複するので外し、
       背景実行は設定タブへ移した（主操作は画面に 1 つ、統合仕様 INV-09）。
 
       [phase9 #1] 「人員不足の原因」「人員過剰がなぜ減らないか」（Kotlin原本 CoverageDiagnosisCard）を
       同じ文言で移植。過剰枠の「希望固定N人」は CoverageSurplus.PinnedStaff を名指しし、ボタンで
       RemoveWish(i, day) を呼ぶ（Android 3.492.0）。診断が無い／不足も過剰も無いときは節ごと隠す。
     -->
-    <!-- パソコンの画面を横いっぱいに使う: 主カード／日ごとのようすと途中経過／他の案と原因 の 3 列（狭ければ 2 列・1 列）。中身の無い列は幅を取らない。 -->
-    <ScrollViewer Padding="20">
-        <Grid>
-            <Border x:Name="EmptyStateCard" Style="{StaticResource MagiCardStyle}" Padding="24" MaxWidth="560" Margin="0,40,0,0">
-                <StackPanel Spacing="16" HorizontalAlignment="Stretch">
-                    <FontIcon Glyph="&#xE787;" FontSize="44" Foreground="{StaticResource MagiPrimaryBrush}" HorizontalAlignment="Center" />
-                    <TextBlock x:Name="EmptyTitleText" Style="{StaticResource MagiTitleLargeTextStyle}" HorizontalAlignment="Center" />
-                    <TextBlock x:Name="EmptySubtitleText" TextWrapping="Wrap" TextAlignment="Center" Style="{StaticResource MagiBodyMediumTextStyle}" Opacity="0.8" />
-                    <Button x:Name="EmptyOpenButton" Content="データを開く" Click="OnEmptyOpenClick" HorizontalAlignment="Stretch" MinHeight="56"
-                            Style="{StaticResource MagiFilledButtonStyle}" />
-                    <Button x:Name="EmptySampleButton" Content="サンプルで試す" Click="OnEmptySampleClick" HorizontalAlignment="Stretch" MinHeight="56" />
-                    <Button x:Name="EmptyNewButton" Content="新規につくる（空から）" Click="OnEmptyNewClick" HorizontalAlignment="Stretch" MinHeight="56" />
+    <!-- パソコンの画面を横いっぱいに使う: 主カード／日ごとのようすと途中経過／他の案 の 3 列（狭ければ 2 列・1 列）。中身の無い列は幅を取らない。 -->
+    <Grid>
+        <Border x:Name="EmptyStateCard" Style="{StaticResource MagiCardStyle}" Padding="24" MaxWidth="560" Margin="0,40,0,0">
+            <StackPanel Spacing="16" HorizontalAlignment="Stretch">
+                <FontIcon Glyph="&#xE787;" FontSize="44" Foreground="{StaticResource MagiPrimaryBrush}" HorizontalAlignment="Center" />
+                <TextBlock x:Name="EmptyTitleText" Style="{StaticResource MagiTitleLargeTextStyle}" HorizontalAlignment="Center" />
+                <TextBlock x:Name="EmptySubtitleText" TextWrapping="Wrap" TextAlignment="Center" Style="{StaticResource MagiBodyMediumTextStyle}" Opacity="0.8" />
+                <Button x:Name="EmptyOpenButton" Content="データを開く" Click="OnEmptyOpenClick" HorizontalAlignment="Stretch" MinHeight="56"
+                        Style="{StaticResource MagiFilledButtonStyle}" />
+                <Button x:Name="EmptySampleButton" Content="サンプルで試す" Click="OnEmptySampleClick" HorizontalAlignment="Stretch" MinHeight="56" />
+                <Button x:Name="EmptyNewButton" Content="新規につくる（空から）" Click="OnEmptyNewClick" HorizontalAlignment="Stretch" MinHeight="56" />
+            </StackPanel>
+        </Border>
+
+        <controls:ResponsiveColumns MinColumnWidth="440">
+            <StackPanel Spacing="20" controls:ResponsiveColumns.Weight="1.15">
+            <Border x:Name="NextActionCard" Style="{StaticResource MagiCardStyle}" Padding="24">
+                <StackPanel Spacing="14">
+                    <!-- [Android 3.724.0] 代行役（AX）の記録は主カードの先頭（別のカードにしない）。 -->
+                    <StackPanel x:Name="AgentHost" Spacing="8" Visibility="Collapsed" />
+                    <!-- CREATION: 自動作成の結果（作成の完了＝配布できる、とは言わない）と、保存に失敗したときの「もう一度保存する」。 -->
+                    <!-- [Android 3.719.0 読み上げ] 作成の終わり・探索中の状態・進捗は LiveSetting＝画面を触らなくてもナレーターが読む。 -->
+                    <StackPanel x:Name="CreationHost" Spacing="2" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock x:Name="HeadlineText" TextWrapping="Wrap" Style="{StaticResource MagiTitleLargeTextStyle}" FontWeight="Bold" />
+                    <!-- BADGES: 必須は単位ごと、2 つ目は最優先の不足（INV-07）。 -->
+                    <StackPanel x:Name="BadgeHost" Orientation="Horizontal" Spacing="8" />
+                    <!-- STATUS: 2 行まで。探索中はカードの中の「やめる」。 -->
+                    <StackPanel x:Name="StatusHost" Spacing="4" />
+                    <StackPanel x:Name="NextItemsHost" Spacing="8" Visibility="Collapsed" />
+                    <Grid x:Name="ProgressRow" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ProgressRing x:Name="ProgressSpinner" Width="40" Height="40" IsActive="True" IsIndeterminate="False" Minimum="0" Maximum="100" AutomationProperties.Name="勤務表を組んでいます" />
+                        <TextBlock x:Name="ProgressText" Grid.Column="1" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   Style="{StaticResource MagiBodyMediumTextStyle}" AutomationProperties.LiveSetting="Polite" />
+                    </Grid>
+                    <!-- [Android 3.714.0] 作成中の相談の 1 行と「開く」（相談の一覧を出す）。 -->
+                    <Grid x:Name="RunningConsultRow" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="RunningConsultText" VerticalAlignment="Center" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" />
+                        <HyperlinkButton x:Name="RunningConsultOpen" Grid.Column="1" MinHeight="48" Click="OnRunningConsultOpenClick" />
+                    </Grid>
+                    <!-- PRIMARY: 塗りの主ボタンは画面に 1 つ。 -->
+                    <TextBlock x:Name="SameResultText" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Visibility="Collapsed" />
+                    <Button x:Name="BigButton" Click="OnBigClick" HorizontalAlignment="Stretch" MinHeight="56" Style="{StaticResource MagiFilledButtonStyle}" />
+                    <!-- HELPER: 段に補助が無ければ「表で全体を見る」。 -->
+                    <controls:ResponsiveColumns MinColumnWidth="200" Gap="8">
+                        <Button x:Name="HelperButton" Click="OnHelperClick" HorizontalAlignment="Stretch" MinHeight="48" />
+                        <Button x:Name="OthersButton" Click="OnOthersClick" HorizontalAlignment="Stretch" MinHeight="48" />
+                    </controls:ResponsiveColumns>
+                    <!-- DETAIL: 本文・注記・直した結果・CSV の保存状態・終わり方・緩める方法の探索。 -->
+                    <StackPanel x:Name="DetailHost" Spacing="6">
+                        <TextBlock x:Name="BodyText" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Visibility="Collapsed" />
+                        <TextBlock x:Name="NoteText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Visibility="Collapsed" />
+                        <TextBlock x:Name="OutcomeText" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Visibility="Collapsed" />
+                        <TextBlock x:Name="SavedText" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Visibility="Collapsed" />
+                        <TextBlock x:Name="StopText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Visibility="Collapsed" />
+                        <TextBlock x:Name="BoundText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Visibility="Collapsed" />
+                        <Grid x:Name="RelaxSearchRow" Visibility="Collapsed" ColumnDefinitions="*,Auto">
+                            <TextBlock x:Name="RelaxSearchText" Text="希望を変えずに、個人の上限0を例外で緩める方法を調べています…" TextWrapping="Wrap" VerticalAlignment="Center" Style="{StaticResource MagiBodySmallTextStyle}" />
+                            <HyperlinkButton x:Name="RelaxStopButton" Grid.Column="1" Content="やめる" MinHeight="44" Click="OnStopRelaxClick" />
+                        </Grid>
+                    </StackPanel>
+                    <StackPanel x:Name="SatisfactionHost" Spacing="6">
+                        <TextBlock x:Name="ResolveText" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" FontWeight="Bold" />
+                        <ProgressBar x:Name="ResolveBar" CornerRadius="4" Minimum="0" Maximum="100" MinHeight="8" AutomationProperties.Name="でき具合" />
+                        <TextBlock x:Name="SoftNoteText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Visibility="Collapsed" />
+                    </StackPanel>
+                    <StackPanel x:Name="InfoHost" Spacing="6">
+                        <Button x:Name="MoreButton" Content="…" MinWidth="48" MinHeight="48" HorizontalAlignment="Right" AutomationProperties.Name="その他の操作"
+                                Background="Transparent" BorderThickness="0">
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuFlyoutItem Text="でき具合の意味" Click="OnDetailToggleClick" MinHeight="48" />
+                                    <MenuFlyoutItem x:Name="RedraftItem" Text="下書きから作り直す（元に戻せます）" Click="OnSmartInitialClick" MinHeight="48" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                        <TextBlock x:Name="DetailText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}"
+                                   Text="※でき具合＝最初からの違反の減り具合（必須違反が残る間は最大55%）。結果は下書きに反映しました。「元に戻す」で取り消せます。確定は書き出すときです。" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
-            <controls:ResponsiveColumns MinColumnWidth="440">
-                <StackPanel Spacing="20" controls:ResponsiveColumns.Weight="1.15">
-                <Border x:Name="NextActionCard" Style="{StaticResource MagiCardStyle}" Padding="24">
-                    <StackPanel Spacing="14">
-                        <!-- [Android 3.724.0] 代行役（AX）の記録は主カードの先頭（別のカードにしない）。 -->
-                        <StackPanel x:Name="AgentHost" Spacing="8" Visibility="Collapsed" />
-                        <!-- CREATION: 自動作成の結果（作成の完了＝配布できる、とは言わない）と、保存に失敗したときの「もう一度保存する」。 -->
-                        <!-- [Android 3.719.0 読み上げ] 作成の終わり・探索中の状態・進捗は LiveSetting＝画面を触らなくてもナレーターが読む。 -->
-                        <StackPanel x:Name="CreationHost" Spacing="2" AutomationProperties.LiveSetting="Polite" />
-                        <TextBlock x:Name="HeadlineText" TextWrapping="Wrap" Style="{StaticResource MagiTitleLargeTextStyle}" FontWeight="Bold" />
-                        <!-- BADGES: 必須は単位ごと、2 つ目は最優先の不足（INV-07）。 -->
-                        <StackPanel x:Name="BadgeHost" Orientation="Horizontal" Spacing="8" />
-                        <!-- STATUS: 2 行まで。探索中はカードの中の「やめる」。 -->
-                        <StackPanel x:Name="StatusHost" Spacing="4" />
-                        <StackPanel x:Name="NextItemsHost" Spacing="8" Visibility="Collapsed" />
-                        <Grid x:Name="ProgressRow" ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <ProgressRing x:Name="ProgressSpinner" Width="40" Height="40" IsActive="True" IsIndeterminate="False" Minimum="0" Maximum="100" AutomationProperties.Name="勤務表を組んでいます" />
-                            <TextBlock x:Name="ProgressText" Grid.Column="1" TextWrapping="Wrap" VerticalAlignment="Center"
-                                       Style="{StaticResource MagiBodyMediumTextStyle}" AutomationProperties.LiveSetting="Polite" />
-                        </Grid>
-                        <!-- [Android 3.714.0] 作成中の相談の 1 行と「開く」（相談の一覧を出す）。 -->
-                        <Grid x:Name="RunningConsultRow" Visibility="Collapsed">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="RunningConsultText" VerticalAlignment="Center" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" />
-                            <HyperlinkButton x:Name="RunningConsultOpen" Grid.Column="1" MinHeight="48" Click="OnRunningConsultOpenClick" />
-                        </Grid>
-                        <!-- PRIMARY: 塗りの主ボタンは画面に 1 つ。 -->
-                        <TextBlock x:Name="SameResultText" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Visibility="Collapsed" />
-                        <Button x:Name="BigButton" Click="OnBigClick" HorizontalAlignment="Stretch" MinHeight="56" Style="{StaticResource MagiFilledButtonStyle}" />
-                        <!-- HELPER: 段に補助が無ければ「表で全体を見る」。 -->
-                        <controls:ResponsiveColumns MinColumnWidth="200" Gap="8">
-                            <Button x:Name="HelperButton" Click="OnHelperClick" HorizontalAlignment="Stretch" MinHeight="48" />
-                            <Button x:Name="OthersButton" Click="OnOthersClick" HorizontalAlignment="Stretch" MinHeight="48" />
-                        </controls:ResponsiveColumns>
-                        <!-- DETAIL: 本文・注記・直した結果・CSV の保存状態・終わり方・緩める方法の探索。 -->
-                        <StackPanel x:Name="DetailHost" Spacing="6">
-                            <TextBlock x:Name="BodyText" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Visibility="Collapsed" />
-                            <TextBlock x:Name="NoteText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Visibility="Collapsed" />
-                            <TextBlock x:Name="OutcomeText" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Visibility="Collapsed" />
-                            <TextBlock x:Name="SavedText" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Visibility="Collapsed" />
-                            <TextBlock x:Name="StopText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Visibility="Collapsed" />
-                            <TextBlock x:Name="BoundText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Visibility="Collapsed" />
-                            <Grid x:Name="RelaxSearchRow" Visibility="Collapsed" ColumnDefinitions="*,Auto">
-                                <TextBlock x:Name="RelaxSearchText" Text="希望を変えずに、個人の上限0を例外で緩める方法を調べています…" TextWrapping="Wrap" VerticalAlignment="Center" Style="{StaticResource MagiBodySmallTextStyle}" />
-                                <HyperlinkButton x:Name="RelaxStopButton" Grid.Column="1" Content="やめる" MinHeight="44" Click="OnStopRelaxClick" />
-                            </Grid>
-                        </StackPanel>
-                        <StackPanel x:Name="SatisfactionHost" Spacing="6">
-                            <TextBlock x:Name="ResolveText" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" FontWeight="Bold" />
-                            <ProgressBar x:Name="ResolveBar" CornerRadius="4" Minimum="0" Maximum="100" MinHeight="8" AutomationProperties.Name="でき具合" />
-                            <TextBlock x:Name="SoftNoteText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Visibility="Collapsed" />
-                        </StackPanel>
-                        <StackPanel x:Name="InfoHost" Spacing="6">
-                            <Button x:Name="MoreButton" Content="…" MinWidth="48" MinHeight="48" HorizontalAlignment="Right" AutomationProperties.Name="その他の操作"
-                                    Background="Transparent" BorderThickness="0">
-                                <Button.Flyout>
-                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                        <MenuFlyoutItem Text="でき具合の意味" Click="OnDetailToggleClick" MinHeight="48" />
-                                        <MenuFlyoutItem x:Name="RedraftItem" Text="下書きから作り直す（元に戻せます）" Click="OnSmartInitialClick" MinHeight="48" />
-                                    </MenuFlyout>
-                                </Button.Flyout>
-                            </Button>
-                            <TextBlock x:Name="DetailText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}"
-                                       Text="※でき具合＝最初からの違反の減り具合（必須違反が残る間は最大55%）。結果は下書きに反映しました。「元に戻す」で取り消せます。確定は書き出すときです。" />
-                        </StackPanel>
+            <!-- [Android 3.727.1/3.727.3] 作成のあと: 置き換え前の勤務表のほうが良い知らせ・ハイライト（前後）。 -->
+            <StackPanel x:Name="AfterRunHost" Spacing="20" />
+
+            <!-- [3.645.0/仕様 5.3] 相談してから決める判断の一覧（Kotlin ConsultCard）。主カードの「未確認事項 N 件」の中身。 -->
+            <Border x:Name="ConsultCard" Style="{StaticResource MagiCardStyle}" Visibility="Collapsed">
+                <StackPanel Spacing="6">
+                    <TextBlock x:Name="ConsultTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                    <TextBlock Text="関係者に確かめてから決める項目です。確認できたら「済」を押してください（アプリを閉じると消えます）。" TextWrapping="Wrap" Style="{StaticResource MagiLabelMediumTextStyle}" Opacity="0.8" />
+                    <StackPanel x:Name="ConsultListHost" Spacing="4" />
+                </StackPanel>
+            </Border>
+
+            </StackPanel>
+            <StackPanel Spacing="20">
+            <!-- 日ごとのようす（月の暦）。赤い日を押すと、その日の勤務表へ。 -->
+            <StackPanel x:Name="DayCalendarCard" Style="{StaticResource MagiCardStackStyle}" Visibility="Collapsed">
+                <TextBlock Text="日ごとのようす" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                <TextBlock x:Name="DayCalendarSummary" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Foreground="{StaticResource MagiOnSurfaceVariantBrush}" />
+                <Grid x:Name="DayCalendarGrid" ColumnSpacing="6" RowSpacing="6" ColumnDefinitions="*,*,*,*,*,*,*" />
+            </StackPanel>
+
+            <Border x:Name="LiveCard" Style="{StaticResource MagiCardStyle}">
+                <StackPanel Spacing="6">
+                    <HyperlinkButton x:Name="LiveToggle" Click="OnLiveToggleClick" MinHeight="48" Content="途中経過を見る" />
+                    <StackPanel x:Name="LivePanel" Spacing="6">
+                        <TextBlock x:Name="LiveCaption" Style="{StaticResource MagiLabelMediumTextStyle}" Opacity="0.8" />
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="LiveGridHost" Spacing="1" />
+                        </ScrollViewer>
                     </StackPanel>
-                </Border>
-
-                <!-- [Android 3.727.1/3.727.3] 作成のあと: 置き換え前の勤務表のほうが良い知らせ・ハイライト（前後）。 -->
-                <StackPanel x:Name="AfterRunHost" Spacing="20" />
-
-                <!-- [3.645.0/仕様 5.3] 相談してから決める判断の一覧（Kotlin ConsultCard）。主カードの「未確認事項 N 件」の中身。 -->
-                <Border x:Name="ConsultCard" Style="{StaticResource MagiCardStyle}" Visibility="Collapsed">
-                    <StackPanel Spacing="6">
-                        <TextBlock x:Name="ConsultTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
-                        <TextBlock Text="関係者に確かめてから決める項目です。確認できたら「済」を押してください（アプリを閉じると消えます）。" TextWrapping="Wrap" Style="{StaticResource MagiLabelMediumTextStyle}" Opacity="0.8" />
-                        <StackPanel x:Name="ConsultListHost" Spacing="4" />
-                    </StackPanel>
-                </Border>
-
                 </StackPanel>
-                <StackPanel Spacing="20">
-                <!-- 日ごとのようす（月の暦）。赤い日を押すと、その日の勤務表へ。 -->
-                <StackPanel x:Name="DayCalendarCard" Style="{StaticResource MagiCardStackStyle}" Visibility="Collapsed">
-                    <TextBlock Text="日ごとのようす" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
-                    <TextBlock x:Name="DayCalendarSummary" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Foreground="{StaticResource MagiOnSurfaceVariantBrush}" />
-                    <Grid x:Name="DayCalendarGrid" ColumnSpacing="6" RowSpacing="6" ColumnDefinitions="*,*,*,*,*,*,*" />
-                </StackPanel>
+            </Border>
 
-                <Border x:Name="LiveCard" Style="{StaticResource MagiCardStyle}">
-                    <StackPanel Spacing="6">
-                        <HyperlinkButton x:Name="LiveToggle" Click="OnLiveToggleClick" MinHeight="48" Content="途中経過を見る" />
-                        <StackPanel x:Name="LivePanel" Spacing="6">
-                            <TextBlock x:Name="LiveCaption" Style="{StaticResource MagiLabelMediumTextStyle}" Opacity="0.8" />
-                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                                <StackPanel x:Name="LiveGridHost" Spacing="1" />
-                            </ScrollViewer>
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
+            </StackPanel>
+            <StackPanel Spacing="20">
+            <StackPanel x:Name="AlternativesPanel" Style="{StaticResource MagiCardStackStyle}">
+                <TextBlock Text="他の案" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                <TextBlock x:Name="AlternativesWorseText" TextWrapping="Wrap" FontSize="14" Opacity="0.8" />
+                <TextBlock TextWrapping="Wrap" FontSize="14" Opacity="0.8"
+                           Text="案を押すと、反映する前に確かめます。" />
+                <StackPanel x:Name="AlternativesListHost" Spacing="8" />
+            </StackPanel>
 
-                </StackPanel>
-                <StackPanel Spacing="20">
-                <StackPanel x:Name="AlternativesPanel" Style="{StaticResource MagiCardStackStyle}">
-                    <TextBlock Text="他の案" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
-                    <TextBlock x:Name="AlternativesWorseText" TextWrapping="Wrap" FontSize="14" Opacity="0.8" />
-                    <TextBlock TextWrapping="Wrap" FontSize="14" Opacity="0.8"
-                               Text="案を押すと、反映する前に確かめます。" />
-                    <StackPanel x:Name="AlternativesListHost" Spacing="8" />
-                </StackPanel>
-
-                <!-- [Android 3.724.0] 原因の診断は 1 つに畳む（縦に長すぎた）。 -->
-                <HyperlinkButton x:Name="DiagFoldButton" Click="OnDiagFoldClick" MinHeight="48" HorizontalAlignment="Stretch" Visibility="Collapsed" />
+            <!-- 直らない理由の説明。MonthView が「くわしい診断」の中へ移す。 -->
+            <StackPanel x:Name="DiagPanel" Spacing="16">
                 <StackPanel x:Name="CopilotCard" Spacing="10">
                     <Border x:Name="ImpossibleWishPanel" Background="{StaticResource MagiErrorContainerBrush}"
                             CornerRadius="{StaticResource MagiCornerXS}" Padding="12">
@@ -192,7 +191,7 @@
                         <StackPanel Spacing="6">
                             <TextBlock x:Name="CopilotHintText" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}"
                                        Foreground="{StaticResource MagiOnSecondaryContainerBrush}" />
-                            <Button Content="編集タブで見直す" Click="OnGoEditClick" MinHeight="48" />
+                            <Button Content="条件タブで見直す" Click="OnGoEditClick" MinHeight="48" />
                         </StackPanel>
                     </Border>
                     <Border x:Name="PolishPanel" Background="{StaticResource MagiTertiaryContainerBrush}"
@@ -232,9 +231,9 @@
                     </StackPanel>
                     <HyperlinkButton x:Name="CoverageDetailsToggle" Click="OnCoverageDetailsClick" MinHeight="48" />
                 </StackPanel>
+            </StackPanel>
 
-                </StackPanel>
-            </controls:ResponsiveColumns>
-        </Grid>
-    </ScrollViewer>
+            </StackPanel>
+        </controls:ResponsiveColumns>
+    </Grid>
 </UserControl>

@@ -465,7 +465,7 @@ public sealed partial class SettingsView : UserControl
 
     private async void OnOpenDataClick(object sender, RoutedEventArgs e) => await OpenDataAsync();
 
-    /// <summary>「データを開く」。ホームの空状態カードからも呼ばれる（phase9 #5）。</summary>
+    /// <summary>「データを開く」。今月タブの空状態カードからも呼ばれる（phase9 #5）。</summary>
     internal async Task OpenDataAsync()
     {
         try
@@ -522,7 +522,7 @@ public sealed partial class SettingsView : UserControl
     /// <summary>[2026-09-02] OnSaveDataClick と同じ理由。</summary>
     private async void OnExportCsvClick(object sender, RoutedEventArgs e) => await ExportCsvAsync();
 
-    /// <summary>勤務表CSVの書き出し。ホームの処方箋カード「印刷・書き出し」からも呼ばれる（phase9 #2）。null＝書き出さなかった（無し・取消）。</summary>
+    /// <summary>勤務表CSVの書き出し。今月タブの処方箋カード「印刷・書き出し」からも呼ばれる（phase9 #2）。null＝書き出さなかった（無し・取消）。</summary>
     internal async Task<bool?> ExportCsvAsync()
     {
         var csv = _vm.ExportCsv();

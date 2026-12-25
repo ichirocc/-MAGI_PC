@@ -14,7 +14,7 @@ public class EditLandingTest
         Assert.Equal("必要人数を見直す", GuidedFixRules.LandingButtonLabel(l));
     }
 
-    /// <summary>[3.646.0 L01/L04] 人員不足の枠は日を運ぶ。原因が分からない枠も編集タブを開くだけにせず、その日のそのシフトの必要人数へ。</summary>
+    /// <summary>[3.646.0 L01/L04] 人員不足の枠は日を運ぶ。原因が分からない枠も条件タブを開くだけにせず、その日のそのシフトの必要人数へ。</summary>
     [Fact]
     public void ShortageLandingsCarryTheDayAndNeverFallBackToTheBareTab()
     {
@@ -27,7 +27,7 @@ public class EditLandingTest
         Assert.Equal("必要人数を見直す", GuidedFixRules.LandingButtonLabel(GuidedFixRules.LandingFor(Sf(CoverageVerdict.Fixable))));
     }
 
-    /// <summary>[3.646.0 L03] 編集タブの先頭の「元の確認へ戻る」の 1 行。</summary>
+    /// <summary>[3.646.0 L03] 条件タブの先頭の「元の確認へ戻る」の 1 行。</summary>
     [Fact]
     public void ReturnLineNamesTheOrigin()
     {

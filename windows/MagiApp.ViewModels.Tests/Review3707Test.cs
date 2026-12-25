@@ -1,7 +1,7 @@
 namespace MagiApp.ViewModels.Tests;
 
 /// <summary>
-/// Kotlin <c>Review3707Test</c> の 1 対 1 移植。3.707.0: 編集タブ① 月次条件の見出しカード・希望の行の数え方（人）・ぶつかっている希望の要約（W-1）。
+/// Kotlin <c>Review3707Test</c> の 1 対 1 移植。3.707.0: 条件タブ① 月次条件の見出しカード・希望の行の数え方（人）・ぶつかっている希望の要約（W-1）。
 /// 寄せたときに選んだ日が残るか（3a-4）は画面の動きなので CI と実機で確かめる。
 /// </summary>
 public class Review3707Test

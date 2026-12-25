@@ -13,7 +13,7 @@
 MainActivity (Activity)
         │ hosts
         ▼
-MagiApp (UI シェル・5タブ)
+MagiApp (UI シェル・4タブ)
         │ observes / calls
         ▼
 MagiViewModel  ── produces ─▶ UiState ──▶ UI 画面群（勤務表/分析/編集…）
@@ -40,7 +40,7 @@ StateParser（JSON I/O） / ScheduleCsvBridge（CSV I/O）── map ─▶ Magi
 | Entity | type | 役割 |
 |---|---|---|
 | `MainActivity` | Activity | アプリの入口。テーマ/Shapes を設定し `MagiApp` をホストする |
-| `MagiApp` | UI-Shell | 画面骨格。5タブ（ホーム/勤務表/編集/分析/設定）＋ TopBar（状態チップ）＋ BottomCommandBar |
+| `MagiApp` | UI-Shell | 画面骨格。4タブ（今月/勤務表/条件/設定）＋ TopBar（状態チップ）＋ BottomCommandBar |
 | `MagiViewModel` | ViewModel-Hub | **中央ハブ**。状態保持・全操作・最適化起動・I/O・`UiState` 生成（最大級・約124KB） |
 | `UiState` | UI-State | UI 表示用の派生状態（違反/breakdown/schedule/色/満足度 等） |
 
