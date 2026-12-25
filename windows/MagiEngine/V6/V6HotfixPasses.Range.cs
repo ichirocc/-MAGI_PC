@@ -120,6 +120,7 @@ public static partial class V6HotfixPasses
         var work = ScheduleUtil.NormalizeSchedule(schedule, p);
         var before = UnifiedViolationChecker.Check(state, work, quantitativeRangeEval);
         var bestRep = before;
+        var screen = new DeltaScreen(p);
         var applied = 0;
         var rng = new JavaRandom(seed);
         // [監査で発見・3.270.0] p.wish[i][j]<0 は実現不能な希望まで動かせないと誤判定していた
@@ -243,8 +244,8 @@ public static partial class V6HotfixPasses
                 if (p.MakesForbiddenRun(work, hi, j, loK) || p.MakesForbiddenRun(work, lo, j, k)) continue;
                 var workBeforeSwap = work.Copy2D();
                 work[hi][j] = loK; work[lo][j] = k;
-                var rep = UnifiedViolationChecker.Check(state, work, quantitativeRangeEval);
-                if (V6SearchOperators.AdoptionGate(p, workBeforeSwap, work, rep, bestRep, pinBlocks).Accepted) { bestRep = rep; applied++; return true; }
+                var rep = screen.CheckIfBetter(state, work, bestRep);
+                if (rep is not null && V6SearchOperators.AdoptionGate(p, workBeforeSwap, work, rep, bestRep, pinBlocks).Accepted) { bestRep = rep; applied++; return true; }
                 work[hi][j] = k; work[lo][j] = loK;
             }
             return false;

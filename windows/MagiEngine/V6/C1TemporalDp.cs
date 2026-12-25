@@ -105,19 +105,29 @@ internal static class C1TemporalDp
             return z & 511L;
         }
 
-        var dp = new Dictionary<long, Record> { [Key(0L, 0, 0)] = new Record(0L, 0L, 0, 0) };
+        // 状態の表は原始型の開番地法（StateTable）。採る状態は (費用, ビット列) の全順序で決まり、同じビット列なら違反数・変更数も同じ
+        //   ＝表の走査順に依らない。
+        var fireTable = maxWindow <= FIRE_TABLE_MAX_WINDOW ? FireTableFor(validRules, maxWindow) : null;
+        var dp = new StateTable(16);
+        dp.Offer(Key(0L, 0, 0), 0L, 0L, 0, 0);
 
         for (int day = 0; day < t; day++)
         {
-            var next = new Dictionary<long, Record>(Math.Max(16, dp.Count * 2));
+            var next = new StateTable(dp.Size);
             bool oldBit = row[day] == targetShift;
-            foreach (var (packed, rec) in dp)
+            long tieChanged = Tie(day, true);
+            int bitLo = locked[day] && oldBit ? 1 : 0;
+            int bitHi = locked[day] ? bitLo : 1;
+            bool steady = fireTable != null && day + 1 >= maxWindow; // 全規則の窓がそろった日＝窓のビット模様だけで違反の増分が決まる
+            for (int slot = 0; slot < dp.Capacity; slot++)
             {
+                if (!dp.Used(slot)) continue;
+                long packed = dp.Keys[slot];
+                var rec = dp.Values[slot];
                 int reloc = (int)(packed & ((1L << RELOC_BITS) - 1L));
                 int count = (int)((packed >>> RELOC_BITS) & ((1L << COUNT_BITS) - 1L));
                 long mask = packed >>> LOW_BITS;
-                int[] choices = locked[day] ? (oldBit ? new[] { 1 } : new[] { 0 }) : new[] { 0, 1 };
-                foreach (int bit in choices)
+                for (int bit = bitLo; bit <= bitHi; bit++)
                 {
                     int newCount = count + bit;
                     if (newCount > originalCount) continue;
@@ -127,38 +137,34 @@ internal static class C1TemporalDp
 
                     long full = (mask << 1) | (long)bit;
                     int fireInc = 0;
-                    foreach (var rule in validRules)
-                    {
-                        if (day + 1 < rule.Days) continue;
-                        long rm = (1L << rule.Days) - 1L;
-                        fireInc += Math.Max(0, rule.Minimum - BitOperations.PopCount((ulong)(full & rm)));
-                    }
+                    if (steady) fireInc = fireTable![(int)full];
+                    else
+                        foreach (var rule in validRules)
+                        {
+                            if (day + 1 < rule.Days) continue;
+                            long rm = (1L << rule.Days) - 1L;
+                            fireInc += Math.Max(0, rule.Minimum - BitOperations.PopCount((ulong)(full & rm)));
+                        }
                     bool changed = (bit == 1) != oldBit;
-                    int changedCount = rec.Changed + (changed ? 1 : 0);
-                    int fires = rec.Fires + fireInc;
-                    long cost = rec.Cost + (long)fireInc * FIRE_COST +
-                        (changed ? CHANGE_COST : 0L) + Tie(day, changed);
-                    long newMask = full & keepMask;
-                    long nk = Key(newMask, newCount, newReloc);
+                    long cost = rec.Cost + (long)fireInc * FIRE_COST + (changed ? CHANGE_COST + tieChanged : 0L);
                     long bits = bit == 1 ? rec.Bits | (1L << day) : rec.Bits;
-                    if (!next.TryGetValue(nk, out var old) || cost < old.Cost ||
-                        (cost == old.Cost && (ulong)bits < (ulong)old.Bits))
-                    {
-                        next[nk] = new Record(cost, bits, fires, changedCount);
-                    }
+                    next.Offer(Key(full & keepMask, newCount, newReloc), cost, bits, rec.Fires + fireInc, rec.Changed + (changed ? 1 : 0));
                 }
             }
-            if (next.Count == 0) return null;
+            if (next.Size == 0) return null;
             // [3.310.0] 状態爆発の安全弁。密DPでない＝窓長だけでは状態数を縛れないため、
             //   実際の到達状態数で打ち切る。諦めても後段は keep-best のまま（退化しない）。
-            if (next.Count > maxDpStates) return null;
+            if (next.Size > maxDpStates) return null;
             dp = next;
         }
 
         Record? best = null;
         int bestRelocations = 0;
-        foreach (var (packed, rec) in dp)
+        for (int slot = 0; slot < dp.Capacity; slot++)
         {
+            if (!dp.Used(slot)) continue;
+            long packed = dp.Keys[slot];
+            var rec = dp.Values[slot];
             int reloc = (int)(packed & ((1L << RELOC_BITS) - 1L));
             int count = (int)((packed >>> RELOC_BITS) & ((1L << COUNT_BITS) - 1L));
             if (count != originalCount || reloc <= 0 || rec.Fires >= currentFires) continue;
@@ -175,6 +181,81 @@ internal static class C1TemporalDp
         for (int day = 0; day < t; day++) targetDays[day] = ((chosen.Bits >>> day) & 1L) != 0L;
         return new Candidate(targetDays, chosen.Fires, chosen.Changed, bestRelocations);
     }
+
+    /// <summary>
+    /// DP の 1 日ぶんの状態表（鍵＝詰めた状態、値＝費用・ビット列・違反数・変更数）。<see cref="Offer"/> は同じ鍵なら (費用, ビット列) が
+    /// 小さいほうを残す。
+    /// </summary>
+    private sealed class StateTable
+    {
+        private const long EMPTY = -1L; // 鍵は 0 以上＝-1 を空きの印にする（別配列を持たない）
+        public int Capacity { get; private set; }
+        public int Size { get; private set; }
+        public long[] Keys;
+        public Record[] Values;
+
+        public StateTable(int expected)
+        {
+            Capacity = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(16, expected));
+            Keys = new long[Capacity];
+            Array.Fill(Keys, EMPTY);
+            Values = new Record[Capacity];
+        }
+
+        public bool Used(int slot) => Keys[slot] != EMPTY;
+
+        public void Offer(long k, long cost, long bits, int fires, int changed)
+        {
+            if ((Size + 1) * 4 > Capacity * 3) Grow(); // 詰め率 3/4 まで
+            int slot = Mix(k) & (Capacity - 1);
+            while (Keys[slot] != EMPTY)
+            {
+                if (Keys[slot] == k)
+                {
+                    ref var old = ref Values[slot];
+                    if (cost < old.Cost || (cost == old.Cost && (ulong)bits < (ulong)old.Bits)) old = new Record(cost, bits, fires, changed);
+                    return;
+                }
+                slot = (slot + 1) & (Capacity - 1);
+            }
+            Keys[slot] = k;
+            Values[slot] = new Record(cost, bits, fires, changed);
+            Size++;
+        }
+
+        private void Grow()
+        {
+            var (keys, values) = (Keys, Values);
+            Capacity *= 2;
+            Size = 0;
+            Keys = new long[Capacity];
+            Array.Fill(Keys, EMPTY);
+            Values = new Record[Capacity];
+            for (int x = 0; x < keys.Length; x++)
+                if (keys[x] != EMPTY) { var v = values[x]; Offer(keys[x], v.Cost, v.Bits, v.Fires, v.Changed); }
+        }
+
+        private static int Mix(long k)
+        {
+            long z = unchecked(k * -0x61c8864680b583ebL);
+            z ^= z >>> 29;
+            return unchecked((int)z ^ (int)(z >>> 32));
+        }
+    }
+
+    /// <summary>窓がこの長さ以下なら、窓のビット模様 → 違反の増分の表を引く（2^16 要素＝256KB まで）。</summary>
+    private const int FIRE_TABLE_MAX_WINDOW = 16;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int[]> FireTables = new();
+
+    /// <summary>全規則の窓がそろった日の違反の増分（規則の組ごとに 1 回作って使い回す。組は職員・シフトをまたいで同じことが多い）。</summary>
+    private static int[] FireTableFor(IReadOnlyList<Rule> rules, int window) =>
+        FireTables.GetOrAdd(string.Join(',', rules.Select(r => $"{r.Days}:{r.Minimum}")), _ =>
+        {
+            var table = new int[1 << window];
+            for (int m = 0; m < table.Length; m++)
+                foreach (var rule in rules) table[m] += Math.Max(0, rule.Minimum - BitOperations.PopCount((uint)(m & ((1 << rule.Days) - 1))));
+            return table;
+        });
 
     public static int CountFires(int[] row, int targetShift, IReadOnlyList<Rule> rules)
     {

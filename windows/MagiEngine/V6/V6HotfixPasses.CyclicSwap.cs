@@ -29,6 +29,7 @@ public static partial class V6HotfixPasses
         var work = ScheduleUtil.NormalizeSchedule(schedule, p);
         var before = UnifiedViolationChecker.Check(state, work, quantitativeRangeEval);
         var bestRep = before;
+        var screen = new DeltaScreen(p);
         var applied = 0;
         // [監査で発見・3.270.0] p.wish[i][j]<0 は「希望が一切ない」判定で、実現不能な希望
         //   (canDo(i,wish)==false)まで動かせないと誤判定していた（3.183.0 LightMirrorOptimizer と
@@ -68,8 +69,8 @@ public static partial class V6HotfixPasses
                             work[a][j] = sa; work[b][j] = sb;
                             continue;
                         }
-                        var rep = UnifiedViolationChecker.Check(state, work, quantitativeRangeEval);
-                        if (V6SearchOperators.AdoptionGate(p, workBeforeSwap2, work, rep, bestRep, pinBlocks).Accepted)
+                        var rep = screen.CheckIfBetter(state, work, bestRep);
+                        if (rep is not null && V6SearchOperators.AdoptionGate(p, workBeforeSwap2, work, rep, bestRep, pinBlocks).Accepted)
                         {
                             bestRep = rep; applied++; improved = true;
                         }
@@ -107,8 +108,8 @@ public static partial class V6HotfixPasses
                                     work[a][j] = sa; work[b][j] = sb; work[c][j] = sc;
                                     continue;
                                 }
-                                var rep = UnifiedViolationChecker.Check(state, work, quantitativeRangeEval);
-                                if (V6SearchOperators.AdoptionGate(p, workBeforeRotate3, work, rep, bestRep, pinBlocks).Accepted)
+                                var rep = screen.CheckIfBetter(state, work, bestRep);
+                                if (rep is not null && V6SearchOperators.AdoptionGate(p, workBeforeRotate3, work, rep, bestRep, pinBlocks).Accepted)
                                 {
                                     bestRep = rep; applied++; improved = true;
                                     continue;
@@ -147,6 +148,7 @@ public static partial class V6HotfixPasses
         var work = ScheduleUtil.NormalizeSchedule(schedule, p);
         var before = UnifiedViolationChecker.Check(state, work, quantitativeRangeEval);
         var bestRep = before;
+        var screen = new DeltaScreen(p);
         var applied = 0;
         var skipped = 0; // [#5] 前フィルタでフル評価を省いた手数
         // [監査で発見・3.270.0] p.wish[i][j]<0 は実現不能な希望まで動かせないと誤判定していた
@@ -226,8 +228,8 @@ public static partial class V6HotfixPasses
                                     continue;
                                 }
                             }
-                            var rep = UnifiedViolationChecker.Check(state, work, quantitativeRangeEval);
-                            if (V6SearchOperators.AdoptionGate(p, workBeforeBlock, work, rep, bestRep, pinBlocks).Accepted)
+                            var rep = screen.CheckIfBetter(state, work, bestRep);
+                            if (rep is not null && V6SearchOperators.AdoptionGate(p, workBeforeBlock, work, rep, bestRep, pinBlocks).Accepted)
                             {
                                 bestRep = rep; applied++; improved = true;
                             }
@@ -498,6 +500,7 @@ public static partial class V6HotfixPasses
         var work = ScheduleUtil.NormalizeSchedule(schedule, p);
         var before = UnifiedViolationChecker.Check(state, work, quantitativeRangeEval);
         var bestRep = before;
+        var screen = new DeltaScreen(p);
         var applied = 0;
         // [監査で発見・3.270.0] p.wish[i][j]<0 は実現不能な希望まで動かせないと誤判定していた
         //   （3.183.0 LightMirrorOptimizer と同型のバグ）。wishLocked は canDo ガード込みで正しい。
@@ -574,8 +577,8 @@ public static partial class V6HotfixPasses
                                 //   exactPinRegression ガードをここにも追加（3.256.0の retrofit 漏れ）。
                                 var workBeforeRect = work.Copy2D();
                                 work[i][j1] = z; work[i][j2] = x; work[ip][j1] = x; work[ip][j2] = y;
-                                var rep = UnifiedViolationChecker.Check(state, work, quantitativeRangeEval);
-                                if (V6SearchOperators.AdoptionGate(p, workBeforeRect, work, rep, bestRep, pinBlocks).Accepted)
+                                var rep = screen.CheckIfBetter(state, work, bestRep);
+                                if (rep is not null && V6SearchOperators.AdoptionGate(p, workBeforeRect, work, rep, bestRep, pinBlocks).Accepted)
                                 {
                                     bestRep = rep; applied++; improved = true; staffImproved = true; done = true; break;
                                 }

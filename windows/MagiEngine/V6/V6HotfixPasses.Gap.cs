@@ -33,7 +33,8 @@ public static partial class V6HotfixPasses
         var maxLen = GapSegmentSwap ? GapMaxLen : 1;
         var maxExt = GapSegmentSwap ? GapExt : 0;
         ViolationReport Check(int[][] b) => UnifiedViolationChecker.Check(state, b, quantitativeRangeEval);
-        ViolationReport? CheckIfBetter(int[][] b) { var r = Check(b); return UnifiedViolationChecker.BetterReport(r, bestRep) ? r : null; }
+        var screen = new DeltaScreen(p);
+        ViolationReport? CheckIfBetter(int[][] b) => screen.CheckIfBetter(state, b, bestRep);
 
         void Swap(int i, int ip, int a, int b)
         {
@@ -167,8 +168,7 @@ public static partial class V6HotfixPasses
                                     var prev = work.Copy2D();
                                     if (w is not null) for (var j = w[0]; j <= w[1]; j++) (prev[i][j], prev[ip][j]) = (prev[ip][j], prev[i][j]);
                                     for (var j = a; j <= b; j++) (prev[i][j], prev[ip][j]) = (prev[ip][j], prev[i][j]);
-                                    var full = Check(work);
-                                    var rep = UnifiedViolationChecker.BetterReport(full, bestRep) ? full : null;
+                                    var rep = CheckIfBetter(work);
                                     V6SearchOperators.Adoption? gate = rep is null ? null : V6SearchOperators.AdoptionGate(p, prev, work, rep, bestRep, pinBlocks);
                                     if (rep is not null && gate!.Value.Accepted)
                                     {
@@ -176,7 +176,7 @@ public static partial class V6HotfixPasses
                                         return true;
                                     }
                                     // 1 組の手: 入れ替えで崩れた期間の制約の対象シフト（休など）を、同じ日の 2 人の入れ替えで埋め直してから採点する（各日の人数は不変）
-                                    if (rep is null && GapCompoundRepair && c1Shifts.Count > 0 && full.Hard <= bestRep.Hard)
+                                    if (rep is null && GapCompoundRepair && c1Shifts.Count > 0 && (screen.Key(work)?[0] ?? Check(work).Hard) <= bestRep.Hard)
                                     {
                                         repairTried++;
                                         var lo = Math.Max(0, Math.Min(a, w?[0] ?? a) - GapRepairReach);

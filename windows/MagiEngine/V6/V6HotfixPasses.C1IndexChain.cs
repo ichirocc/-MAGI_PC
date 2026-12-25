@@ -44,6 +44,7 @@ public static partial class V6HotfixPasses
         }
         var rng = new JavaRandom(seed);
         var bestRep = before;
+        var screen = new DeltaScreen(p);
         var applied = 0;
         var chainUsed = 0;
         var screened = 0;
@@ -92,8 +93,8 @@ public static partial class V6HotfixPasses
                     var trial = work.Copy2D();
                     trial[staff][d] = shift;
                     // (a) 直接移動のみで改善（旧シフトに余裕がある場合）。
-                    var repDirect = UnifiedViolationChecker.Check(state, trial, quantitativeRangeEval);
-                    if (V6SearchOperators.AdoptionGate(p, work, trial, repDirect, bestRep, pinBlocks).Accepted)
+                    var repDirect = screen.CheckIfBetter(state, trial, bestRep);
+                    if (repDirect is not null && V6SearchOperators.AdoptionGate(p, work, trial, repDirect, bestRep, pinBlocks).Accepted)
                     {
                         work = trial; bestRep = repDirect; applied++; adopted = true;
                         goto WindowLoopDone;
@@ -106,8 +107,8 @@ public static partial class V6HotfixPasses
                         if (chain != null && !chain.Any(mv => p.ExtBanned(mv[0], mv[1], mv[2])))
                         {
                             foreach (var mv in chain) trial[mv[0]][mv[1]] = mv[2];
-                            var repChain = UnifiedViolationChecker.Check(state, trial, quantitativeRangeEval);
-                            if (V6SearchOperators.AdoptionGate(p, work, trial, repChain, bestRep, pinBlocks).Accepted)
+                            var repChain = screen.CheckIfBetter(state, trial, bestRep);
+                            if (repChain is not null && V6SearchOperators.AdoptionGate(p, work, trial, repChain, bestRep, pinBlocks).Accepted)
                             {
                                 work = trial; bestRep = repChain; applied++; chainUsed++; adopted = true;
                                 goto WindowLoopDone;
