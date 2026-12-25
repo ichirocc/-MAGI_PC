@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace MagiEngine.V6;
 
 /// <summary>
@@ -105,6 +107,7 @@ public static class C1DeltaPrefilter
     /// </summary>
     internal static int StaffC3nFires(Problem p, int[] row)
     {
+        if (p.T is >= 1 and <= 63) return StaffC3nFiresBits(p, row);
         int fires = 0;
         foreach (var c in p.Cons3n)
         {
@@ -122,6 +125,25 @@ public static class C1DeltaPrefilter
                 }
                 j++;
             }
+        }
+        return fires;
+    }
+
+    /// <summary><see cref="StaffC3nFires"/> のビット版: 行をシフトごとの日のビット集合にし、規則ごとに (bits[seq[l]] &gt;&gt; l) の AND で完全一致の窓を数える。</summary>
+    private static int StaffC3nFiresBits(Problem p, int[] row)
+    {
+        Span<long> bits = stackalloc long[p.K];
+        bits.Clear();
+        for (int j = 0; j < p.T; j++) { int k = row[j]; if (k >= 0 && k < p.K) bits[k] |= 1L << j; }
+        int fires = 0;
+        foreach (var c in p.Cons3n)
+        {
+            var seq = c.Seq;
+            int d = seq.Length;
+            if (d == 0 || d > p.T) continue;
+            long full = -1L;
+            for (int l = 0; l < d; l++) { int k = seq[l]; full &= k >= 0 && k < p.K ? bits[k] >> l : 0L; }
+            fires += BitOperations.PopCount((ulong)full & (ulong.MaxValue >> (63 - (p.T - d))));
         }
         return fires;
     }

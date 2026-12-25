@@ -33,6 +33,7 @@ public static partial class V6HotfixPasses
         var work = ScheduleUtil.NormalizeSchedule(schedule, p);
         var before = UnifiedViolationChecker.Check(state, work, quantitativeRangeEval);
         var bestRep = before;
+        var screen = new DeltaScreen(p);
         var applied = 0;
         var rules = new List<C3>();
         foreach (var c in p.Cons3) if (c.Seq.Length > 1 && !C3Run.IsSingleShiftSeq(c.Seq)) rules.Add(c);
@@ -98,8 +99,8 @@ public static partial class V6HotfixPasses
                     work[i][j] = alt;
                     if (!needsChain)
                     {
-                        var rep = UnifiedViolationChecker.Check(state, work, quantitativeRangeEval);
-                        if (V6SearchOperators.AdoptionGate(p, workBeforePattern, work, rep, bestRep, pinBlocks).Accepted)
+                        var rep = screen.CheckIfBetter(state, work, bestRep);
+                        if (rep is not null && V6SearchOperators.AdoptionGate(p, workBeforePattern, work, rep, bestRep, pinBlocks).Accepted)
                         { bestRep = rep; applied++; improved = true; done = true; }
                         else work[i][j] = curK;
                         continue;

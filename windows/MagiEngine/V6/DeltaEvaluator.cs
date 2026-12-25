@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace MagiEngine.V6;
 
 /// <summary>
@@ -27,6 +29,9 @@ public sealed class DeltaEvaluator
     private readonly int[][] _cntDay;  // per-shift per-day count
     // [統一weekly/3.345.0] per-staff × per-shift の曜日別カウント（休も1シフト＝特別扱いしない）。
     private readonly int[][][] _wdCnt;
+    // 職員×シフトごとの勤務日ビット（bit j＝日 j がそのシフト）。窓の中の回数・並びの一致を PopCount で数える（C1At・C3Row）。T>63 は従来の走査。
+    private readonly bool _useBits;
+    private readonly long[][] _bits;
 
     // running penalty pieces
     private long _sc1, _sc2, _sc41, _sc42;
@@ -45,6 +50,10 @@ public sealed class DeltaEvaluator
     private long _sGap, _dGap;
     private int[] _gapCur = Array.Empty<int>(), _gapPendR = Array.Empty<int>(), _gapPendV = Array.Empty<int>();
     private int _gapPendN;
+    // _c1Cur[e*S+i]＝規則 e の職員 i の c1 件数（行全体＝C1Cost）。変更前は表を引き、変更後だけ数える（_gapCur と同じ形）。
+    private readonly long[] _c1Cur, _c1PendV;
+    private readonly int[] _c1PendE;
+    private int _c1PendN;
     // 指定シフト以外の日(freeDay)。_fdCur[r*S+i]＝規則 r の職員 i の不足日数（_gapCur と同じ形）。指定かどうかが変わる手だけ数え直す。
     private long _sFree, _dFree;
     private int[] _fdCur = Array.Empty<int>(), _fdPendR = Array.Empty<int>(), _fdPendV = Array.Empty<int>();
@@ -79,14 +88,18 @@ public sealed class DeltaEvaluator
             _wdCnt[i] = new int[K][];
             for (int k = 0; k < K; k++) _wdCnt[i][k] = new int[7];
         }
+        _useBits = T <= 63;
+        _bits = new long[S][];
+        for (int i = 0; i < S; i++) _bits[i] = new long[K];
 
         _c3Lists = new[] { p.Cons3, p.Cons3n, p.Cons3m, p.Cons3mn };
-        _c3Index = new ShiftIndex[4]; _c3Single = new bool[4][]; _c3Reach = new int[4][];
+        _c3Index = new ShiftIndex[4]; _c3Single = new bool[4][]; _c3Reach = new int[4][]; _c3Covers = new int[4][][];
         for (int f = 0; f < 4; f++)
         {
             var l = _c3Lists[f];
             _c3Single[f] = new bool[l.Count];
             _c3Reach[f] = new int[l.Count];
+            _c3Covers[f] = new int[l.Count][];
             // 推奨の並び（複数シフト）の件数は、同じシフトで始まる別の並びが完成したかにもよる（C3Run.WantFires）＝その並びのシフトでも引く。
             var refs = new int[l.Count][];
             for (int e = 0; e < l.Count; e++)
@@ -94,12 +107,22 @@ public sealed class DeltaEvaluator
                 var seq = l[e].Seq;
                 _c3Single[f][e] = C3Run.IsSingleShiftSeq(seq);
                 var covers = f is 1 or 3 || _c3Single[f][e] || seq.Length == 0 ? Array.Empty<int>() : C3Run.CoverRules(l, seq);
+                _c3Covers[f][e] = covers;
                 refs[e] = seq.Concat(covers.SelectMany(q => l[q].Seq)).ToArray();
                 _c3Reach[f][e] = covers.Select(q => l[q].Seq.Length).Append(seq.Length).Max();
             }
             _c3Index[f] = BuildShiftIndex(l.Count, e => refs[e]);
         }
         _c1Index = BuildShiftIndex(p.Cons1.Count, e => new[] { p.Cons1[e].ShiftIdx });
+        _c1Cur = new long[p.Cons1.Count * S];
+        _c1PendE = new int[p.Cons1.Count]; _c1PendV = new long[p.Cons1.Count];
+        _c3Cached = _useBits && _c3Lists.All(l => l.All(c => c.Seq.All(k => k >= 0 && k < K)));
+        for (int f = 0; f < 4; f++)
+        {
+            int n = _c3Lists[f].Count;
+            _c3Cur[f] = new long[_c3Cached ? S * n : 0];
+            _c3PendE[f] = new int[n]; _c3PendV[f] = new long[n];
+        }
         _fairCur = new long[p.G * K];
         _fairScratch = new ScheduleUtil.FairScratch[p.G];
         for (int g = 0; g < p.G; g++) _fairScratch[g] = new ScheduleUtil.FairScratch(p.GroupMembers[g].Length);
@@ -131,6 +154,13 @@ public sealed class DeltaEvaluator
     private readonly ShiftIndex[] _c3Index;
     private readonly bool[][] _c3Single;
     private readonly int[][] _c3Reach;   // 規則ごと、同じシフトで始まる並び（自分を含む）の最長
+    private readonly int[][][] _c3Covers;   // 規則ごと、同じシフトで始まる並びの添字（C3Run.CoverRules）
+    // c3 族 f の規則 e の職員 i の行全体の寄与（生の件数、i*件数+e）。ビット経路でだけ持つ＝変更前を数え直さない。
+    //   直前の PreviewMove が測った変更後の値を _c3PendE/_c3PendV に置き、Commit が表へ書く。
+    private readonly bool _c3Cached;
+    private readonly long[][] _c3Cur = new long[4][], _c3PendV = new long[4][];
+    private readonly int[][] _c3PendE = new int[4][];
+    private readonly int[] _c3PendN = new int[4];
     private readonly ShiftIndex _c1Index;
     // _fairCur[g*K+k]＝群 g・シフト k の公平化偏差の現在値（Rebuild が全件、Commit が動いた 2 件を更新）。
     private readonly long[] _fairCur;
@@ -199,7 +229,7 @@ public sealed class DeltaEvaluator
     /// 同じ穴を持つ）。このマップは checker の breakdown と1キーずつ突き合わせる per-family パリティ
     /// 検証のために存在する。low/high だけは <see cref="RangeRaw"/> を参照。
     /// </summary>
-    internal IReadOnlyDictionary<string, long> FamilyRaw() => new Dictionary<string, long>
+    internal IReadOnlyDictionary<string, long> FamilyRaw() => new Dictionary<string, long>(22)
     {
         ["c1"] = _sc1, ["c2"] = _sc2, ["c41"] = _sc41, ["c42"] = _sc42, ["c41s"] = _sc41s, ["c42s"] = _sc42s,
         ["c3"] = _sc3, ["c3n"] = _hc3n, ["c3m"] = _sc3m, ["c3mn"] = _sc3mn,
@@ -248,11 +278,13 @@ public sealed class DeltaEvaluator
     {
         var s = Score();
         var hard = s / Evaluator.SCORE_HARD_UNIT;
-        var raw = FamilyRaw();
-        double hardW = 0.0;
-        foreach (var f in MirrorKeys.Hard) hardW += (raw.TryGetValue(f, out var v) ? v : 0L) * ObjectiveWeights.Of(f);
+        // FamilyRaw() と同じ値を辞書を作らずに読む（手の採否ごとに呼ばれる。整数×整数の重みなので足す順で値は変わらない）。
+        double hardW = _hGrpV * ObjectiveWeights.Of("groupViol") + _hc3n * ObjectiveWeights.Of("c3n") + _covUTot * ObjectiveWeights.Of("covU")
+            + _hpref * ObjectiveWeights.Of("pref") + _hc3w * ObjectiveWeights.Of("c3w") + _hExt * ObjectiveWeights.Of("extWish");
         var (lo, hi) = RangeRaw();
-        return new[] { hard, (s - hard * Evaluator.SCORE_HARD_UNIT) + (long)hardW, raw.Values.Sum() + lo + hi };
+        long rawSum = _sc1 + _sc2 + _sc41 + _sc42 + _sc41s + _sc42s + _sc3 + _hc3n + _sc3m + _sc3mn + _hpref + _hGrpV + _hc3w + _sApt + _sFair + _sWeekly
+            + _scovO + _covUTot + _hExt + _sGap + _sFree + _sAll;
+        return new[] { hard, (s - hard * Evaluator.SCORE_HARD_UNIT) + (long)hardW, rawSum + lo + hi };
     }
 
     /// <summary>[<see cref="ReportKey"/>] の辞書式比較。</summary>
@@ -307,31 +339,31 @@ public sealed class DeltaEvaluator
         {
             _dC1 = 0; _dC2 = 0; _dC41 = 0; _dC42 = 0; _dC41s = 0; _dC42s = 0; _dC3 = 0; _dC3n = 0; _dC3m = 0; _dC3mn = 0;
             _dPref = 0; _dGrpV = 0; _dC3w = 0; _dExt = 0; _dCt = 0; _dApt = 0; _dFair = 0; _dWeekly = 0; _dCovO = 0; _nCovU = _covUTot;
-            _dGap = 0; _gapPendN = 0; _dFree = 0; _fdPendN = 0; _dAll = 0; _ahPendN = 0;
+            _dGap = 0; _gapPendN = 0; _c1PendN = 0; _dFree = 0; _fdPendN = 0; _dAll = 0; _ahPendN = 0;
             return Score();
         }
 
         // windowed families (c1, c3 family): before/after via temporary swap
-        long bC1 = C1Local(i, j, old, nw);
-        long bC3 = C3Local(i, j, 0, old, nw);
-        long bC3n = C3Local(i, j, 1, old, nw);
-        long bC3m = C3Local(i, j, 2, old, nw);
-        long bC3mn = C3Local(i, j, 3, old, nw);
+        long bC1 = C1Before(i, old, nw);
+        long bC3 = C3Before(i, j, 0, old, nw);
+        long bC3n = C3Before(i, j, 1, old, nw);
+        long bC3m = C3Before(i, j, 2, old, nw);
+        long bC3mn = C3Before(i, j, 3, old, nw);
         // [外部レビュー検証/例外安全性] a[i][j] を一時的に nw へ書き換えて after 側を測るこの窓は、
-        // C1Local/C3Local が現行の不変条件下では例外を投げない（境界は min/max で常にクランプ済み）ため
+        // C1After/C3After が現行の不変条件下では例外を投げない（境界は min/max で常にクランプ済み）ため
         // 実害は未確認だが、将来の変更で throw する経路が増えても「復元されないまま盤面が壊れる」という
         // 最悪の失敗モード（クラッシュではなく以降の全差分計算が静かに狂う）を構造的に防ぐため
         // try/finally で復元を保証する。
-        _a[i][j] = nw;
+        SetCell(i, j, nw);
         long aC1 = 0, aC3 = 0, aC3n = 0, aC3m = 0, aC3mn = 0;
         _dGap = 0; _gapPendN = 0; _dFree = 0; _fdPendN = 0; _dAll = 0; _ahPendN = 0;
         try
         {
-            aC1 = C1Local(i, j, old, nw);
-            aC3 = C3Local(i, j, 0, old, nw);
-            aC3n = C3Local(i, j, 1, old, nw);
-            aC3m = C3Local(i, j, 2, old, nw);
-            aC3mn = C3Local(i, j, 3, old, nw);
+            aC1 = C1After(i, old, nw);
+            aC3 = C3After(i, j, 0, old, nw);
+            aC3n = C3After(i, j, 1, old, nw);
+            aC3m = C3After(i, j, 2, old, nw);
+            aC3mn = C3After(i, j, 3, old, nw);
             for (int r = 0; r < _p.ConsGap.Count; r++)
             {
                 var c = _p.ConsGap[r];
@@ -361,7 +393,7 @@ public sealed class DeltaEvaluator
         }
         finally
         {
-            _a[i][j] = old;
+            SetCell(i, j, old);
         }
         _dC1 = aC1 - bC1; _dC3 = aC3 - bC3; _dC3n = aC3n - bC3n; _dC3m = aC3m - bC3m; _dC3mn = aC3mn - bC3mn;
 
@@ -406,7 +438,7 @@ public sealed class DeltaEvaluator
 
         // [統一weekly/3.345.0] 曜日平準化 — シフト別なので old と nw の2バケットだけが動く（old==nw は不変）。
         // 範囲外セントネル(-1等)はそのバケットを持たないので、範囲ガードで片側だけ動かす。
-        // [3.445.0続/L-04経由で発見] ここも C1Local/C3Local の a[i][j] 窓と同型の一時書換え→測定→復元
+        // [3.445.0続/L-04経由で発見] ここも C1After/C3After の a[i][j] 窓と同型の一時書換え→測定→復元
         // パターンで、復元前に例外が飛ぶと _wdCnt が恒久的にずれる。WeeklyDevOfBucket は現行不変条件下で
         // 例外を投げない純関数（配列を添字なしで走査するのみ・0除算は 7.0 固定なので発生しない）ため
         // 実害は未確認だが、PreviewMove 冒頭の a[i][j] と同じ理由で try/finally を掛け、将来の変更でも
@@ -556,7 +588,7 @@ public sealed class DeltaEvaluator
         try
         {
             if (nw == old) return;
-            _a[i][j] = nw;
+            SetCell(i, j, nw);
             _cntSS[i][old]--; _cntSS[i][nw]++;
             _cntDay[old][j]--; _cntDay[nw][j]++;
             // [統一weekly/3.345.0] シフト別バケットを更新（PreviewMove の _dWeekly と同ステップ）。
@@ -568,6 +600,13 @@ public sealed class DeltaEvaluator
                 if (nw >= 0 && nw < K) _wdCnt[i][nw][wIdx]++;
             }
             _fairCur[_p.Sgrp[i] * K + old] = _fairOldAfter; _fairCur[_p.Sgrp[i] * K + nw] = _fairNwAfter;
+            if (_c3Cached)
+                for (int f = 0; f < 4; f++)
+                {
+                    int n = _c3Lists[f].Count;
+                    for (int t = 0; t < _c3PendN[f]; t++) _c3Cur[f][i * n + _c3PendE[f][t]] = _c3PendV[f][t];
+                }
+            for (int t = 0; t < _c1PendN; t++) _c1Cur[_c1PendE[t] * S + i] = _c1PendV[t];
             _sc1 += _dC1; _sc2 += _dC2; _sc41 += _dC41; _sc42 += _dC42; _sc41s += _dC41s; _sc42s += _dC42s;
             _sc3 += _dC3; _hc3n += _dC3n; _sc3m += _dC3m; _sc3mn += _dC3mn;
             _hpref += _dPref; _hGrpV += _dGrpV; _hc3w += _dC3w; _hExt += _dExt; _hct += _dCt; _sApt += _dApt; _sFair += _dFair; _sWeekly += _dWeekly; _scovO += _dCovO;
@@ -593,8 +632,23 @@ public sealed class DeltaEvaluator
 
     // ---- aggregate / total rebuild --------------------------------------------
 
+    private void SetCell(int i, int j, int k)
+    {
+        int old = _a[i][j];
+        _a[i][j] = k;
+        if (!_useBits) return;
+        _bits[i][old] &= ~(1L << j);
+        _bits[i][k] |= 1L << j;
+    }
+
     private void Rebuild()
     {
+        if (_useBits)
+            for (int i = 0; i < S; i++)
+            {
+                Array.Clear(_bits[i]);
+                for (int j = 0; j < T; j++) _bits[i][_a[i][j]] |= 1L << j;
+            }
         for (int i = 0; i < S; i++) Array.Clear(_cntSS[i]);
         for (int k = 0; k < K; k++) Array.Clear(_cntDay[k]);
         for (int i = 0; i < S; i++) for (int k = 0; k < K; k++) Array.Clear(_wdCnt[i][k]);
@@ -609,6 +663,12 @@ public sealed class DeltaEvaluator
         }
 
         _sc1 = C1All(); _sc2 = C2All(); _sc41 = C41All(); _sc42 = C42All(); _sc41s = C41sAll(); _sc42s = C42sAll();
+        if (_c3Cached)
+            for (int f = 0; f < 4; f++)
+            {
+                int n = _c3Lists[f].Count;
+                for (int i = 0; i < S; i++) for (int e = 0; e < n; e++) _c3Cur[f][i * n + e] = C3Row(i, f, e);
+            }
         _sc3 = C3All(_p.Cons3, false); _hc3n = C3All(_p.Cons3n, true);
         _sc3m = C3All(_p.Cons3m, false); _sc3mn = C3All(_p.Cons3mn, true);
         _hpref = PrefAll(); _hGrpV = GroupViolAll(); _hc3w = C3wAll(); _hExt = ExtWishAll(); _hct = CtAll(); _sApt = AptAll(); _sFair = FairAll(); _sWeekly = WeeklyAll(); _scovO = CovOAll();
@@ -710,20 +770,122 @@ public sealed class DeltaEvaluator
         return s;
     }
 
-    private long C1Local(int i, int j, int old, int nw)
+    /// <summary>変更前の c1（old か nw を数える規則）＝表の値の和。</summary>
+    private long C1Before(int i, int old, int nw)
     {
         long tot = 0L;
         var ix = _c1Index;
-        foreach (int e in ix.ByK[old]) tot += C1At(i, j, _p.Cons1[e]);
-        foreach (int e in ix.ByK[nw]) if (!ix.Has[e * K + old]) tot += C1At(i, j, _p.Cons1[e]);
+        foreach (int e in ix.ByK[old]) tot += _c1Cur[e * S + i];
+        foreach (int e in ix.ByK[nw]) if (!ix.Has[e * K + old]) tot += _c1Cur[e * S + i];
         return tot;
     }
 
-    private long C1At(int i, int j, C1 c)
+    /// <summary>変更後の c1（盤面は一時的に書き換え済み）。規則ごとの値は Commit で表へ移す。</summary>
+    private long C1After(int i, int old, int nw)
+    {
+        long tot = 0L;
+        _c1PendN = 0;
+        var ix = _c1Index;
+        foreach (int e in ix.ByK[old]) tot += C1Pend(i, e);
+        foreach (int e in ix.ByK[nw]) if (!ix.Has[e * K + old]) tot += C1Pend(i, e);
+        return tot;
+    }
+
+    private long C1Pend(int i, int e)
+    {
+        long v = C1At(i, _p.Cons1[e]);
+        _c1PendE[_c1PendN] = e; _c1PendV[_c1PendN] = v; _c1PendN++;
+        return v;
+    }
+
+    private long C1At(int i, C1 c)
     {
         if (!_p.C1Applies(i, c.ShiftIdx)) return 0L; // [統一] 担当不可は対象外(チェッカーと一致)
         // まとまりの 2 乗は日 j の外へつながるので、行全体の値（C1Cost）。前後の差が Δ になる。
-        return C1Cost.RowCost(_a[i], c.ShiftIdx, c.Day1, c.Day2);
+        if (c.Day1 <= 0 || c.Day1 > T) return 0L;
+        if (!_useBits || c.ShiftIdx < 0 || c.ShiftIdx >= K) return C1Cost.RowCost(_a[i], c.ShiftIdx, c.Day1, c.Day2);
+        ulong row = (ulong)_bits[i][c.ShiftIdx], win = (1UL << c.Day1) - 1;
+        long run = 0L, tot = 0L;
+        for (int js = 0; js <= T - c.Day1; js++)
+        {
+            int deficit = c.Day2 - BitOperations.PopCount((row >> js) & win);
+            if (deficit > 0) run += deficit; else { tot += run * run; run = 0L; }
+        }
+        return tot + run * run;
+    }
+
+    /// <summary>変更前の c3 族 <paramref name="f"/> の寄与（old か nw を参照する規則）。表があれば行全体の値の和、無ければ窓の寄与。</summary>
+    private long C3Before(int i, int j, int f, int old, int nw)
+    {
+        if (!_c3Cached) return C3Local(i, j, f, old, nw);
+        var ix = _c3Index[f];
+        var cur = _c3Cur[f];
+        int at = i * _c3Lists[f].Count;
+        long sub = 0L;
+        foreach (int e in ix.ByK[old]) sub += cur[at + e];
+        foreach (int e in ix.ByK[nw]) if (!ix.Has[e * K + old]) sub += cur[at + e];
+        return sub;
+    }
+
+    /// <summary>変更後（セルを書き換えた状態）の寄与。表があれば行全体を測り、Commit 用に _c3PendE/_c3PendV へ置く。</summary>
+    private long C3After(int i, int j, int f, int old, int nw)
+    {
+        if (!_c3Cached) return C3Local(i, j, f, old, nw);
+        var ix = _c3Index[f];
+        var pe = _c3PendE[f];
+        var pv = _c3PendV[f];
+        long sub = 0L;
+        int m = 0;
+        foreach (int e in ix.ByK[old]) { long v = C3Row(i, f, e); pe[m] = e; pv[m] = v; m++; sub += v; }
+        foreach (int e in ix.ByK[nw]) if (!ix.Has[e * K + old]) { long v = C3Row(i, f, e); pe[m] = e; pv[m] = v; m++; sub += v; }
+        _c3PendN[f] = m;
+        return sub;
+    }
+
+    /// <summary>職員 i の行全体での c3 族 <paramref name="f"/> の規則 e の寄与（ビット経路・seq は [0,K)）。窓の寄与の行全体の和と等しい。</summary>
+    private long C3Row(int i, int f, int e)
+    {
+        bool fbd = f == 1 || f == 3;
+        var seq = _c3Lists[f][e].Seq;
+        int d = seq.Length;
+        if (d == 0) return 0L;
+        if (!fbd && _c3Single[f][e]) return RowDeficitBits((ulong)_bits[i][seq[0]], d);
+        if (d > T) return 0L;
+        ulong range = ulong.MaxValue >> (63 - (T - d));
+        return BitOperations.PopCount((ulong)(fbd ? C3FullMask(i, seq) : C3WantMask(i, f, e)) & range);
+    }
+
+    /// <summary>職員 i の行で、並び <paramref name="seq"/> がそのまま始まる日の集合（ビット経路・seq は [0,K)）。</summary>
+    private long C3FullMask(int i, int[] seq)
+    {
+        var bits = _bits[i];
+        long full = bits[seq[0]];
+        for (int l = 1; l < seq.Length; l++) full &= bits[seq[l]] >> l;
+        return full;
+    }
+
+    /// <summary><see cref="C3Run.WantFires"/> を満たす開始日の集合（窓の範囲で絞るのは呼び出し側）。</summary>
+    private long C3WantMask(int i, int f, int e)
+    {
+        var l = _c3Lists[f];
+        long covered = 0L;
+        foreach (int q in _c3Covers[f][e]) covered |= C3Run.CoverMask(C3FullMask(i, l[q].Seq), l[q].Seq.Length);
+        return _bits[i][l[e].Seq[0]] & ~covered;
+    }
+
+    /// <summary><see cref="C3Run.RowDeficit"/> のビット版: 勤務日ビット <paramref name="m"/> の連（連続する 1）ごとに長さ r&lt;len なら len−r を足す。</summary>
+    private static long RowDeficitBits(ulong m, int len)
+    {
+        long sub = 0L;
+        while (m != 0)
+        {
+            int start = BitOperations.TrailingZeroCount(m);
+            int run = BitOperations.TrailingZeroCount(~(m >> start));
+            if (run < len) sub += len - run;
+            int end = start + run;
+            m = end >= 64 ? 0 : m & ~((1UL << end) - 1);
+        }
+        return sub;
     }
 
     /// <summary>c3 族 <paramref name="f"/>（0=c3, 1=c3n, 2=c3m, 3=c3mn）のうち old か nw を参照する規則の、セル (i,j) を含む窓の寄与。</summary>
@@ -768,14 +930,12 @@ public sealed class DeltaEvaluator
     private long C1All()
     {
         long tot = 0L;
-        foreach (var c in _p.Cons1)
-        {
+        for (int e = 0; e < _p.Cons1.Count; e++)
             for (int i = 0; i < S; i++)
             {
-                if (!_p.C1Applies(i, c.ShiftIdx)) continue; // [統一] 担当不可は対象外(チェッカーと一致)
-                tot += C1Cost.RowCost(_a[i], c.ShiftIdx, c.Day1, c.Day2);
+                long v = C1At(i, _p.Cons1[e]);
+                _c1Cur[e * S + i] = v; tot += v;
             }
-        }
         return tot;
     }
 

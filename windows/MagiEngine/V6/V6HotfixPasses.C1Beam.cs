@@ -92,6 +92,8 @@ public static partial class V6HotfixPasses
 
         var prefilter = PolishGate.HardDeltaPrefilter;
         var beam = new List<Beam> { new Beam(work0, before, 0) };
+        var repCache = new Dictionary<BoardKey, ViolationReport>();
+        var screen = new DeltaScreen(p);
         Beam? bestEver = null;
         int stagnant = 0;
         int step = 0;
@@ -114,7 +116,15 @@ public static partial class V6HotfixPasses
                     var w2 = TryOneMove(b.Work, i, j, x);
                     if (w2 == null) continue;
                     if (prefilter && b.Rep.Hard + HardDelta.Delta(p, b.Work, w2) > before.Hard) continue;
-                    var rep2 = UnifiedViolationChecker.Check(state, w2, quantitativeRangeEval);
+                    // 候補は差分の比較キー（必須件数・重み・合計＝ビームが比べる 3 つ）で採点し、採った盤面だけ最後にチェッカーで確かめる。
+                    //   ビームは同じ盤面を何度も作るので、この呼び出しの中では前の結果を使う（結果は盤面だけで決まる＝捨てても答えは同じ）。
+                    var boardKey = new BoardKey(w2);
+                    if (!repCache.TryGetValue(boardKey, out var rep2))
+                    {
+                        if (repCache.Count >= C1BeamRepCacheMax) repCache.Clear();
+                        rep2 = screen.Key(w2) is { } k ? DeltaScreen.KeyReport(k) : UnifiedViolationChecker.Check(state, w2, quantitativeRangeEval);
+                        repCache[boardKey] = rep2;
+                    }
                     if (rep2.Hard > before.Hard) continue;
                     nextCandidates.Add(new Beam(w2, rep2, b.Applied + 1));
                     anyExpanded = true;
@@ -144,13 +154,13 @@ public static partial class V6HotfixPasses
             ?? beam.OrderBy(b => b.Rep, UnifiedViolationChecker.ReportComparer).FirstOrDefault()
             ?? new Beam(work0, before, 0);
         var best = V6SearchOperators.AdoptionGate(p, work0, candidate.Work, candidate.Rep, before, pinBlocks).Accepted
-            ? candidate
+            ? candidate with { Rep = UnifiedViolationChecker.Check(state, candidate.Work, quantitativeRangeEval) }
             : new Beam(work0, before, 0);
 
         var c1Before = before.Breakdown.TryGetValue("c1", out var cb) ? cb : 0;
         var c1After = best.Rep.Breakdown.TryGetValue("c1", out var ca) ? ca : 0;
         var patienceNote = stagnant >= patience ? $"/最良が{patience}手更新されず打ち切り" : "";
-        var discardNote = best.Applied == 0 && !ReferenceEquals(candidate, best) && candidate.Applied > 0
+        var discardNote = best.Applied == 0 && candidate.Applied > 0
             ? " [探索結果が根に勝てず破棄]" : "";
         var elapsedMs = EngineClock.NowMs() - beamT0;
         var message = $"期間要件(c1)研磨[ビーム K={beamWidth} steps={step}/{elapsedMs}ms{patienceNote}]: " +
@@ -162,6 +172,8 @@ public static partial class V6HotfixPasses
         return new CyclicSwapResult(best.Work, before.Total, best.Rep.Total, best.Applied, logs,
             PinBlocks: pinBlocks, Report: best.Rep);
     }
+
+    private const int C1BeamRepCacheMax = 512;
 
     private sealed record Beam(int[][] Work, ViolationReport Rep, int Applied);
 

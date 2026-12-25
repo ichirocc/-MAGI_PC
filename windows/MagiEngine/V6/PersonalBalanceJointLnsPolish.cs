@@ -93,6 +93,7 @@ internal static class PersonalBalanceJointLnsPolish
         bool HaltNow() => stop() || System.Diagnostics.Stopwatch.GetTimestamp() >= deadline;   // 評価数上限を含まない（生成時に見る）
 
         var root = new Node(rootSchedule.Copy2D(), rootReport, rootPersonal, rootFocus, new List<string>(), 0);
+        var screen = new DeltaScreen(p);
         var best = root;
         int generated = 0;
         int expanded = 0;
@@ -139,7 +140,10 @@ internal static class PersonalBalanceJointLnsPolish
                     while (from < pending.Count && !HaltNow())
                     {
                         var chunk = pending.GetRange(from, Math.Min(ParallelEval.Chunk, pending.Count - from));
-                        var evaluated = ParallelEval.MapParallel(chunk, c => (Report: UnifiedViolationChecker.Check(state, c.Schedule, quantitativeRangeEval), Personal: PersonalPenaltyByStaff(p, c.Schedule)));
+                        // 候補の採点は差分（前の候補との違うセルだけ）。採る盤面は最後にチェッカーで確かめ直す。
+                        var evaluated = DeltaScreen.Enabled && !quantitativeRangeEval
+                            ? chunk.Select(c => (Report: screen.Key(c.Schedule) is { } k ? DeltaScreen.KeyReport(k) : UnifiedViolationChecker.Check(state, c.Schedule), Personal: PersonalPenaltyByStaff(p, c.Schedule))).ToArray()
+                            : ParallelEval.MapParallel(chunk, c => (Report: UnifiedViolationChecker.Check(state, c.Schedule, quantitativeRangeEval), Personal: PersonalPenaltyByStaff(p, c.Schedule)));
                         generated += chunk.Count; evaluations += chunk.Count;
                         from += chunk.Count;
                         for (var idx = 0; idx < chunk.Count; idx++)

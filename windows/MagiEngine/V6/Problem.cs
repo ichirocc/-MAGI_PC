@@ -767,26 +767,43 @@ public sealed class Problem
     public bool MakesForbiddenRun(int[][] schedule, int i, int j, int newK)
     {
         if (C3wBanned(i, j, newK)) return true; // [3.542.0] 希望の前日に禁止（Cons3w, HARD）も同じ枝刈りで避ける
-        foreach (var c in Cons3n)
+        // 窓が日 j を含み seq[j - s] == newK の窓だけが完全一致しうる＝newK が現れる (規則, 位置) の索引だけを見る（判定は全走査と同じ）。
+        var index = _c3nOccurrences ??= BuildC3nOccurrences();
+        if (newK < 0 || newK >= index.Length) return false;
+        var occ = index[newK];
+        var row = schedule[i];
+        for (int x = 0; x < occ.Length; x += 2)
         {
-            var seq = c.Seq;
-            int d = seq.Length;
-            if (d == 0 || d > T) continue;
-            int sLo = Math.Max(j - d + 1, 0);
-            int sHi = Math.Min(j, T - d);
-            // 窓が日 j を含むので、seq[j - s] が newK の窓だけが完全一致しうる。残りの日は最初の不一致で打ち切る（判定は不変）。
-            for (int s = sLo; s <= sHi; s++)
+            var seq = Cons3n[occ[x]].Seq;
+            int l0 = occ[x + 1], d = seq.Length, s = j - l0;
+            if (s < 0 || s + d > T) continue;
+            bool all = true;
+            for (int l = 0; l < d; l++)
             {
-                if (seq[j - s] != newK) continue;
-                bool all = true;
-                for (int l = 0; l < d; l++)
-                {
-                    if (s + l != j && schedule[i][s + l] != seq[l]) { all = false; break; }
-                }
-                if (all) return true;
+                if (l != l0 && row[s + l] != seq[l]) { all = false; break; }
             }
+            if (all) return true;
         }
         return false;
+    }
+
+    /// <summary><see cref="MakesForbiddenRun"/> の索引: シフト k → k が現れる (Cons3n の添字, 並びの位置) の組を平らに並べたもの。盤面に依らない（同時に作られても中身は同じ）。</summary>
+    private volatile int[][]? _c3nOccurrences;
+    private int[][] BuildC3nOccurrences()
+    {
+        var res = new int[K][];
+        for (int k = 0; k < K; k++)
+        {
+            var o = new List<int>();
+            for (int e = 0; e < Cons3n.Count; e++)
+            {
+                var seq = Cons3n[e].Seq;
+                if (seq.Length < 1 || seq.Length > T) continue;
+                for (int l = 0; l < seq.Length; l++) if (seq[l] == k) { o.Add(e); o.Add(l); }
+            }
+            res[k] = o.ToArray();
+        }
+        return res;
     }
 
     /// <summary>[3.542.0] セル (i,j) にシフト k を置くと「希望の前日に禁止」(Cons3w) に当たるか。範囲外は false。</summary>
