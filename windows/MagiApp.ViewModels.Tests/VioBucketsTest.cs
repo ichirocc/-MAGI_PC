@@ -74,7 +74,7 @@ public class VioBucketsTest
         Assert.Equal(1, fallback["group"]);
     }
 
-    /// <summary>[Android dashboard-12] フィルタのチップも族の表示名と同じ語（c1 を「窓」と呼ぶと分析タブの「期間の制約」と結びつかない）。</summary>
+    /// <summary>[Android dashboard-12] フィルタのチップも族の表示名と同じ語（c1 を「窓」と呼ぶと今月タブの「期間の制約」と結びつかない）。</summary>
     /// <summary>[3.646.0 L04] 必要人数・希望の見直しは月次条件（null）。旧: 必要人数が④のグループの人数へ行っていた。</summary>
     [Fact]
     public void YearSectionForIssueKindSendsDemandAndWishToTheMonthlyDoor()

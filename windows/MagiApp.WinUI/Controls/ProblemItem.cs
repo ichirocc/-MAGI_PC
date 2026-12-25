@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml.Media;
 
 namespace MagiApp.WinUI.Controls;
 
-/// <summary>問題の 1 行（Kotlin <c>ProblemItemRow</c>）: 先頭の印・太字の名前・理由・札・›。行全体を押せる。ホームの「次にやること」と勤務表の右の欄が使う。</summary>
+/// <summary>問題の 1 行（Kotlin <c>ProblemItemRow</c>）: 先頭の印・太字の名前・理由・札・›。行全体を押せる。今月タブの「次にやること」と勤務表の右の欄が使う。</summary>
 public static class ProblemItem
 {
     public static Button Create(UIElement lead, string? title, string sub, string? tag, Brush tagColor, Action onClick, UIElement? trailing = null)

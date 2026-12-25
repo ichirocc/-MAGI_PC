@@ -34,7 +34,7 @@
 ## 3. 処理フロー
 
 ```
-[起動] MainActivity → MagiApp（5タブ・状態は ViewModel から）
+[起動] MainActivity → MagiApp（4タブ・状態は ViewModel から）
    │
 [読込] JSON/CSV → StateParser/ScheduleCsvBridge → MagiState（自動保存）
    │

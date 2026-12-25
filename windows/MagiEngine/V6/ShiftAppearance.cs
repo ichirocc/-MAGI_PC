@@ -39,6 +39,14 @@ public static class ShiftAppearance
         return Contrast(bgLum, whiteLum) >= Contrast(bgLum, blackLum) ? "#FFFFFF" : "#000000";
     }
 
+    /// <summary>勤務表のシフトの塗り＝設定の色を地の色へ半分なじませた淡い色（保存している色は変えない。Kotlin <c>shiftTile</c>）。読めない色はそのまま返す。</summary>
+    public static string Tile(string hex, string groundHex = "#FFFFFF")
+    {
+        if (ParseHex(hex) is not { } c || ParseHex(groundHex) is not { } g) return hex;
+        static int Half(int a, int b) => (a + b + 1) / 2;
+        return $"#{Half(c.r, g.r):X2}{Half(c.g, g.g):X2}{Half(c.b, g.b):X2}";
+    }
+
     /// <summary>背景色 <paramref name="bgHex"/> の上に載せる文字色を、コントラストが大きい方（黒 or 生成り）で選ぶ。</summary>
     public static string PickTextColor(string bgHex)
     {

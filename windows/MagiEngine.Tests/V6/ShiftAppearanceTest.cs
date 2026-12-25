@@ -103,4 +103,14 @@ public class ShiftAppearanceTest
             Assert.True(ink is "#14110d" or "#fbf4e8", ink);
         }
     }
+
+    [Fact]
+    public void TileIsHalfwayToTheGroundAndItsTextStaysReadable()
+    {
+        Assert.Equal("#DCB780", ShiftAppearance.Tile("#B86E00"));
+        Assert.Equal("#FFFFFF", ShiftAppearance.Tile("#FFFFFF"));
+        Assert.Equal("", ShiftAppearance.Tile(""));
+        // 濃い塗りに合わせた白い字は、淡い塗りの上では読めない＝黒へ替わる。
+        Assert.Equal("#000000", ShiftAppearance.EnsureReadable(ShiftAppearance.Tile("#B86E00"), "#FFFFFF"));
+    }
 }

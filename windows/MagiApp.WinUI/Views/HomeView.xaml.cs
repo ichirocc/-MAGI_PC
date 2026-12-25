@@ -13,7 +13,7 @@ using Microsoft.UI.Xaml.Media;
 
 namespace MagiApp.WinUI.Views;
 
-/// <summary>[フェーズ9] 「ホーム」タブ。クラスKDoc（HomeView.xaml参照）。</summary>
+/// <summary>[フェーズ9] 「今月」の上半分（旧「ホーム」）。クラスKDoc（HomeView.xaml参照）。</summary>
 public sealed partial class HomeView : UserControl
 {
     private readonly MagiViewModel _vm;
@@ -22,7 +22,6 @@ public sealed partial class HomeView : UserControl
     private readonly CoalescedRender _renderCoalescer;
 
     private bool _detailOpen;
-    private bool _diagOpen = true;   // パソコンでは 3 列目に場所があるので開いておく
     private bool _agentStepsOpen;
     private AgentRecord? _agentRecShown;
     private bool _consultOpen;   // [3.714.0] 作成中に相談の行の「開く」で相談の一覧を出す
@@ -78,21 +77,15 @@ public sealed partial class HomeView : UserControl
         // [3.696.0] 診断の束は実行中は出さない＝置き換えている前の盤面の説明が途中経過の下に長く並ぶ（Android 端末報告「縦に長すぎる」）。
         if (ui.Running) { CopilotCard.Visibility = Visibility.Collapsed; CoveragePanel.Visibility = Visibility.Collapsed; AlternativesPanel.Visibility = Visibility.Collapsed; }
         RenderAfterRun(ui);
-        RenderDiagFold(ui);
         RenderConsults(ui);
     }
 
-    /// <summary>原因の診断は 1 つに畳む（Android 3.724.0「縦に長すぎた」）。C# のホームにある診断はコパイロットと人員の 2 枚
-    /// （期間の制約・禁止の並び・回数固定の診断は分析タブ）なので、数はいま中身のある 2 枚から数える。</summary>
-    private void RenderDiagFold(UiState ui)
+    /// <summary>直らない理由の説明（操作の助言・人員の原因）を渡す。画面では下半分の「くわしい診断」の中に出す。中身は引き続きここが描く。</summary>
+    internal UIElement DetachDiagnosis()
     {
-        var count = (CopilotCard.Visibility == Visibility.Visible ? 1 : 0) + (CoveragePanel.Visibility == Visibility.Visible ? 1 : 0);
-        DiagFoldButton.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Disclosure.Set(DiagFoldButton, $"原因の診断（{count}件）", _diagOpen);
-        if (!_diagOpen) { CopilotCard.Visibility = Visibility.Collapsed; CoveragePanel.Visibility = Visibility.Collapsed; }
+        SideColumn.Children.Remove(DiagPanel);   // 画面に載る前は DiagPanel.Parent が null
+        return DiagPanel;
     }
-
-    private void OnDiagFoldClick(object sender, RoutedEventArgs e) { _diagOpen = !_diagOpen; Render(); }
 
     /// <summary>作り直しの判定に使う字の色（<see cref="PanelCache"/>）。</summary>
     private static string FgSig(Brush b) => b is SolidColorBrush sb ? sb.Color.ToString() : b.GetHashCode().ToString();
@@ -436,7 +429,7 @@ public sealed partial class HomeView : UserControl
                 body = FixOutcomeText.FixDisplayLabel(top.Label);
                 note = (CellSheetLogic.HardChangeLine(top.Diff, AnalysisView.LabelOf) ?? hardLine) + (caution is null ? "" : "\n" + caution);
                 bigLabel = AnalysisTriage.HomeTargetLabel("直す1手を見る", nextTarget, null); bigEnabled = true;
-                _bigAction = () => _window.SelectTab("analysis");
+                _bigAction = () => _window.GoProblems();
                 helperLabel = CellSheetLogic.ReviewChangeButton; _helperAction = () => _vm.PreviewFixSuggestion(top, globalPolish: true);   // 2 セル以上は当てる前に一覧（3.646.0）
             }
             else if (kind == HomePlanKind.Searching)
@@ -481,7 +474,7 @@ public sealed partial class HomeView : UserControl
                 else
                 {
                     bigLabel = CellSheetLogic.HomeListButton;
-                    _bigAction = () => _window.SelectTab("analysis");
+                    _bigAction = () => _window.GoProblems();
                 }
             }
         }
@@ -720,7 +713,7 @@ public sealed partial class HomeView : UserControl
 
     private void OnBigClick(object sender, RoutedEventArgs e) => _bigAction();
 
-    private void OnOthersClick(object sender, RoutedEventArgs e) => _window.SelectTab("analysis");
+    private void OnOthersClick(object sender, RoutedEventArgs e) => _window.GoProblems();
 
     private void OnStopRelaxClick(object sender, RoutedEventArgs e)
     {
@@ -1033,7 +1026,7 @@ public sealed partial class HomeView : UserControl
         var showAllFor = (-1, -1);
         var loggedFor = (-1, -1);   // [3.697.0] 「開く」の行を出した枠（Kotlin LaunchedEffect(day, shift)）
         var wentOn = false;   // 候補か着地を押して閉じた＝「閉じる（適用なし）」ではない
-        // 原因に対応する設定へ行く。押したらダイアログを閉じてから着地する（null＝月次条件の先頭）。編集タブの先頭に「元の確認へ戻る」を出す（3.646.0 L03）。
+        // 原因に対応する設定へ行く。押したらダイアログを閉じてから着地する（null＝月次条件の先頭）。条件タブの先頭に「元の確認へ戻る」を出す（3.646.0 L03）。
         Button LandingButton(EditLanding? landing)
         {
             // 設定へ行くのがこの段の主操作＝塗り（H-5）。
@@ -1211,7 +1204,7 @@ public sealed partial class HomeView : UserControl
     private void OnGoEditClick(object sender, RoutedEventArgs e) => _window.GoEditLanding(null);
 
     /// <summary>[UX監査 中4] 「データを見直す」の着地。原因が分かるときは対応する入口を開き（0=月次条件／2=年間マスター）、分からない（null）ときは月次条件の先頭。
-    /// 呼出元 <paramref name="r"/> を渡すと編集タブの先頭に「元の確認へ戻る」が出る（3.646.0 L03）。</summary>
+    /// 呼出元 <paramref name="r"/> を渡すと条件タブの先頭に「元の確認へ戻る」が出る（3.646.0 L03）。</summary>
     private void GoEditLandingFrom(EditLanding? landing, EditReturn? r) => _window.GoEditLandingFrom(landing, r);
 
     /// <summary>「相談してから決める」。積んだあとは「相談中」の札＝結果を形で返す（Kotlin <c>ConsultButton</c>。ダイアログは Ui の変化で組み直るので状態が追従する。
@@ -1244,14 +1237,14 @@ public sealed partial class HomeView : UserControl
         return row;
     }
 
-    // 希望の編集は月次条件＝編集タブの今の入口に任せない。
+    // 希望の編集は月次条件＝条件タブの今の入口に任せない。
     private void OnEditWishesClick(object sender, RoutedEventArgs e) => _window.OpenEditDoor(0, section: "wish");
 
     private async void OnEmptyOpenClick(object sender, RoutedEventArgs e) => await _window.OpenDataAsync();
 
     private async void OnEmptySampleClick(object sender, RoutedEventArgs e) => await _window.LoadFixtureAsync();
 
-    /// <summary>空から作る。未読込なので確認ダイアログは出さず（失うものが無い）、年間マスターを整える編集タブへ送る。</summary>
+    /// <summary>空から作る。未読込なので確認ダイアログは出さず（失うものが無い）、年間マスターを整える条件タブへ送る。</summary>
     private void OnEmptyNewClick(object sender, RoutedEventArgs e)
     {
         _vm.InitBlankState();
@@ -1310,10 +1303,10 @@ public sealed partial class HomeView : UserControl
         ShortageHeadline.Visibility = _coverageDetails ? Visibility.Visible : Visibility.Collapsed;
         ShortageHeadline.Text = diag.AllInfeasible
             ? $"不足 {diag.TotalShortfall} 人はすべて、担当できる人が足りません。今のデータでは満たせません。" +
-                "担当できる職員を確認すると直せます（編集タブ＞年間マスター①）。"
+                "担当できる職員を確認すると直せます（条件タブ＞年間マスター①）。"
             : diag.AllBlockedNow && diag.SearchMissSlots == 0
                 ? $"不足 {diag.TotalShortfall} 人は、いまの希望・担当のままでは埋められません。" +
-                    "希望を1件調整する（編集タブ＞月次条件）か、担当を追加してください（編集タブ＞年間マスター①）。"
+                    "希望を1件調整する（条件タブ＞月次条件）か、担当を追加してください（条件タブ＞年間マスター①）。"
             : diag.AllBlockedNow
                 ? $"不足 {diag.TotalShortfall} 人は、試した入れ替えでは埋まりませんでした（埋められないと決まったわけではありません）。" +
                     "再作成するか、希望を1件調整するか（月次条件）、担当を増やすと埋まりやすくなります（年間マスター①）。"

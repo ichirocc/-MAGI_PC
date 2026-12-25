@@ -271,13 +271,15 @@ public sealed partial class EditView : UserControl
         PrevMonthButton.IsEnabled = editable;
         NextStepMonthButton.IsEnabled = editable;
         NextMonthButton.IsEnabled = editable;
+        var next = DateTime.Today.AddMonths(1);
+        NextMonthButton.Visibility = ui.Loaded && DayText.Month(ui.StartDate) == $"{next.Year}年{next.Month}月" ? Visibility.Collapsed : Visibility.Visible;
 
         RenderChecklist(ui);
     }
 
     /// <summary>
     /// [phase9 #15] 「今月の作成条件」（Kotlin原本 <c>MonthlyChecklistCard</c>、3.483.0 E-3 の形）。read-only。
-    /// 希望の行は押すと下の希望シフト欄へ、入力診断の行は押すとその場に上位 6 件を開く（分析タブへ往復させない）。
+    /// 希望の行は押すと下の希望シフト欄へ、入力診断の行は押すとその場に上位 6 件を開く（今月タブへ往復させない）。
     /// 原本の「▶ 勤務表をつくる」は 3.482.0 で撤去済み（フッターに一本化）なので置かない。
     /// </summary>
     private void RenderChecklist(UiState ui)
@@ -348,8 +350,7 @@ public sealed partial class EditView : UserControl
     {
         var ui = _vm.Ui;
         var v = _vm.MonthlyChecklist();
-        var month = DateOnly.TryParseExact(ui.StartDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
-            System.Globalization.DateTimeStyles.None, out var start) ? $"{start.Year}年{start.Month}月" : "";
+        var month = DayText.Month(ui.StartDate);
         var sc = _vm.GetSetupCounts();
         var shortShifts = ui.Loaded ? _vm.StaffingReality().Count(r => r.Q < r.MaxNeed) : 0;
         return new EditHeaderCounts(month, ui.StaffNames.Count, ui.ShiftSymbols.Count, v.Entry, v.NeedStdOk, v.NeedExceptions,
@@ -1367,7 +1368,7 @@ public sealed partial class EditView : UserControl
 
     /// <summary>
     /// [2026-09-02, 配線] SetStaffRange/RemoveStaffRange（個人別の回数=下限/上限、フェーズ9で移植・
-    /// テスト済み）はこれまで呼び出し口が無かった——分析タブの「回数の固定で止まった手」は
+    /// テスト済み）はこれまで呼び出し口が無かった——今月タブの「回数の固定で止まった手」は
     /// この値を読むが、そもそも値を設定する手段がここまで無かった（RelaxStaffRangePinの±1調整は
     /// 既存値の微調整のみで、新規設定はできない）。対象職員は上の「対象の職員」(StaffCombo)を共有し、
     /// 一覧は StaffCountRules（個人別レンジ+適切回数(apt)の実効目標を統合したビュー）から
@@ -2430,7 +2431,7 @@ public sealed partial class EditView : UserControl
     /// <summary>
     /// [2026-09-02, 配線] AptBalances（フェーズ7で移植・テスト済み、Kotlin原本 Ws1Editor.kt の
     /// 「この目標は達成できません」インライン警告）はこれまで呼び出し口が無かった——同じ診断は
-    /// 分析タブの設定ミス一覧(SettingIssues)にも出るが、タブを跨がず**適切回数を入力しているその場**で
+    /// 今月タブの設定ミス一覧(SettingIssues)にも出るが、タブを跨がず**適切回数を入力しているその場**で
     /// 即座に見えるのが Kotlin 原本の狙い。マトリクス直下に、超過しているシフトだけ列挙する。
     /// </summary>
     private void RenderAptOverload()
@@ -2864,7 +2865,7 @@ public sealed partial class EditView : UserControl
 
     // ===== ドア切替 =====
 
-    /// <summary>外から入口を指定して開く（ホームの「希望シフトを編集」は月次条件＝前に開いていた入口に任せない）。</summary>
+    /// <summary>外から入口を指定して開く（今月タブの「希望シフトを編集」は月次条件＝前に開いていた入口に任せない）。</summary>
     internal void OpenDoor(int door)
     {
         ShowSection(System.Math.Clamp(door, 0, 2) switch { 0 => "month", 1 => "staff", _ => "master" });

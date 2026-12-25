@@ -13,7 +13,7 @@ namespace MagiApp.ViewModels;
 public sealed record TriageRow(string Label, int Count, string Unit, string Detail, string? Family = null, bool Promoted = false, int? Staff = null, IssueKind? Kind = null);
 
 /// <summary>
-/// [3.471.0/分析タブ再構築] 分析タブの1画面トリアージを組み立てる UI 非依存の純関数（Kotlin原本 <c>AnalysisTriage.kt</c>）。
+/// [3.471.0/今月タブ再構築] 今月タブの1画面トリアージを組み立てる UI 非依存の純関数（Kotlin原本 <c>AnalysisTriage.kt</c>）。
 /// 分類の軸は「族が HARD か SOFT か」ではなく「データを直さない限り消えないか」。判定は新しいロジックを作らず、
 /// 既にある診断の結論（settingIssues / forbiddenDiag / c1Plateau / coverageDiag）だけを読む。
 /// 実行前は c1Plateau/forbiddenDiag が無いので SOFT 族は「エンジン探索対象（未計算）」であって「手動修正は不要」ではない。
@@ -86,7 +86,7 @@ public sealed record AnalysisTriage(
     public static string ReportCountsText(IReadOnlyDictionary<string, int> breakdown) =>
         $"必須違反 {UnitTotals(breakdown, MirrorKeys.Hard) ?? "なし"}・要調整 {UnitTotals(breakdown, MirrorKeys.Soft) ?? "なし"}";
 
-    /// <summary>ホームのでき具合に添える残り。要調整は単位ごとに（pt の公平化・曜日の偏りは出さない）。
+    /// <summary>今月タブのでき具合に添える残り。要調整は単位ごとに（pt の公平化・曜日の偏りは出さない）。
     /// pt だけ残ってもでき具合は 100% でないので「解消済み」とは言わない。</summary>
     public static string HomeRemainingLabel(long bestHard, int shortDays, IReadOnlyDictionary<string, int> breakdown, int wishHard = 0)
     {
@@ -99,12 +99,12 @@ public sealed record AnalysisTriage(
         return "解消済み";
     }
 
-    /// <summary>ホームの主ボタンの 1 行に収める字数（全幅のボタンで折り返さない上限）。</summary>
+    /// <summary>今月タブの主ボタンの 1 行に収める字数（全幅のボタンで折り返さない上限）。</summary>
     public const int HomeButtonMaxChars = 18;
     public const string HomeWishButton = "ぶつかっている希望を見る";
 
     /// <summary>
-    /// ホームの主ボタンに最初の対象（名前・日）を前置きする（「アリフ 10/8の希望を見る」）。対象が無いとき、または
+    /// 今月タブの主ボタンに最初の対象（名前・日）を前置きする（「アリフ 10/8の希望を見る」）。対象が無いとき、または
     /// 前置きで <see cref="HomeButtonMaxChars"/> を超えるときは元の文言のまま（対象は「次に確認する問題」の行が名指しする）。
     /// </summary>
     public static string HomeTargetLabel(string @base, string? name, string? day, double fontScale = 1.0)
@@ -143,15 +143,8 @@ public sealed record AnalysisTriage(
 
     public const string RunDeltaTitle = "ハイライト";
 
-    /// <summary>[Android 3.727.2] 分析タブは作成中（下書き・作成・仕上げ）に作成前の診断の行・場所を並べず、この 1 行だけ（今の数と食い違っていた）。</summary>
+    /// <summary>[Android 3.727.2] 今月タブは作成中（下書き・作成・仕上げ）に作成前の診断の行・場所を並べず、この 1 行だけ（今の数と食い違っていた）。</summary>
     public static string AnalysisBuildingNote(UiState ui) => $"{(ui.Equalizing ? "組み直し" : "作成")}が終わると、問題の一覧を今の勤務表で調べ直します。";
-    /// <summary>[Android 3.727.152] 分析タブの 3 段（何が起きているか→なぜ→どう直すか）の見出しと一文。</summary>
-    public const string StageWhat = "① 何が起きているか";
-    public const string StageWhatLead = "いまの勤務表の状態と、残っている項目";
-    public const string StageWhy = "② なぜ起きているか";
-    public const string StageWhyLead = "必須違反の場所と原因、設定の問題、決まりの外の偏り";
-    public const string StageHow = "③ どう直すか";
-    public const string StageHowLead = "直し方の候補";
 
     /// <summary>[Android 3.727.3] <paramref name="b"/> 側が <paramref name="a"/> 側より良いか（必須→重み→合計の辞書式＝<c>ReportComparer</c> と同じ順。Kotlin <c>preDraftBetter</c>）。</summary>
     public static bool PreDraftBetter(long aHard, double aWeighted, int aTotal, long bHard, double bWeighted, int bTotal) =>
@@ -247,12 +240,12 @@ public sealed record AnalysisTriage(
     /// <summary>塞がっている禁止の並びの直す場所。希望か手の固定を 1 か所変えれば崩せる並び（<see cref="ForbiddenRunDiag.OneRelease"/>）だけなら、担当のことは言わない。
     /// 直し方の違う並びが混ざったら、全部に効く直し方を言う（片方で足りる並びと、両方が要る並び＝両方）。</summary>
     private static string C3nWallFix(IReadOnlyList<ForbiddenRunDiag> runs) =>
-        !runs.All(r => r.OneRelease) ? (runs.Any(r => r.Cells.Any(c => !c.ByHand || c.AlsoWish)) ? "希望（編集タブ＞月次条件）か" : "") +
-            (runs.Any(r => r.Cells.Any(c => c.ByHand)) ? "手の固定（勤務表）か" : "") + "担当（編集タブ＞年間マスター①）を見直してください。"
-        : runs.All(r => r.FreedByWish && r.FreedByUnpin) ? "希望（編集タブ＞月次条件）を調整するか、勤務表で手の固定を外してください。"
-        : runs.All(r => r.FreedByWish) ? "希望（編集タブ＞月次条件）を調整してください。"
+        !runs.All(r => r.OneRelease) ? (runs.Any(r => r.Cells.Any(c => !c.ByHand || c.AlsoWish)) ? "希望（条件タブ＞月次条件）か" : "") +
+            (runs.Any(r => r.Cells.Any(c => c.ByHand)) ? "手の固定（勤務表）か" : "") + "担当（条件タブ＞年間マスター①）を見直してください。"
+        : runs.All(r => r.FreedByWish && r.FreedByUnpin) ? "希望（条件タブ＞月次条件）を調整するか、勤務表で手の固定を外してください。"
+        : runs.All(r => r.FreedByWish) ? "希望（条件タブ＞月次条件）を調整してください。"
         : runs.All(r => r.FreedByUnpin) ? "勤務表で手の固定を外してください。"
-        : "勤務表で手の固定を外し、希望（編集タブ＞月次条件）も調整してください。";
+        : "勤務表で手の固定を外し、希望（条件タブ＞月次条件）も調整してください。";
 
     /// <summary>必須違反の行に添える「なぜ残るか」。診断が無い/観測が無いときは空文字＝何も主張しない。</summary>
     private static string HardDetail(string family, CoverageDiagnosis? coverage, ForbiddenRunDiagnosis? forbidden, string startDate) => family switch
@@ -315,7 +308,7 @@ public sealed record AnalysisTriage(
         _ => SettingsLabel.For(VioBuckets.YearSectionForIssueKind(kind) ?? ""),
     };
 
-    /// <summary>分析タブの一文（「必須3件 · 要調整12件」、Kotlin <c>analysisCountLine</c>）。</summary>
+    /// <summary>今月タブの一文（「必須3件 · 要調整12件」、Kotlin <c>analysisCountLine</c>）。</summary>
     public static string AnalysisCountLine(string hardLabel, string softLabel) => $"必須{hardLabel} · 要調整{softLabel}";
 
     /// <summary>
@@ -339,7 +332,7 @@ public sealed record AnalysisTriage(
     }
 
     /// <summary>
-    /// 分析タブの状態の段（Kotlin <c>analysisSummary</c>）。一文は上部の札（<see cref="CellSheetLogic.BoardStatusLines"/>）と同じ区別で決める。
+    /// 今月タブの状態の段（Kotlin <c>analysisSummary</c>）。一文は上部の札（<see cref="CellSheetLogic.BoardStatusLines"/>）と同じ区別で決める。
     /// fixResolved＝変更案で直せる必須違反の数（null＝未探索・古い＝出さない）。
     /// </summary>
     public static AnalysisSummary AnalysisSummaryOf(UiState ui, int? fixResolved)
@@ -363,8 +356,8 @@ public sealed record AnalysisTriage(
     }
 }
 
-/// <summary>分析タブの状態の段: 一文・点（<see cref="AnalysisTriage.AnalysisSummaryOf"/>）。主ボタンは持たない（Android 3.727.7 UI-S6）＝
-/// 「次の問題へ」はホームの主、分析の主は変更案のカード。</summary>
+/// <summary>今月タブの状態の段: 一文・点（<see cref="AnalysisTriage.AnalysisSummaryOf"/>）。主ボタンは持たない（Android 3.727.7 UI-S6）＝
+/// 「次の問題へ」は今月タブの主、分析の主は変更案のカード。</summary>
 public sealed record AnalysisSummary(string Sentence, IReadOnlyList<string> Points);
 
 /// <summary>同じ依頼（起点）・同じ盤面と設定で続いた案 0 件の回数。</summary>

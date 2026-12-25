@@ -3,7 +3,7 @@ using MagiEngine.V6;
 namespace MagiApp.ViewModels.Tests;
 
 /// <summary>
-/// [3.471.0 / phase9 #18] 分析タブのトリアージ分類を固定する（Kotlin原本 <c>AnalysisTriageTest</c> の移植）。
+/// [3.471.0 / phase9 #18] 今月タブのトリアージ分類を固定する（Kotlin原本 <c>AnalysisTriageTest</c> の移植）。
 /// 一番大事な不変条件は「c1 を族の名前だけで『自動で直る』側へ入れない」こと（3.263.0/3.322.0/3.344.0 の逆戻り防止）。
 /// 表示名は下流の語彙（AnalysisView.BreakdownLabels）を UI 層から受けるので、ここでは同じ語彙の写しを渡す。
 /// </summary>
@@ -143,7 +143,7 @@ public class AnalysisTriageTest
         Assert.False(AnalysisTriage.Build(ui, L).Computed);
     }
 
-    /// <summary>[Android dashboard-10] ホームの残り: 必須0のときの要調整は件数の族だけ（公平化・曜日の偏りの pt を件として足さない）。</summary>
+    /// <summary>[Android dashboard-10] 今月タブの残り: 必須0のときの要調整は件数の族だけ（公平化・曜日の偏りの pt を件として足さない）。</summary>
     [Fact]
     public void HomeRemainingLabelCountsOnlyCountFamilies()
     {

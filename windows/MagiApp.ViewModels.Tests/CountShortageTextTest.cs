@@ -138,8 +138,7 @@ public class CountShortageTextTest
     [Fact]
     public void ReadyBadgeDoesNotSayReadyWhileAdjustmentsRemain()
     {
-        Assert.Equal("必須違反 0・配布前の確認", CellSheetLogic.ReadyBadgeLabel(0));
-        Assert.Equal("要調整 3件・配布前の確認", CellSheetLogic.ReadyBadgeLabel(3));
+        Assert.Equal("必須違反 0・配布前の確認", CellSheetLogic.ReadyBadge);
         Assert.DoesNotContain("元に戻せます", ChainFixPreview.ApplyChangeButton);
         Assert.Equal("対象期間：10/1〜10/31", CellSheetLogic.PeriodLine("2026-10-01", 31));
     }
@@ -315,7 +314,6 @@ public class CountShortageTextTest
         Assert.Equal("必須違反 2件・1人・要調整 4件・2人・9回・30pt", AnalysisTriage.ReportCountsText(b));
         static string L(string f) => f switch { "low" => "下限割れ", "c3n" => "禁止の並び", _ => f };
         Assert.Equal("下限割れ −6回・禁止の並び +1件", AnalysisTriage.FamilyDeltaList(new[] { ("low", -6), ("c3n", 1) }, L));
-        Assert.Equal("要調整 4件・2人・9回・30pt・配布前の確認", CellSheetLogic.ReadyBadgeLabel(40, b));
         Assert.Equal("必須違反 2件・1人", CellSheetLogic.BoardStatusLines(true, true, true, 3, 0, b).Second);
     }
 

@@ -2,7 +2,7 @@ using MagiEngine.V6;
 
 namespace MagiApp.ViewModels.Tests;
 
-/// <summary>Kotlin <c>Review3690Test</c> の 1 対 1 移植。3.690.0: 適用経路の強化（族名の網羅・指紋なしは断る・ホームの主操作）。</summary>
+/// <summary>Kotlin <c>Review3690Test</c> の 1 対 1 移植。3.690.0: 適用経路の強化（族名の網羅・指紋なしは断る・今月タブの主操作）。</summary>
 public class Review3690Test
 {
     [Fact]

@@ -2,7 +2,7 @@ using MagiEngine.V6;
 
 namespace MagiApp.ViewModels.Tests;
 
-/// <summary>Kotlin <c>NextItemsTest</c> の 1 対 1 移植。2026-10-29 画面案: ホームの「次にやること」・問題一覧の 2 段の行・ホームの区画。</summary>
+/// <summary>Kotlin <c>NextItemsTest</c> の 1 対 1 移植。2026-10-29 画面案: 今月タブの「次にやること」・問題一覧の 2 段の行・今月タブの区画。</summary>
 public class NextItemsTest
 {
     private static readonly IReadOnlyList<TourItem> Items = new[]

@@ -32,11 +32,10 @@ public class A11yGridTest
     [Fact]
     public void CellBorderOf_priority_andHighContrastAlwaysOutlines()
     {
-        Assert.Equal(A11y.CellBorder.Focus, A11y.CellBorderOf(true, true, true, true));
-        Assert.Equal(A11y.CellBorder.Violation, A11y.CellBorderOf(false, true, false, true));
-        Assert.Equal(A11y.CellBorder.Outline, A11y.CellBorderOf(false, false, false, true));
-        Assert.Equal(A11y.CellBorder.Outline, A11y.CellBorderOf(false, false, true, false));
-        Assert.Equal(A11y.CellBorder.None, A11y.CellBorderOf(false, false, false, false));
+        Assert.Equal(A11y.CellBorder.Focus, A11y.CellBorderOf(true, true, true));
+        Assert.Equal(A11y.CellBorder.Violation, A11y.CellBorderOf(false, true, true));
+        Assert.Equal(A11y.CellBorder.Outline, A11y.CellBorderOf(false, false, true));
+        Assert.Equal(A11y.CellBorder.None, A11y.CellBorderOf(false, false, false));
     }
 
     [Fact]

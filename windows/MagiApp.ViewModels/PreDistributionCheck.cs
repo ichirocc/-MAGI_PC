@@ -47,7 +47,7 @@ public static class PreDistributionCheck
             new("評価", evaluated ? "最新の勤務表を評価済み" : "まだ評価していません（問題がないか調べてください）", evaluated, Primary: !evaluated),
             new("必須違反", hardText, ui.BestHard == 0, Primary: true),
             new("要調整", softText, null),
-            new("相談", consults == 0 ? "「相談中」に未解決の項目はありません" : $"未完了 {consults}件" + (held > 0 ? $"（うち保留 {held}件）" : "") + "（ホームの「相談中」）", consults == 0, Primary: true),
+            new("相談", consults == 0 ? "「相談中」に未解決の項目はありません" : $"未完了 {consults}件" + (held > 0 ? $"（うち保留 {held}件）" : "") + "（今月タブの「相談中」）", consults == 0, Primary: true),
             new("保存", csvLine ?? "まだ勤務表CSVに保存していません", csvLine?.StartsWith("この内容で", StringComparison.Ordinal) == true, Primary: true),
         };
     }

@@ -13,7 +13,7 @@ using Microsoft.UI.Xaml.Media;
 namespace MagiApp.WinUI.Views;
 
 /// <summary>
-/// [フェーズ9] 「分析」タブ。読取専用の診断ビュー（クラスKDocは AnalysisView.xaml 参照）。
+/// 「今月」の下半分（残っている問題・設定の見直し・くわしい診断、クラスKDocは AnalysisView.xaml 参照）。
 ///
 /// 描画は <see cref="Render"/> が <see cref="MagiViewModel.Ui"/> を読んで x:Name 付きの
 /// <see cref="StackPanel"/> を作り直す方式（<c>ScheduleView.RenderSchedule</c> と同じ——
@@ -90,50 +90,38 @@ public sealed partial class AnalysisView : UserControl
     // [2026-09-10, カクつき/フリーズ対策] CoalescedRender のKDoc参照。
     private void OnUiChanged(object? sender, PropertyChangedEventArgs e) { if (!RunTick.Skips(e, _vm.Ui)) _renderCoalescer.Request(); }
 
+    private bool _detailOpen;
+
+    /// <summary>「残っている問題」を出しているか（作成前・作成中は出さない）。</summary>
+    private static bool ShowsProblems(UiState ui) => ui.Loaded && !ui.Running && (ui.HasResult || ui.BestHard > 0);
+
     private void Render()
     {
         var ui = _vm.Ui;
-        EmptyCard.Visibility = ui.Loaded ? Visibility.Collapsed : Visibility.Visible;
-        EmptyTitleText.Text = CellSheetLogic.EmptyStateTitle;
-        EmptySubtitleText.Text = CellSheetLogic.EmptyStateSubtitle(ui.Running && !ui.Loaded);
-        if (!ui.Loaded)
-        {
-            BuildingNoteText.Visibility = Visibility.Collapsed;
-            TriageSection.Visibility = Visibility.Collapsed;
-            SummarySection.Visibility = Visibility.Collapsed;
-            LocationsSection.Visibility = Visibility.Collapsed;
-            FixSection.Visibility = Visibility.Collapsed;
-            IssuesSection.Visibility = Visibility.Collapsed;
-            HardCauseSection.Visibility = Visibility.Collapsed;
-            C1PlateauSection.Visibility = Visibility.Collapsed;
-            PinSection.Visibility = Visibility.Collapsed;
-            ForbiddenSection.Visibility = Visibility.Collapsed;
-            OversightSection.Visibility = Visibility.Collapsed;
-            Stage1Header.Visibility = Stage2Header.Visibility = Stage3Header.Visibility = Visibility.Collapsed;
-            LogSection.Visibility = Visibility.Collapsed;
-            return;
-        }
-
         // [Android 3.727.2] 作成中（下書き・作成・仕上げ）の診断・場所は作成前の盤面のもの＝並べると今の数と食い違う。終われば調べ直す。
-        var building = _vm.BuildingNow();
         BuildingNoteText.Text = AnalysisTriage.AnalysisBuildingNote(ui);
-        BuildingNoteText.Visibility = building ? Visibility.Visible : Visibility.Collapsed;
-        if (building)
+        BuildingNoteText.Visibility = ui.Loaded && _vm.BuildingNow() ? Visibility.Visible : Visibility.Collapsed;
+        ProblemsHeading.Text = MonthFlow.ProblemsHeading;
+        var problems = ShowsProblems(ui);
+        ProblemsHeading.Visibility = problems ? Visibility.Visible : Visibility.Collapsed;
+        if (problems)
         {
-            RenderStages();
-            foreach (var sec in new UIElement[] { TriageSection, SummarySection, LocationsSection, FixSection, IssuesSection, HardCauseSection, C1PlateauSection, PinSection, ForbiddenSection,
-                         OversightSection, Stage2Header, Stage3Header })
-                sec.Visibility = Visibility.Collapsed;
-            RenderLogs(ui);
-            return;
+            RenderTriage(ui);
+            RenderLocations(ui);
+            RenderHardCauses(ui);
+            RenderFix(ui);
         }
-        RenderStages();
-        RenderTriage(ui);
+        else foreach (var sec in new UIElement[] { TriageSection, LocationsSection, HardCauseSection, FixSection }) sec.Visibility = Visibility.Collapsed;
+
+        var idle = ui.Loaded && !ui.Running;
+        if (idle) RenderIssues(ui); else IssuesSection.Visibility = Visibility.Collapsed;
+
+        DetailToggle.Visibility = idle ? Visibility.Visible : Visibility.Collapsed;
+        Disclosure.Set(DetailToggle, MonthFlow.DetailHeading, _detailOpen);
+        DetailPanel.Visibility = idle && _detailOpen ? Visibility.Visible : Visibility.Collapsed;
+        if (!idle || !_detailOpen) return;   // 畳んでいる間は中を作らない（開いたときに描く）
         RenderSummary(ui);
-        RenderLocations(ui);
-        RenderFix(ui);
-        RenderIssues(ui);
-        RenderHardCauses(ui);
+        RenderCounts(ui);
         RenderC1Plateau(ui);
         RenderPinTargets(ui);
         RenderForbiddenDiag(ui);
@@ -141,14 +129,10 @@ public sealed partial class AnalysisView : UserControl
         RenderLogs(ui);
     }
 
-    /// <summary>[Android 3.727.152] 段の見出し。作成中は①だけ（作成中の一文がその下に出る）。</summary>
-    private void RenderStages()
-    {
-        Stage1Title.Text = AnalysisTriage.StageWhat; Stage1Lead.Text = AnalysisTriage.StageWhatLead;
-        Stage2Title.Text = AnalysisTriage.StageWhy; Stage2Lead.Text = AnalysisTriage.StageWhyLead;
-        Stage3Title.Text = AnalysisTriage.StageHow; Stage3Lead.Text = AnalysisTriage.StageHowLead;
-        Stage1Header.Visibility = Stage2Header.Visibility = Stage3Header.Visibility = Visibility.Visible;
-    }
+    /// <summary>上半分（<see cref="HomeView"/>）が描く、直らない理由の説明を「くわしい診断」の中に置く。</summary>
+    internal void HostDiagnosis(UIElement diagnosis) => DetailExtraHost.Children.Add(diagnosis);
+
+    private void OnDetailToggleClick(object sender, RoutedEventArgs e) { _detailOpen = !_detailOpen; Render(); }
 
     /// <summary>[Android 3.727.149] 人が見落としやすい点（<see cref="OversightText"/>）。勤務表が無ければ節ごと隠す。</summary>
     private void RenderOversight()
@@ -173,8 +157,8 @@ public sealed partial class AnalysisView : UserControl
 
     /// <summary>
     /// [phase9 #18] 「要確認」（Kotlin原本 <c>AnalysisTriageCard</c>、3.471.0）。分類は <see cref="AnalysisTriage.Build"/>（純関数）。
-    /// 上段=必須違反と、設定を変えないと消えない項目（診断が壁と判定した族＋設定の破綻）、中段=作成で減らせる見込みの項目、
-    /// 下段=0件の族を畳んだサマリー。必須違反の場所は下の「違反の場所」節が担う（Kotlin の ConfirmRow 相当）。
+    /// 必須違反と、設定を変えないと消えない項目（診断が壁と判定した族）だけ。設定の見直しは <see cref="RenderIssues"/>、残りの内訳は
+    /// <see cref="RenderCounts"/>。場所は下の「違反の場所」節が担う（Kotlin の ConfirmRow 相当）。
     /// </summary>
     private TextBlock SettingsHeading() => new()
     {
@@ -184,15 +168,16 @@ public sealed partial class AnalysisView : UserControl
 
     private void RenderTriage(UiState ui)
     {
-        TriageSection.Visibility = Visibility.Visible;
         var t = AnalysisTriage.Build(ui, LabelOf);
+        // 要調整だけが残るときは場所と直し方が語る（中身の無い見出しを出さない）。
+        TriageSection.Visibility = t.Blockers.Count > 0 || !t.HasAnything ? Visibility.Visible : Visibility.Collapsed;
 
         TriageAllClearText.Visibility = !t.HasAnything && ui.Loaded && !ui.Running ? Visibility.Visible : Visibility.Collapsed;
 
         // [Android 3.683.0] 必須違反（配る前に直す）と、設定を変えないと消えない項目を分ける。
         var hardRows = t.Blockers.Where(b => b.Family is not null && MagiEngine.V6.MirrorKeys.Hard.Contains(b.Family)).ToList();
         var otherBlockers = t.Blockers.Where(b => !hardRows.Contains(b)).ToList();
-        var upper = t.Blockers.Count > 0 || t.Issues.Count > 0;
+        var upper = t.Blockers.Count > 0;
         TriageBlockersTitle.Text = CellSheetLogic.TriageHardHeading;
         TriageBlockersTitle.Visibility = hardRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         TriageBlockersList.Visibility = upper ? Visibility.Visible : Visibility.Collapsed;
@@ -210,27 +195,12 @@ public sealed partial class AnalysisView : UserControl
                 box.Children.Add(new TextBlock { Text = row.Detail, FontSize = 14, Foreground = BrushOf("MagiOnErrorContainerBrush"), TextWrapping = TextWrapping.Wrap });
             TriageBlockersList.Children.Add(Notice.Create(Notice.Kind.Error, box));
         }
-        if (otherBlockers.Count == 0 && t.Issues.Count > 0) TriageBlockersList.Children.Add(SettingsHeading());
-        foreach (var row in t.Issues)
-        {
-            var box = new StackPanel { Spacing = 2 };
-            box.Children.Add(new TextBlock
-            {
-                Text = $"{row.Label} {row.Count}件", FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Foreground = BrushOf("MagiOnWarnContainerBrush"), TextWrapping = TextWrapping.Wrap,
-            });
-            if (row.Detail.Length > 0)
-                box.Children.Add(new TextBlock { Text = row.Detail, FontSize = 14, Foreground = BrushOf("MagiOnWarnContainerBrush"), TextWrapping = TextWrapping.Wrap, MaxLines = 2 });
-            // 設定の節の名を本文の下に全幅で（Android 3.705.0）。
-            if (_goEdit is not null)
-            {
-                var go = new Button { Content = AnalysisTriage.IssueSettingsLabel(row.Kind), FontSize = 14, HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 48 };
-                go.Click += (_, _) => _goEdit(row.Kind);
-                box.Children.Add(go);
-            }
-            TriageBlockersList.Children.Add(Notice.Create(Notice.Kind.Warn, box));
-        }
+    }
 
+    /// <summary>要調整の内訳と、守れている項目の数（「くわしい診断」の中。同じ数を画面の上で繰り返さない）。</summary>
+    private void RenderCounts(UiState ui)
+    {
+        var t = AnalysisTriage.Build(ui, LabelOf);
         var mid = t.Searching.Count > 0;
         TriageSearchTitle.Visibility = mid ? Visibility.Visible : Visibility.Collapsed;
         TriageSearchPanel.Visibility = mid ? Visibility.Visible : Visibility.Collapsed;
@@ -308,7 +278,7 @@ public sealed partial class AnalysisView : UserControl
         }
         if (ui.FixSuggestions.Count == 0 && !ui.FixSearching)
         {
-            FixList.Children.Add(BodyText(FixOutcomeText.NoFixSuggestionText, dim: true));
+            FixList.Children.Add(BodyText(ui.FixSearched ? FixOutcomeText.NoFixSuggestionText : FixOutcomeText.FixNotSearchedText, dim: true));
         }
         else if (!ui.FixSearching) FixList.Children.Add(BodyText(CellSheetLogic.ApplyUndoNote, dim: true));
     }
@@ -394,14 +364,14 @@ public sealed partial class AnalysisView : UserControl
         IssuesSection.Visibility = issues.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (issues.Count == 0) return;
 
-        IssuesTitle.Text = $"設定の見直し（{issues.Count}件）";
+        IssuesTitle.Text = MonthFlow.SettingIssuesTitle(issues);
         // 一括クリアが実際に消す件数（VM の担当可否判定）。行の種別で数えると希望どうしの c3w 衝突まで混ざる。
         var wishClear = _vm.WishOutOfScopeCount();
         // 一括クリアは一覧を開いて中身を見ているときだけ（見ずに消させない、3.693.0）。
         ClearOutOfScopeWishesButton.Visibility = _issuesOpen && wishClear > 1 ? Visibility.Visible : Visibility.Collapsed;
         ClearOutOfScopeWishesButton.Content = CellSheetLogic.BulkClearWishesLabel(wishClear);
         ClearOutOfScopeWishesButton.IsEnabled = !ui.Running;
-        IssuesToggle.Content = _issuesOpen ? "ⓘ 一覧を閉じる" : $"ⓘ 一覧を見る（{issues.Count}件）";
+        IssuesToggle.Content = _issuesOpen ? "ⓘ 一覧を閉じる" : "ⓘ 一覧を見る";
         IssuesList.Visibility = _issuesOpen ? Visibility.Visible : Visibility.Collapsed;
         IssuesGoEditButton.Visibility = _goEdit is null ? Visibility.Collapsed : Visibility.Visible;
         IssuesGoEditButton.IsEnabled = !ui.Running;
@@ -448,7 +418,7 @@ public sealed partial class AnalysisView : UserControl
         }
     }
 
-    /// <summary>Kotlin原本 <c>SettingIssuesShowAll</c>。編集タブの入力診断と共有する。</summary>
+    /// <summary>Kotlin原本 <c>SettingIssuesShowAll</c>。条件タブの入力診断と共有する。</summary>
     internal static Button ShowAllIssuesButton(int hidden, Action onClick)
     {
         var b = new Button { Content = $"すべて表示（ほか {hidden}件）", FontSize = 14, MinHeight = 48 };

@@ -75,7 +75,7 @@ public sealed partial class MagiViewModel
     /// <param name="allDays">同じ勤務の人員不足の日々をまとめて見る（Kotlin 3.673.0）。対象は <see cref="CellSheetLogic.MultiNeedTarget"/>。</param>
     public void FindFixSuggestions(int? focusStaff = null, int? focusShift = null, string focusKey = "", int? exceptStaff = null, int? day = null, bool quick = false, bool allDays = false, bool auto = false)
     {
-        if (auto && Ui.AgentRunning) return;   // 代行が当て終えた盤面で、ホームの自動の探索がもう一度走る
+        if (auto && Ui.AgentRunning) return;   // 代行が当て終えた盤面で、今月タブの自動の探索がもう一度走る
         var st = _state;
         if (st is null) return;
         var sched = _currentSchedule;
@@ -251,7 +251,7 @@ public sealed partial class MagiViewModel
 
     /// <summary>改善手を適用する。適用したら true（断ったら false、理由は <see cref="UiState.Message"/>）。
     /// <paramref name="fixTarget"/> の持ち回り: 枠や問題を見て出した案（案の一覧・不足枠の 1 手・相談に積んだ案）は対象を運び、その数が減らない手は断る。
-    /// ホームと分析タブの「この手を使う」は全体の研磨の案＝<paramref name="globalPolish"/>（全体の評価と <see cref="FixApplyGate"/> だけで判定）。
+    /// ホームと今月タブの「この手を使う」は全体の研磨の案＝<paramref name="globalPolish"/>（全体の評価と <see cref="FixApplyGate"/> だけで判定）。
     /// 対象が null で <paramref name="globalPolish"/> も無い案は断る（呼び手がどちらかを明示する）。
     /// <paramref name="fromPreview"/> の案は案を出したときの指紋が必須＝0 なら断る（全体の指紋で代わりに通さない）。</summary>
     /// <param name="focusKey">案の一覧のどの依頼から来たか。あれば成功時に <see cref="UiState.AppliedFix"/> を残す（Kotlin 3.669.0）。</param>
@@ -336,7 +336,7 @@ public sealed partial class MagiViewModel
         var softBefore = AnalysisTriage.UnitTotals(gate.Before.Breakdown, MirrorKeys.Soft) ?? "なし";
         var softAfter = AnalysisTriage.UnitTotals(gate.After.Breakdown, MirrorKeys.Soft) ?? "なし";
         Ui.FixOutcome = new FixOutcome(FixOutcomeText.Applied(FixOutcomeText.FixDisplayLabel(s.Label), gate.Before.Hard, gate.After.Hard, softBefore, softAfter, gate.After.Breakdown, gate.Before.Breakdown), gate.Before, gate.After, edge);
-        // 通知は 2 行まで＝必須が動いた手は必須だけ、動かない手は合計だけを添える（両方の数はホームの結果の行とログ）。
+        // 通知は 2 行まで＝必須が動いた手は必須だけ、動かない手は合計だけを添える（両方の数は今月タブの結果の行とログ）。
         PostOpNotice($"{FixOutcomeText.FixDisplayLabel(s.Label)} を適用しました（" + (gate.Before.Hard != gate.After.Hard ? $"必須違反 {gate.Before.Hard}→{gate.After.Hard}"
             : $"要調整 {softBefore}→{softAfter}") + "）");
         _fixOutcomeCtx = _state is { } stNow ? new TrialCtx(stNow, BoardKey(applied)) : null;
@@ -393,7 +393,7 @@ public sealed partial class MagiViewModel
     }
 
     /// <summary>
-    /// 分析タブの「変更案で直せる必須違反」。必須違反を減らすすべての案の解消の鍵を合わせて <see cref="UiState.FixResolvedUnion"/> へ
+    /// 今月タブの「変更案で直せる必須違反」。必須違反を減らすすべての案の解消の鍵を合わせて <see cref="UiState.FixResolvedUnion"/> へ
     /// （既にある案を読むだけ、探索しない）。UI スレッドがある文脈では背景で検査し、届いた時点で盤面か案が変わっていれば捨てる。
     /// </summary>
     private void RefreshFixResolvedUnion()

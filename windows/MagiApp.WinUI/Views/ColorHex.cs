@@ -38,5 +38,14 @@ internal static class ColorHex
         }
     }
 
+    /// <summary>シフトの淡い塗りと、その上で読める字の色（勤務表・集計・凡例・セルのシートで同じ）。色が無ければ null。</summary>
+    public static (Color Bg, Color Fg)? ShiftTile(MagiApp.ViewModels.UiState ui, int k)
+    {
+        if (k < 0 || k >= ui.ShiftColorHex.Count || string.IsNullOrWhiteSpace(ui.ShiftColorHex[k])) return null;
+        var bg = Parse(MagiEngine.V6.ShiftAppearance.Tile(ToHex(Parse(ui.ShiftColorHex[k], Microsoft.UI.Colors.White))), Microsoft.UI.Colors.White);
+        var text = ToHex(Parse(k < ui.ShiftTextHex.Count ? ui.ShiftTextHex[k] : null, Microsoft.UI.Colors.Black));
+        return (bg, Parse(MagiEngine.V6.ShiftAppearance.EnsureReadable(ToHex(bg), text), Microsoft.UI.Colors.Black));
+    }
+
     public static string ToHex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
 }

@@ -338,7 +338,7 @@ public class MagiViewModelBackgroundTest : IDisposable
         Assert.Equal(hard, vm.Ui.BestHard);
         Assert.Equal(total, vm.Ui.TotalViolations);
         if (!cancel) Assert.Contains("表示は始める前の勤務表です", vm.Ui.Message);
-        // 実行の識別子も消える＝この後の違反チェックや取り込みの間を「作成中」と言わない（分析タブが診断の節を隠さない）。
+        // 実行の識別子も消える＝この後の違反チェックや取り込みの間を「作成中」と言わない（今月タブが診断の節を隠さない）。
         vm.Ui.Running = true;
         Assert.False(vm.BuildingNow());
     }

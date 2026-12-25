@@ -30,7 +30,7 @@ public static class OpLogText
     public static string Note(string startedAt, int dropped) => $"※この記録は {startedAt} からの分です。{DropNote(dropped)}";
 
     // ===== [3.697.0] 画面の操作（迷いの指標）。利用者の操作ごとに 1 行＝時刻からしか推定できなかった迷いを行で読む =====
-    public static readonly IReadOnlyList<string> TabNames = new[] { "ホーム", "勤務表", "編集", "分析", "設定" };
+    public static readonly IReadOnlyList<string> TabNames = MonthFlow.TabLabels;
 
     /// <summary>画面側が <c>MagiViewModel.LogUi</c> に渡す操作。文字列はここ（<see cref="UiLine"/>）だけが組む。</summary>
     public abstract record UiOp
@@ -74,7 +74,7 @@ public static class OpLogText
     /// <summary>置き換える前の必須（<c>BestHard</c>）と下書きの後の必須（「初期解生成 完了」と同じ数）。件数そのまま＝単位の表記ではない。</summary>
     public static string DraftReplaceLine(long hardBefore, int hardAfter) => $"下書きで置き換え（確認済み）: 必須 {hardBefore}件→{hardAfter}件";
 
-    /// <summary>起点が対象も職員も持たないとき（ホームの「変更案を探す」）。</summary>
+    /// <summary>起点が対象も職員も持たないとき（今月タブの「変更案を探す」）。</summary>
     public const string FixOriginAll = "全体";
     /// <summary><paramref name="auto"/>＝作成の完了で自動に走った探索。利用者の操作と分け、迷いの指標（<see cref="Hesitation"/>）に数えない。</summary>
     public static string FixSearchStartLine(string origin, bool auto = false) => auto ? $"案を探す（自動）: {origin}" : $"案を探す: {origin}";

@@ -167,11 +167,11 @@ public static partial class V6FinalPort
 
         public string? KeptNote() => !RaisedHard ? null
             : (Personal == Count ? $"今の勤務表には個人の上限0のシフトが{Count}件入っています" : $"今の勤務表には上限0のシフトが{Count}件（{What}）入っています") +
-              "（だれのどの日かはホームの『設定の見直し』に出ます）。" +
+              "（だれのどの日かは今月タブの『設定の見直し』に出ます）。" +
               $"最適化は上限0の勤務を置かないため、必須{HardBefore}件まで戻らないことがあります。" +
               string.Join("か", new[]
               {
-                  Personal + AptZero > 0 ? "編集タブの『年間マスター』の『③ 回数（1人あたり）』" : null,
+                  Personal + AptZero > 0 ? "条件タブの『年間マスター』の『③ 回数（1人あたり）』" : null,
                   DayCap > 0 ? "その日の必要人数の『上限人数』" : null,
               }.Where(s => s is not null)) + "で上限を見直すか、このまま使えます";
     }

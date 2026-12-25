@@ -64,7 +64,7 @@ public sealed partial class ScheduleView : UserControl
     private readonly UiSubscription _uiSub;
     private readonly CoalescedRender _renderCoalescer;
 
-    /// <summary>[違反箇所へのジャンプ] 分析タブから飛んできた注目セル。<see cref="FocusCell"/> 参照。</summary>
+    /// <summary>[違反箇所へのジャンプ] 今月タブから飛んできた注目セル。<see cref="FocusCell"/> 参照。</summary>
     private (int I, int J)? _focusCell;
     /// <summary>矢印キーで動かす注目セル（<see cref="_focusCell"/> と違い時間で消えない）。</summary>
     private (int I, int J)? _kbCell;
@@ -141,13 +141,13 @@ public sealed partial class ScheduleView : UserControl
     private string _nameQuery = "";
 
 
-    /// <summary>手が見つからなかったときの次の一歩（編集タブへの着地と、セルから来たときの「元の確認へ戻る」の呼出元。Kotlin <c>FixNav</c>、3.646.0 L01/L03）。</summary>
+    /// <summary>手が見つからなかったときの次の一歩（条件タブへの着地と、セルから来たときの「元の確認へ戻る」の呼出元。Kotlin <c>FixNav</c>、3.646.0 L01/L03）。</summary>
     private readonly Action<EditLanding?, EditReturn?>? _goEditLanding;
 
-    /// <summary>[S6] セルシートの［緩める候補を見る］＝ホームの RelaxTrialDialog を開く（同じ組・同じ確定）。確定の後は渡したセルへ戻る。</summary>
+    /// <summary>[S6] セルシートの［緩める候補を見る］＝今月タブの RelaxTrialDialog を開く（同じ組・同じ確定）。確定の後は渡したセルへ戻る。</summary>
     private readonly Action<(int I, int J)?>? _showRelax;
 
-    /// <summary>反映の欄の［残っている問題を見る］で、巡回できる必須違反が無いときの行き先（分析タブ）。</summary>
+    /// <summary>反映の欄の［残っている問題を見る］で、巡回できる必須違反が無いときの行き先（今月タブ）。</summary>
     private readonly Action? _goAnalysis;
 
     public ScheduleView(MagiViewModel vm, Action? goAnalysis = null, Action<EditLanding?, EditReturn?>? goEditLanding = null, Action<(int I, int J)?>? showRelax = null)
@@ -248,7 +248,7 @@ public sealed partial class ScheduleView : UserControl
     private void OnUiChanged(object? sender, PropertyChangedEventArgs e) => _renderCoalescer.Request();
 
     /// <summary>
-    /// [違反箇所へのジャンプ] 分析タブの「違反の場所」からの遷移先。Kotlin原本の
+    /// [違反箇所へのジャンプ] 今月タブの「違反の場所」からの遷移先。Kotlin原本の
     /// <c>focusCell</c>（約2.5秒だけ枠でハイライトして自動的に消える）の最小移植——
     /// この移植では枠色を一時的に強調色へ差し替え、タイマー満了で再描画して元に戻す
     /// （<see cref="Render"/> が毎回グリッドを作り直す設計のため、アニメーションではなく
@@ -383,7 +383,7 @@ public sealed partial class ScheduleView : UserControl
             ViolationLegendHost.Children.Add(new TextBlock { MaxWidth = 360, Text = "個人の上限0のシフトが入った日は破線の枠（要調整）／人員・グループの上限0や適切回数0のシフトが入った日は右上の角", TextWrapping = TextWrapping.Wrap });
             ViolationLegendHost.Children.Add(new TextBlock { MaxWidth = 360, Text = GridDisplayMarks.LegendShapeFamilies(LabelOf), TextWrapping = TextWrapping.Wrap });
             ViolationLegendHost.Children.Add(LegendItem(new Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Colors.HotPink) }, "桃ドット＝希望が未反映"));
-            ViolationLegendHost.Children.Add(LegendItem(new Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Colors.SeaGreen) }, "緑ドット＝希望が反映済み"));
+            ViolationLegendHost.Children.Add(LegendItem(new Rectangle { Width = 16, Height = 3, Fill = new SolidColorBrush(Colors.SeaGreen) }, "下の緑の線＝希望が反映済み"));
             ViolationLegendHost.Children.Add(LegendItem(new FontIcon { Glyph = "\uE72E", FontSize = 9 }, "左下の錠＝手動固定（自動では変更しません。周囲のセルを変えて解消できる場合はあります）"));
             // [Android 3.651.0/凡例の抜け] 拡張希望の×はセルにだけあり、凡例に無かった。
             ViolationLegendHost.Children.Add(LegendItem(ExtCrossSwatch(), "上端の×＝拡張希望（この日はこのシフト以外）。禁止のシフトが入ると違反の色になります。"));
@@ -396,8 +396,7 @@ public sealed partial class ScheduleView : UserControl
         for (var k = 0; rebuildShift && k < ui.ShiftSymbols.Count; k++)
         {
             if (string.IsNullOrWhiteSpace(ui.ShiftSymbols[k])) continue;
-            var bg = k < ui.ShiftColorHex.Count ? ParseHexColor(ui.ShiftColorHex[k], Colors.Transparent) : Colors.Transparent;
-            var fg = k < ui.ShiftTextHex.Count ? ParseHexColor(ui.ShiftTextHex[k], Colors.Black) : Colors.Black;
+            var (bg, fg) = ColorHex.ShiftTile(ui, k) ?? (Colors.Transparent, Colors.Black);
             ShiftLegendHost.Children.Add(new Border
             {
                 MinHeight = 32, MinWidth = 48, Padding = new Thickness(10, 0, 10, 0), CornerRadius = new CornerRadius(6),   // 文字拡大で記号が欠けないよう最小高（Android 3.719.0）
@@ -948,13 +947,13 @@ public sealed partial class ScheduleView : UserControl
             var kk = k;
             var n = picks.Children.Count;
             if (n % 3 == 0) picks.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var tileFg = kk < ui.ShiftTextHex.Count ? ParseHexColor(ui.ShiftTextHex[kk], Colors.Black) : Colors.Black;
+            var (tileBg, tileFg) = ColorHex.ShiftTile(ui, kk) ?? (Colors.Transparent, Colors.Black);
             var b = new Button
             {
                 Content = new TextBlock { Text = (kk == cur ? "✓ " : "") + Sym(kk), FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = new SolidColorBrush(tileFg), TextTrimming = TextTrimming.CharacterEllipsis },
                 MinHeight = 48, Padding = new Thickness(4), HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = !ui.Running,
                 CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"],
-                Background = kk < ui.ShiftColorHex.Count ? new SolidColorBrush(ParseHexColor(ui.ShiftColorHex[kk], Colors.Transparent)) : new SolidColorBrush(Colors.Transparent),
+                Background = new SolidColorBrush(tileBg),
                 BorderThickness = new Thickness(kk == cur ? 3 : 1),
                 BorderBrush = (Brush)Application.Current.Resources[kk == cur ? "MagiPrimaryBrush" : "MagiOutlineBrush"],
             };
@@ -1112,10 +1111,9 @@ public sealed partial class ScheduleView : UserControl
         var shiftFg = new Color[ui.ShiftSymbols.Count];
         for (var k = 0; k < shiftBg.Length; k++)
         {
-            shiftBg[k] = k < ui.ShiftColorHex.Count ? ParseHexColor(ui.ShiftColorHex[k], Colors.Transparent) : Colors.Transparent;
-            shiftFg[k] = k < ui.ShiftTextHex.Count ? ParseHexColor(ui.ShiftTextHex[k], Colors.Black) : Colors.Black;
+            (shiftBg[k], shiftFg[k]) = ColorHex.ShiftTile(ui, k) ?? (Colors.Transparent, Colors.Black);
         }
-        var groundLum = RelLum(((SolidColorBrush)Application.Current.Resources["MagiSurfaceBrush"]).Color);
+        var groupOrder = ui.StaffGroupSymbols.Distinct().ToList();
 
         _nameWidth = NameWidthFor(ui.StaffNames);
         // +1 行/列 = 日番号ヘッダー行(row 0)・職員名ヘッダー列(col 0)。
@@ -1139,7 +1137,7 @@ public sealed partial class ScheduleView : UserControl
             cell.TextAlignment = TextAlignment.Center;
             cell.Foreground = (Brush)Application.Current.Resources["MagiOnBackgroundBrush"];
             cell.Tooltip = null;
-            cell.WishDotVisibility = Visibility.Collapsed;
+            cell.WishDotVisibility = cell.WishLineVisibility = Visibility.Collapsed;
             cell.SecondDotVisibility = Visibility.Collapsed;
             cell.BandVisibility = Visibility.Collapsed;
             cell.PinVisibility = Visibility.Collapsed;
@@ -1158,7 +1156,12 @@ public sealed partial class ScheduleView : UserControl
                 var date = d0.AddDays(col - 1);
                 var dow = ((int)date.DayOfWeek + 6) % 7;
                 var holiday = JapanHolidays.NameOf(date);
-                cell.Text = $"{col}\n{WeekdayJa[dow]}";
+                cell.Text = "";
+                cell.IsDay = true;
+                cell.DayWeek = WeekdayJa[dow];
+                cell.DayNumber = $"{col}";
+                cell.DayMark = "";
+                cell.AutomationName = $"{col}日 {WeekdayJa[dow]}曜日";
                 var isToday = date == today;
                 if (holiday is not null || dow == 6) tint = ColorHex.Parse(MagiAccent.Red, Colors.Red);
                 else if (dow == 5) tint = ColorHex.Parse(MagiAccent.Blue, Colors.Blue);
@@ -1176,7 +1179,8 @@ public sealed partial class ScheduleView : UserControl
                 var marks = _covMarks[col - 1];
                 if (marks.Count > 0)
                 {
-                    cell.Text += "\n" + GridDisplayMarks.CoverageHeaderLabel(ui, marks);
+                    cell.DayMark = GridDisplayMarks.CoverageHeaderLabel(ui, marks);
+                    cell.AutomationName += "・" + cell.DayMark;
                     if (!isToday) cell.Foreground = marks[0].Under ? (Brush)Application.Current.Resources["MagiErrorBrush"] : CoverageOverBrush(ui, tint);
                     cell.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
                     cell.Tooltip = string.Join("\n", GridDisplayMarks.DayCoverageLines(ui, col - 1, marks, LabelOf)) + "\n押すと内訳";
@@ -1193,6 +1197,12 @@ public sealed partial class ScheduleView : UserControl
             // 「表計算ソフトの格子線」的な見た目のズレ＝張りぼて感・バラツキの主因だった。
             cell.BorderBrush = SolidBrushes.Of(Colors.Transparent);
             cell.BorderThickness = new Thickness(0);
+            // 名前の左の 4px はグループの色（出てきた順に黄金角で割り当てる。Kotlin groupBandColor）。
+            if (col == 0 && row > 0)
+            {
+                cell.BorderBrush = SolidBrushes.Of(GroupBandColor(Math.Max(0, row - 1 < ui.StaffGroupSymbols.Count ? groupOrder.IndexOf(ui.StaffGroupSymbols[row - 1]) : 0)));
+                cell.BorderThickness = new Thickness(4, 0, 0, 0);
+            }
             cell.DashVisibility = Visibility.Collapsed;
             cell.CornerVisibility = Visibility.Collapsed;
             cell.Background = tint is { } tintColor
@@ -1221,7 +1231,7 @@ public sealed partial class ScheduleView : UserControl
             cell.IsHeader = false;
             cell.I = i;
             cell.J = j;
-            cell.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
+            cell.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             cell.Width = _cellWidth;
             cell.TextAlignment = TextAlignment.Center;
             cell.Tooltip = null;
@@ -1230,8 +1240,7 @@ public sealed partial class ScheduleView : UserControl
             // [2026-09-02, 配線] ui.ShiftColorHex/ShiftTextHex は常に解決済みの色を持つ（既定パレット
             // または SettingsView の色設定で保存したもの）。従来はここで一切読んでおらず、色設定を
             // 変更しても勤務表グリッドの見た目が変わらない「論理的な箱」だった。
-            var bg = k >= 0 && k < shiftBg.Length ? shiftBg[k] : k >= 0 && k < ui.ShiftColorHex.Count ? ParseHexColor(ui.ShiftColorHex[k], Colors.Transparent) : Colors.Transparent;
-            var fg = k >= 0 && k < shiftFg.Length ? shiftFg[k] : k >= 0 && k < ui.ShiftTextHex.Count ? ParseHexColor(ui.ShiftTextHex[k], Colors.Black) : Colors.Black;
+            var (bg, fg) = k >= 0 && k < shiftBg.Length ? (shiftBg[k], shiftFg[k]) : (Colors.Transparent, Colors.Black);
             cell.Text = sym;
             cell.Foreground = SolidBrushes.Of(fg);
             cell.Background = SolidBrushes.Of(bg);
@@ -1239,13 +1248,10 @@ public sealed partial class ScheduleView : UserControl
             if (ui.Wishes.TryGetValue(key, out var wishK) && CanDo(i, wishK))
             {
                 var reflected = wishK == k;
-                cell.WishDotVisibility = Visibility.Visible;
-                cell.WishDotColor = SolidBrushes.Of(reflected ? Colors.SeaGreen : Colors.HotPink);
+                cell.WishDotVisibility = reflected ? Visibility.Collapsed : Visibility.Visible;
+                cell.WishLineVisibility = reflected ? Visibility.Visible : Visibility.Collapsed;
             }
-            else
-            {
-                cell.WishDotVisibility = Visibility.Collapsed;
-            }
+            else cell.WishDotVisibility = cell.WishLineVisibility = Visibility.Collapsed;
 
             // [2026-09-11/Kotlin原本FlatCell準拠] 違反の無いセルは既定で無枠（plainBorder既定false）。
             // 枠は必須違反(実線3dp)/フォーカス(主色・3dp)のときだけ出す。要調整は破線の枠か右上の角（G2-8）。
@@ -1282,10 +1288,8 @@ public sealed partial class ScheduleView : UserControl
             // [違反箇所へのジャンプ] 注目セルは一時的に主色の太枠へ差し替える（FocusCell 参照。
             // Kotlin原本は cs.primary、旧実装のDodgerBlueは原本に無い独自色だったため差し替え）。
             var isFocused = (_focusCell is { } fc && fc.I == i && fc.J == j) || (_kbCell is { } kc && kc.I == i && kc.J == j);
-            // [Android 3.719.0] セル地が表の地と見分けにくい（1.5:1 未満）ときは 1px の輪郭を引く（白地に白いシフト色など）。
-            //   違反・注目の枠があればそちらが優先。Kotlin FlatCell の `plainBorder || lowContrastOutline`。
-            var lowContrast = A11y.LowContrastOutline(RelLum(bg), groundLum);
-            switch (A11y.CellBorderOf(isFocused, thickness.Left > 0, lowContrast, highContrast))
+            // 淡い塗りなので、輪郭は引かない（ほぼ全部のマスに付いて格子になる。Android 3.727.174）。ハイコントラストだけ引く。
+            switch (A11y.CellBorderOf(isFocused, thickness.Left > 0, highContrast))
             {
                 case A11y.CellBorder.Focus:
                     borderBrush = highContrast ? SystemBrush("SystemColorHighlightColor") : (Brush)Application.Current.Resources["MagiPrimaryBrush"];
@@ -1399,7 +1403,7 @@ public sealed partial class ScheduleView : UserControl
             var shiftCount = ui.ShiftSymbols.Count;
             plan.Size(staffCount + 2, shiftCount + 1);
             plan.Add(0, 0, "", header: true);
-            for (var k = 0; k < shiftCount; k++) plan.Add(0, k + 1, ui.ShiftSymbols[k], header: true);
+            for (var k = 0; k < shiftCount; k++) plan.Add(0, k + 1, ui.ShiftSymbols[k], header: true, tile: ColorHex.ShiftTile(ui, k));
 
             for (var i = 0; i < staffCount; i++)
             {
@@ -1409,10 +1413,10 @@ public sealed partial class ScheduleView : UserControl
                 {
                     var count = ui.Schedule[i].Count(v => v == k);
                     var vioClass = FirstVisible(ui.CountFamilies, ui.CountViolations, $"{i},{k}", _vioEnabled);
-                    var brush = VioBorderBrush(ui, vioClass, out var thickness);
+                    var brush = VioTint(ui, vioClass);
                     var (si, sk, sc, sv) = (i, k, count, vioClass);
                     Action<FrameworkElement>? onClick = vioClass is null ? null : _ => ShowStaffTallyDetail(ui, si, sk, sc, sv!);
-                    plan.Add(i + 1, k + 1, count.ToString(), header: false, borderBrush: brush, thickness: thickness, onClick: onClick, clickKey: vioClass);
+                    plan.Add(i + 1, k + 1, count.ToString(), header: false, tint: brush, onClick: onClick, clickKey: vioClass);
                 }
             }
             // 「計（期間）」: そのシフトに人員不足▼・過剰▲の日があれば日数を添え、タップで日の一覧（Kotlin TallyCard と同じ）。
@@ -1427,8 +1431,8 @@ public sealed partial class ScheduleView : UserControl
                     continue;
                 }
                 var kk = k;
-                var brush = VioBorderBrush(ui, ct.UnderDays.Count > 0 ? "vio-covU" : "vio-covO", out var thickness);
-                plan.Add(staffCount + 1, k + 1, $"{total} {ct.Glyph}", header: false, borderBrush: brush, thickness: thickness,
+                var brush = VioTint(ui, ct.UnderDays.Count > 0 ? "vio-covU" : "vio-covO");
+                plan.Add(staffCount + 1, k + 1, $"{total} {ct.Glyph}", header: false, tint: brush,
                     onClick: _ => ShowShiftTotalDialog(kk, ct), clickKey: $"{string.Join(',', ct.UnderDays)}/{string.Join(',', ct.OverDays)}");
             }
         }
@@ -1448,17 +1452,19 @@ public sealed partial class ScheduleView : UserControl
             var dayCount = ui.Schedule[0].Count;
             plan.Size(shiftCount + 1, dayCount + 1);
             plan.Add(0, 0, "", header: true);
-            for (var j = 0; j < dayCount; j++) plan.Add(0, j + 1, $"{j + 1}", header: true);
+            var first = DateOnly.TryParseExact(ui.StartDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d0) ? d0 : (DateOnly?)null;
+            for (var j = 0; j < dayCount; j++)
+                plan.Add(0, j + 1, first is { } f ? $"{WeekdayJa[((int)f.AddDays(j).DayOfWeek + 6) % 7]}\n{j + 1}" : $"{j + 1}", header: true);
 
             for (var k = 0; k < shiftCount; k++)
             {
-                plan.Add(k + 1, 0, ui.ShiftSymbols[k], header: true);
+                plan.Add(k + 1, 0, ui.ShiftSymbols[k], header: true, tile: ColorHex.ShiftTile(ui, k));
                 for (var j = 0; j < dayCount; j++)
                 {
                     var count = 0;
                     foreach (var row in ui.Schedule) if (j < row.Count && row[j] == k) count++;
                     var vioClass = FirstVisible(ui.NeedFamilies, ui.NeedViolations, $"{k},{j}", _vioEnabled);
-                    var brush = VioBorderBrush(ui, vioClass, out var thickness);
+                    var brush = VioTint(ui, vioClass);
                     // [2026-09-02, 配線] ShortageFixCandidates（フェーズ9で移植・テスト済み）はこれまで
                     // 呼び出し口が無かった。人員不足(covU)のセルだけボタン化し、タップで「動かせる人」の
                     // 候補（担当可能・希望固定でない・禁止連続にならない・抜けても穴が空かない）をフライアウトで
@@ -1468,7 +1474,7 @@ public sealed partial class ScheduleView : UserControl
                     Action<FrameworkElement>? onClick = vioClass == "vio-covU"
                         ? anchor => ShowShortageFixFlyout(anchor, dj, dk)
                         : vioClass == "vio-covO" ? _ => ShowDayTallyDetail(ui, dk, dj, dc) : null;
-                    plan.Add(k + 1, j + 1, count.ToString(), header: false, borderBrush: brush, thickness: thickness, onClick: onClick, clickKey: vioClass);
+                    plan.Add(k + 1, j + 1, count.ToString(), header: false, tint: brush, onClick: onClick, clickKey: vioClass);
                 }
             }
         }
@@ -1485,19 +1491,19 @@ public sealed partial class ScheduleView : UserControl
     /// </summary>
     private sealed class TallyPlan
     {
-        private readonly List<(int Row, int Col, string Text, bool Header, Brush? Brush, Thickness? Thickness, Action<FrameworkElement>? OnClick)> _cells = new();
+        private readonly List<(int Row, int Col, string Text, bool Header, Brush? Tint, (Color Bg, Color Fg)? Tile, Action<FrameworkElement>? OnClick)> _cells = new();
         private readonly System.Text.StringBuilder _sig = new();
         private int _rows, _cols;
 
         public void Size(int rows, int cols) { _rows = rows; _cols = cols; _sig.Append(rows).Append('x').Append(cols).Append('|'); }
 
-        public void Add(int row, int col, string text, bool header, Brush? borderBrush = null, Thickness? thickness = null,
+        public void Add(int row, int col, string text, bool header, Brush? tint = null, (Color Bg, Color Fg)? tile = null,
             Action<FrameworkElement>? onClick = null, string? clickKey = null)
         {
-            _cells.Add((row, col, text, header, borderBrush, thickness, onClick));
+            _cells.Add((row, col, text, header, tint, tile, onClick));
             _sig.Append(row).Append(',').Append(col).Append(header ? 'h' : 'd').Append(text).Append('\u0001')
-                .Append(borderBrush is SolidColorBrush sb ? sb.Color.ToString() : borderBrush is null ? "-" : "?")
-                .Append(thickness is { } t ? $"{t.Left},{t.Top},{t.Right},{t.Bottom}" : "-")
+                .Append(tint is SolidColorBrush sb ? sb.Color.ToString() : "-")
+                .Append(tile is { } t ? $"{t.Bg}{t.Fg}" : "-")
                 .Append(onClick is null ? "" : "@" + clickKey).Append('\u0002');
         }
 
@@ -1511,51 +1517,37 @@ public sealed partial class ScheduleView : UserControl
             host.ColumnDefinitions.Clear();
             for (var r = 0; r < _rows; r++) host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             for (var c = 0; c < _cols; c++) host.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            foreach (var x in _cells) AddTallyCell(host, x.Row, x.Col, x.Text, x.Header, x.Brush, x.Thickness, x.OnClick);
+            foreach (var x in _cells) AddTallyCell(host, x.Row, x.Col, x.Text, x.Header, x.Tint, x.Tile, x.OnClick);
         }
     }
 
-    /// <summary>集計グリッド共通のセル描画（<see cref="RenderStaffTally"/>/<see cref="RenderDayTally"/> 共用）。
-    /// <paramref name="onClick"/> を渡すと素のセルの代わりにボタン化し、タップ元(<see cref="FrameworkElement"/>)を
-    /// フライアウトのアンカーとして渡す（<see cref="ShowShortageFixFlyout"/> 参照）。</summary>
-    private static void AddTallyCell(Grid host, int row, int col, string text, bool header, Brush? borderBrush = null, Thickness? thickness = null, Action<FrameworkElement>? onClick = null)
+    /// <summary>集計グリッド共通のセル描画（<see cref="RenderStaffTally"/>/<see cref="RenderDayTally"/> 共用、Android 3.727.176 の見た目）。
+    /// 行の間は淡い線だけ、違反の数（<paramref name="tint"/>）だけ角丸で淡く塗る。シフトの見出しは勤務表と同じ淡い札（<paramref name="tile"/>）。
+    /// <paramref name="onClick"/> を渡すとボタン化し、タップ元(<see cref="FrameworkElement"/>)をフライアウトのアンカーとして渡す。</summary>
+    private static void AddTallyCell(Grid host, int row, int col, string text, bool header, Brush? tint, (Color Bg, Color Fg)? tile, Action<FrameworkElement>? onClick)
     {
+        var res = Application.Current.Resources;
         var block = new TextBlock
         {
-            Text = text,
-            FontSize = 14,
-            FontWeight = header ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
-            HorizontalAlignment = HorizontalAlignment.Center,
+            Text = text, FontSize = 14, TextAlignment = TextAlignment.Center,
+            FontWeight = header || tint is not null ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+            HorizontalAlignment = header && col == 0 && tile is null ? HorizontalAlignment.Left : HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = tile is { } t0 ? SolidBrushes.Of(t0.Fg) : (Brush)res["MagiOnBackgroundBrush"],
         };
-        FrameworkElement content = block;
-        if (onClick is not null)
-        {
-            // [Token] セルパディング/枠/角丸は密グリッド用の意図的な値（据え置き。RenderSchedule の
-            // AddCell/AddDataCell と同じ理由でMagiSpacing/MagiCornerスケールに一致しない）。
-            var button = new Button
+        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(block, FontNumeralAlignment.Tabular);
+        var fill = tile is { } t1 ? SolidBrushes.Of(t1.Bg) : tint ?? SolidBrushes.Of(Colors.Transparent);
+        FrameworkElement content = onClick is null
+            ? new Border { Child = block, Background = fill, CornerRadius = new CornerRadius(6), Padding = new Thickness(4, 4, 4, 4) }
+            : new Button
             {
-                Content = block,
-                Padding = new Thickness(6, 4, 6, 4),
-                BorderThickness = new Thickness(0),
-                CornerRadius = new CornerRadius(0),
-                HorizontalContentAlignment = HorizontalAlignment.Center,
-                MinWidth = 32,
+                Content = block, Background = fill, BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(6), Padding = new Thickness(4, 4, 4, 4),
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
             };
-            button.Click += (sender, _) => onClick((FrameworkElement)sender);
-            content = button;
-        }
-        else
-        {
-            block.Padding = new Thickness(6, 4, 6, 4);
-            block.MinWidth = header && col == 0 ? 96 : 32;
-        }
-        var border = new Border
-        {
-            Child = content,
-            BorderBrush = borderBrush ?? SolidBrushes.Of(Colors.LightGray),
-            // [Token] 罫線1dpは意図的な最小値のため据え置き（据え置き理由は AddCell と同じ）。
-            BorderThickness = thickness ?? new Thickness(0, 0, 1, 1),
-        };
+        if (content is Button button) button.Click += (sender, _) => onClick!((FrameworkElement)sender);
+        content.MinWidth = header && col == 0 ? 96 : 32;
+        content.Margin = new Thickness(1);
+        var border = new Border { Child = content, BorderBrush = (Brush)res["MagiOutlineVariantBrush"], BorderThickness = new Thickness(0, 0, 0, 1) };
         Grid.SetRow(border, row);
         Grid.SetColumn(border, col);
         host.Children.Add(border);
@@ -1690,7 +1682,7 @@ public sealed partial class ScheduleView : UserControl
     /// <param name="settingsLabel">手が無いときの設定への行き先の名（null＝節ごとの名 <see cref="SettingsLabel.For"/>）。</param>
     /// <param name="whenNoFix">手が 0 件のときに理由の下へ足す要素（板挟みの「同じ違反のもう一方のセル」へのボタン）。</param>
     /// <param name="quick">セルのシート＝締切 3 秒（手は 1 件でよい。Kotlin <c>compact</c>）。日×シフト・職員の集計のダイアログは 8 秒。</param>
-    /// <param name="cell">セルのシートから来たとき、編集タブの「元の確認へ戻る」の戻り先。</param>
+    /// <param name="cell">セルのシートから来たとき、条件タブの「元の確認へ戻る」の戻り先。</param>
     /// <param name="primaryElsewhere">[3.716.0] 同じシートに塗りの主ボタンがある（案なしの「問題一覧」を文字ボタンにする＝INV-09 塗りは 1 つ）。</param>
     /// <param name="problems">セルに重なった問題の族。2 件以上なら、どの問題の直し方を見るかを選ばせ、選んだ族を減らす案だけを出す（Kotlin 3.665.0）。</param>
     private StackPanel AttachFixSearch(Action hide, Action<Action> registerClosed, FixFocus requested, string? settingsLabel = null,
@@ -1943,7 +1935,7 @@ public sealed partial class ScheduleView : UserControl
                     banner.Children.Add(retry);
                 }
                 var acts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-                // 次の一歩: 同じ問題が残れば帯をたたんで下の探し直した案へ、無ければ残っている必須違反を順に見る（巡回できなければ分析タブ）。
+                // 次の一歩: 同じ問題が残れば帯をたたんで下の探し直した案へ、無ければ残っている必須違反を順に見る（巡回できなければ今月タブ）。
                 var nextSym = at is not null && at.Shift >= 0 && at.Shift < ui.ShiftSymbols.Count ? ui.ShiftSymbols[at.Shift] : null;
                 var sameRemains = nextSym is not null && CellSheetLogic.AppliedRemaining(ui, applied, at, atLabel, _vm.NeedCellLimits).Count > 0;
                 // か所の数は上部の札と同じ巡回の項目数（写しが今の検査に追いついていればそれを、でなければ同じ式で数える）。
@@ -2332,7 +2324,7 @@ public sealed partial class ScheduleView : UserControl
         var ui = _vm.Ui;
         var sym = shift >= 0 && shift < ui.ShiftSymbols.Count ? ui.ShiftSymbols[shift] : "";
         var dayLabel = DayText.Short(ui.StartDate, day);
-        // 題・状態・候補の行はホームの人員不足の手伝いと同じ文言（H-6、Kotlin ShortageSlotHeader／guidedCandidateLabel）。
+        // 題・状態・候補の行は今月タブの人員不足の手伝いと同じ文言（H-6、Kotlin ShortageSlotHeader／guidedCandidateLabel）。
         if (_vm.NeedCellLimits(shift, day) is { } need)
         {
             var got = ui.Schedule.Count(r => day < r.Count && r[day] == shift);
@@ -2371,13 +2363,16 @@ public sealed partial class ScheduleView : UserControl
     }
 
     /// <summary>違反クラス文字列("vio-xxx"等)から集計セルの枠色/太さを決める。null=違反なし=既定枠。</summary>
-    private static Brush? VioBorderBrush(UiState ui, string? vioClass, out Thickness? thickness)
+    /// <summary>集計の違反の塗り＝表示色を白へなじませた淡い色（Android 3.727.176）。</summary>
+    private static Brush? VioTint(UiState ui, string? vioClass)
     {
-        if (vioClass is null) { thickness = null; return null; }
-        // [Token] 違反枠2dpは RenderSchedule の違反強調と同じ意図的な値のため据え置き。
-        thickness = new Thickness(2);
-        return ResolveVioBrush(ui, vioClass);
+        if (vioClass is null) return null;
+        var c = ((SolidColorBrush)ResolveVioBrush(ui, vioClass)).Color;
+        static byte Over(byte v) => (byte)Math.Round(255 + (v - 255) * TallyTintAlpha);
+        return SolidBrushes.Of(Color.FromArgb(255, Over(c.R), Over(c.G), Over(c.B)));
     }
+
+    private const double TallyTintAlpha = 0.24;
 
     /// <summary>
     /// [2026-09-02, 配線] 違反クラス("vio-xxx")→表示色。Kotlin原本 <c>resolvedVioColor(ui,cls,hard,soft)</c>
@@ -2416,13 +2411,16 @@ public sealed partial class ScheduleView : UserControl
     /// <summary>日見出しの地に重ねる曜日の色の濃さ。</summary>
     private const byte HeaderTintAlpha = 36;
 
-    /// <summary>WCAG 相対輝度（<see cref="A11y.WcagLuminance"/> と同じ式を <see cref="Color"/> で）。</summary>
-    private static double RelLum(Color c)
+    /// <summary>グループの色（色相だけを変える。彩度 0.40・明度 0.72）。</summary>
+    private static Color GroupBandColor(int order)
     {
-        if (!LumCache.TryGetValue(c, out var l)) LumCache[c] = l = A11y.WcagLuminance($"#{c.R:X2}{c.G:X2}{c.B:X2}");
-        return l;
+        var h = order * 137 % 360 / 60.0;
+        const double v = 0.72, chroma = 0.72 * 0.40;
+        var x = chroma * (1 - Math.Abs(h % 2 - 1));
+        var (r, g, b) = (int)h switch { 0 => (chroma, x, 0.0), 1 => (x, chroma, 0.0), 2 => (0.0, chroma, x), 3 => (0.0, x, chroma), 4 => (x, 0.0, chroma), _ => (chroma, 0.0, x) };
+        byte B(double c) => (byte)Math.Round((c + v - chroma) * 255);
+        return Color.FromArgb(255, B(r), B(g), B(b));
     }
-    private static readonly Dictionary<Color, double> LumCache = new();
 
     private static Color ParseHexColor(string? hex, Color fallback) => ColorHex.Parse(hex, fallback);
 
@@ -2653,7 +2651,7 @@ public sealed partial class ScheduleView : UserControl
         return buttons;
     }
 
-    /// <summary>セルのシートから編集タブへ行ったときの戻り先（Kotlin <c>cellReturn</c>、3.646.0 L03）。</summary>
+    /// <summary>セルのシートから条件タブへ行ったときの戻り先（Kotlin <c>cellReturn</c>、3.646.0 L03）。</summary>
     private EditReturn CellReturn(int i, int j)
     {
         var ui = _vm.Ui;
@@ -2960,8 +2958,7 @@ public sealed partial class ScheduleView : UserControl
             foreach (var k in ui.LeftHand ? Enumerable.Reverse(picks) : picks)
             {
                 var sel = mode == 0 ? k == cur : k == wish;
-                var sbg = k < ui.ShiftColorHex.Count ? ParseHexColor(ui.ShiftColorHex[k], Colors.LightGray) : Colors.Gainsboro;
-                var sfg = k < ui.ShiftTextHex.Count ? ParseHexColor(ui.ShiftTextHex[k], Colors.Black) : Colors.DimGray;
+                var (sbg, sfg) = ColorHex.ShiftTile(ui, k) ?? (Colors.Gainsboro, Colors.DimGray);
                 var g = new Grid();
                 var lab = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
                 lab.Children.Add(new TextBlock { Text = (sel ? "✓ " : "") + Sym(k), Foreground = new SolidColorBrush(sfg), FontWeight = Microsoft.UI.Text.FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center });
@@ -3054,8 +3051,7 @@ public sealed partial class ScheduleView : UserControl
                     if (slots[r][c] is not { } sl) continue;
                     var k = sl.Shift;
                     var sel = mode == 0 ? k == cur : k == wish;
-                    var sbg = sl.CanDo && k < ui.ShiftColorHex.Count ? ParseHexColor(ui.ShiftColorHex[k], Colors.LightGray) : Colors.Gainsboro;
-                    var sfg = sl.CanDo && k < ui.ShiftTextHex.Count ? ParseHexColor(ui.ShiftTextHex[k], Colors.Black) : Colors.DimGray;
+                    var (sbg, sfg) = (sl.CanDo ? ColorHex.ShiftTile(ui, k) : null) ?? (Colors.Gainsboro, Colors.DimGray);
                     var content = new Grid();
                     var label = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
                     label.Children.Add(new TextBlock { Text = (sel ? "✓ " : "") + Sym(k) + (sl.CanDo ? "" : " 外"), Foreground = new SolidColorBrush(sfg), FontWeight = Microsoft.UI.Text.FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center });

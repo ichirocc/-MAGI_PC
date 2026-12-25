@@ -74,7 +74,7 @@ public class StopExplanationTest
             var e = StopExplanation.Of(S(k, 2, early: k != V6FinalPort.StopKind.Deadline) with { ProvenHard = 2, PinHold = hold, CapDays = true })!;
             Assert.Equal((k == V6FinalPort.StopKind.Deadline ? "組む時間（120 秒）いっぱい探しました" : "84 秒で終えました") +
                 "。残る必須違反 2件は、Aさんの休を 10回（固定は 9回）にできれば、上限 0 の日に置いて減らせます（合計 2→1）。回数の固定を優先したので、そのままにしています。" +
-                "ゆるめるときは、分析タブの「回数の固定が最適化に与えた影響」から。", e.Line);
+                "ゆるめるときは、今月タブの「くわしい診断」から。", e.Line);
             Assert.Equal(StopNext.RelaxPin, e.Next);
         }
         var two = new DayCapHardRelief.PinHold(0, "A 12/30(水)=休・B 12/30(水)=日",

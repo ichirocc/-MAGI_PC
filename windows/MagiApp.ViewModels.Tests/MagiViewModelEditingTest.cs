@@ -1249,7 +1249,7 @@ public class MagiViewModelEditingTest
         Assert.Empty(vm._state!.Wishes);
         Assert.Equal(0, vm.UndoStackCount);
         Assert.True(vm.Ui.MessageIsError);
-        Assert.Equal("職員Aさんの 12/1〜12/2 は拡張希望の指定日なので、「A」の希望は入れられません（2件・変更なし）。拡張希望を消すと入れられます（編集タブの「月次条件」の『希望シフト登録』）", vm.Ui.Message);
+        Assert.Equal("職員Aさんの 12/1〜12/2 は拡張希望の指定日なので、「A」の希望は入れられません（2件・変更なし）。拡張希望を消すと入れられます（条件タブの「月次条件」の『希望シフト登録』）", vm.Ui.Message);
     }
 
     [Fact]
@@ -1357,7 +1357,7 @@ public class MagiViewModelEditingTest
         var vm = new MagiViewModel(); // no _state at all
         vm.AddReviewMemo("  基本ルールの見直し候補  ");
         Assert.Equal(new[] { "基本ルールの見直し候補" }, vm.Ui.ReviewMemos);
-        Assert.Equal("見直し候補に追加しました（編集タブ＞年間マスター・1件）", vm.Ui.Message);
+        Assert.Equal("見直し候補に追加しました（条件タブ＞年間マスター・1件）", vm.Ui.Message);
     }
 
     [Fact]
@@ -2178,7 +2178,7 @@ public class MagiViewModelEditingTest
         vm.AddReviewMemo("夜勤明けの休を見直す");
         vm.AddReviewMemo(" 夜勤明けの休を見直す ");
         Assert.Single(vm.Ui.ReviewMemos);
-        Assert.Equal("すでに見直し候補にあります（編集タブ＞年間マスター）", vm.Ui.Message);
+        Assert.Equal("すでに見直し候補にあります（条件タブ＞年間マスター）", vm.Ui.Message);
     }
 
     /// <summary>[Android editors 取りこぼし] 全員が個人設定済みなら何も書かない（適切回数の書き換えも undo もしない）で知らせる。</summary>

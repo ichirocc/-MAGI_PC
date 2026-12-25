@@ -32,7 +32,7 @@ public sealed record GuidedFixPlan(
 }
 
 /// <summary>
-/// 原因に対応する設定の着地先（Kotlin原本 <c>EditLanding</c>、3.642.0）。Scope＝編集タブの入口（0=月次条件／1=職員管理／2=年間マスター）、
+/// 原因に対応する設定の着地先（Kotlin原本 <c>EditLanding</c>、3.642.0）。Scope＝条件タブの入口（0=月次条件／1=職員管理／2=年間マスター）、
 /// Section＝節キー（<c>yr_ws1</c>／<c>yr_cons</c>／<c>yr_count</c> は <c>EditView.ScrollToSection</c> が寄せる）、WishStaff＝希望で固定された本人。
 /// 3.644.0: 「つくる前の確認」のセルを持たない行からも使う＝NeedShift（必要人数カレンダーで先に選ぶシフト）、CountStaff/CountShift（回数のマス。
 /// Windows では個人の回数が「職員管理」の入口にあるため <see cref="GuidedFixRules.DoorFor"/> が入口を読み替える）、Label（ボタン文言の上書き）。
@@ -41,14 +41,14 @@ public sealed record GuidedFixPlan(
 public sealed record EditLanding(int Scope, string? Section, int? WishStaff = null, int? NeedShift = null, int? CountStaff = null, int? CountShift = null, string? Label = null, int? Day = null);
 
 /// <summary>
-/// 編集タブへ着地したあと「元の確認へ戻る」ための呼出元（Kotlin <c>EditReturn</c>、3.646.0 L03）。Label＝見出し、Origin＝戻り先、Cell＝セルから来たとき。
+/// 条件タブへ着地したあと「元の確認へ戻る」ための呼出元（Kotlin <c>EditReturn</c>、3.646.0 L03）。Label＝見出し、Origin＝戻り先、Cell＝セルから来たとき。
 /// Problem は着地の理由の 1 文（3.707.0、帯の 1 行目）。画面の状態＝保存しない。利用者が自分でタブを替えたら消える。
 /// </summary>
 public sealed record EditReturn(string Label, int Origin, (int I, int J)? Cell = null, string? Problem = null)
 {
     public const int PreRun = 0;     // つくる前の確認（今のデータで作り直して出す）
     public const int Guided = 1;     // なおし方（人員不足の案内）
-    public const int Analysis = 2;   // 分析タブの一覧
+    public const int Analysis = 2;   // 今月タブの一覧
     public const int CellOrigin = 3; // 勤務表のセルのシート
 
     public static string Line(EditReturn r) => $"「{r.Label}」から来ました。直したら元の確認へ戻れます。";
@@ -56,7 +56,7 @@ public sealed record EditReturn(string Label, int Origin, (int I, int J)? Cell =
 }
 
 /// <summary>
-/// [3.650.0/外部レビュー] 編集タブの入力途中の選択（希望の職員と日／必要人数のシフトと日、Kotlin <c>EditPick</c>）。対象が変わったら持ち越さない。
+/// [3.650.0/外部レビュー] 条件タブの入力途中の選択（希望の職員と日／必要人数のシフトと日、Kotlin <c>EditPick</c>）。対象が変わったら持ち越さない。
 /// 職員・シフトは位置 <paramref name="Index"/> と名前（記号）<paramref name="Key"/> で持ち、並び替えのあとは名前で引き直す。
 /// 名前が今の一覧に無い・同じ名前が複数あって名簿 <paramref name="Roster"/> も変わったときは先頭へ戻して日を消す。期間 <paramref name="Period"/> が変われば日を消す。
 /// </summary>
@@ -115,7 +115,7 @@ public sealed record EditPick(int Index, string? Key, IReadOnlySet<int> Days, st
 
 /// <summary>
 /// 「なおし方を見る」のホームとダイアログが共有する判断（Kotlin原本 <c>guidedFixTarget</c>/<c>landingFor</c>/<c>landingButtonLabel</c>、3.642.0）。
-/// 対象枠をここ1か所で決め、ホームの文言とダイアログが必ず同じ枠を指すようにする。
+/// 対象枠をここ1か所で決め、今月タブの文言とダイアログが必ず同じ枠を指すようにする。
 /// </summary>
 public static class GuidedFixRules
 {
@@ -126,7 +126,7 @@ public static class GuidedFixRules
     public static CoverageShortfall? GuidedFixTarget(IEnumerable<CoverageShortfall> shortfalls) =>
         shortfalls.FirstOrDefault(sf => sf.Verdict == CoverageVerdict.Fixable && sf.Miss > 0 && !sf.BlockedNow);
 
-    /// <summary>原因に対応する着地先。原因が特定できない不足は、その日のそのシフトの必要人数（旧 null＝編集タブを開くだけ。3.646.0 L01/L04）。</summary>
+    /// <summary>原因に対応する着地先。原因が特定できない不足は、その日のそのシフトの必要人数（旧 null＝条件タブを開くだけ。3.646.0 L01/L04）。</summary>
     public static EditLanding LandingFor(CoverageShortfall sf)
     {
         if (sf.WishPinned.Count > 0) return new EditLanding(0, null, sf.WishPinned[0], Day: sf.DayIndex);
@@ -180,7 +180,7 @@ public static class GuidedFixRules
     public const string LandingZeroCap = "入れない指定を見直す";
     public const string LandingWindow = "期間の制約を見直す";
 
-    /// <summary>Windows の編集タブの入口。個人の回数（Android の ③ <c>yr_count</c>＝年間マスター）はこちらでは「職員管理」(1) にある。</summary>
+    /// <summary>Windows の条件タブの入口。個人の回数（Android の ③ <c>yr_count</c>＝年間マスター）はこちらでは「職員管理」(1) にある。</summary>
     public static int DoorFor(EditLanding l) => l.Section == "yr_count" ? 1 : l.Scope;
 
     /// <summary>

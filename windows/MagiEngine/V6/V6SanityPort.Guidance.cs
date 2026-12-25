@@ -137,16 +137,16 @@ public static class WishDiagnosis
 /// </summary>
 public static partial class V6SanityPort
 {
-    /// <summary>直す場所＝編集タブの区分と節の見出し（Android <c>MagiApp.kt</c> の区分・各カードの題と同じ名前。見出しを変えたらここも）。
+    /// <summary>直す場所＝条件タブの区分と節の見出し（Android <c>MagiApp.kt</c> の区分・各カードの題と同じ名前。見出しを変えたらここも）。
     /// 文の最初の場所だけ <see cref="Edit"/> を前に付け、同じ文の 2 つ目からは区分から書く。</summary>
     private static class Place
     {
-        public const string Tab = "編集タブ";
-        public const string Edit = "編集タブの";
+        public const string Tab = "条件タブ";
+        public const string Edit = "条件タブの";
         public const string Wish = "『月次条件』の『希望シフト登録』";
         public const string Need = "『月次条件』の『必要人数設定』";
         public const string NeedDays = "『月次条件』の『日別の必要人数（例外）一覧』";
-        public const string Month = "『月次条件』の『対象の月』";
+        public const string Month = "『月次条件』のいちばん上";
         public const string Staff = "『職員管理』";
         public const string Shift = "『年間マスター』の『① シフト・グループ』";
         public const string Skill = "『年間マスター』の『② スキルグループ』";

@@ -15,7 +15,7 @@ public class ScheduleWriteSitesTest
         "GenerateSmartInitialCoreAsync", "ApplyAlternative", "ApplyWishes",   // 下書き・別案・希望の反映
         "ApplyGroupEqualize",   // グループ内の回数をそろえる（希望の反映と同じく押して上書き。EqualizeGroupCounts が裏で計算して呼ぶ）
         "EqualizeAndResolveCoreAsync",   // そろえたあと、回数を固定して組み直す（押した操作。違反の前後は結果の文が言う）
-        "ApplyStructure", "ApplyStructureWithMessage",                   // 編集タブ
+        "ApplyStructure", "ApplyStructureWithMessage",                   // 条件タブ
         "RelaxAndApply", "RestoreBeforeRelax", "Restore",                // 設定の緩和と、その事後確認・保存失敗の復旧（Restore＝RelaxRollback の控え）
         "ApplyFixSuggestion",                                            // 改善手（FixApplyGate を通る）
         "RestorePreDraft",                                               // 下書きに置き換える前の勤務表へ戻す（元に戻すと同じく保存済みの盤面を戻すだけ）

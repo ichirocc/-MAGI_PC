@@ -52,7 +52,7 @@ public static class AgentText
         return $"{pick.N}→{(a.TryGetValue(pick.Unit, out var now) ? now : "0")}{pick.Unit}";
     }
 
-    /// <summary>判断待ちの内訳（ホームの判断のカード・設定ミスのカードにある承認の数）。空なら判断待ちは無い。</summary>
+    /// <summary>判断待ちの内訳（今月タブの判断のカード・設定ミスのカードにある承認の数）。空なら判断待ちは無い。</summary>
     public static List<string> PendingItems(int wishes, bool relaxFound, int issues)
     {
         var outList = new List<string>();

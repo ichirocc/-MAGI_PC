@@ -246,7 +246,7 @@ public class V6SanityPortTest
         var issue = Assert.Single(issues, i => i.Where == "s0さんの「X」対象外（上限0）");
         Assert.True(issue.Neutral && issue.ZeroCap);
         Assert.Equal("対象外（上限0） のシフトに希望が1件（8/1(土)）載っています。希望どおり入るので要調整に数えます", issue.Problem);
-        Assert.Equal("編集タブの『月次条件』の『希望シフト登録』でs0さんと希望を確かめてください", issue.Fix);
+        Assert.Equal("条件タブの『月次条件』の『希望シフト登録』でs0さんと希望を確かめてください", issue.Fix);
         Assert.DoesNotContain("上限", issue.Fix);
         Assert.DoesNotContain(issues, i => i.Where.Contains("衝突"));
         // [backlog #11] 直す項目には数えない

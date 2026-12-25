@@ -48,7 +48,7 @@ public class PreDistributionCheckTest
         var ui = Base();
         ui.Consults = new List<ConsultItem> { new("a", "n"), new("b", "n", Answer: ConsultAnswer.Agreed),
             new("c", "n", Held: true, Answer: ConsultAnswer.Agreed), new("d", "n", Answer: ConsultAnswer.Declined) };
-        Assert.Equal("未完了 2件（うち保留 1件）（ホームの「相談中」）", PreDistributionCheck.Rows(ui, null, L).ToDictionary(r => r.Label)["相談"].Value);
+        Assert.Equal("未完了 2件（うち保留 1件）（今月タブの「相談中」）", PreDistributionCheck.Rows(ui, null, L).ToDictionary(r => r.Label)["相談"].Value);
         var agreed = Base();
         agreed.Consults = new List<ConsultItem> { new("b", "n", Answer: ConsultAnswer.Agreed) };
         Assert.True(PreDistributionCheck.Rows(agreed, null, L).ToDictionary(r => r.Label)["相談"].Ok);

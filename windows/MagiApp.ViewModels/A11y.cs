@@ -31,11 +31,6 @@ public static class A11y
 
     public static double ContrastRatio(string hexA, string hexB) => ContrastRatio(WcagLuminance(hexA), WcagLuminance(hexB));
 
-    /// <summary>セル地と、勤務表を描く地（background）のコントラストがこれ未満なら、違反の無いセルにも 1px の輪郭を引く（地に溶けるセルを切り分ける）。</summary>
-    public const double OutlineContrastMin = 1.5;
-
-    public static bool LowContrastOutline(double lumCell, double lumGround) => ContrastRatio(lumCell, lumGround) < OutlineContrastMin;
-
     /// <summary>
     /// [視覚弱点者対応 第2便・C# 側のみ] 勤務表セルの読み上げ文（Kotlin <c>MagiScheduleViews.kt</c> の FlatCell に渡す <c>cd</c> と同じ語順・語彙）。
     /// <paramref name="vk"/>: 0=無し・1=必須・2/3=要調整。<paramref name="wish"/>: 0=無し・1=希望（反映）・2=希望未反映。
@@ -73,10 +68,10 @@ public static class A11y
     /// セルの枠の選び方（注目＞必須違反＞輪郭）。Windows のハイコントラストでは無違反セルにも必ず輪郭を引く
     /// （シフト色の地が HC の配色と無関係なため、隣のセルとの境目が消える）。
     /// </summary>
-    public static CellBorder CellBorderOf(bool focused, bool hardViolation, bool lowContrast, bool highContrast) =>
+    public static CellBorder CellBorderOf(bool focused, bool hardViolation, bool highContrast) =>
         focused ? CellBorder.Focus
         : hardViolation ? CellBorder.Violation
-        : lowContrast || highContrast ? CellBorder.Outline
+        : highContrast ? CellBorder.Outline
         : CellBorder.None;
 
     /// <summary>開閉の状態の読み上げ（▸／▾ の印は読み上げに渡さない。Kotlin <c>disclosureState</c>）。</summary>

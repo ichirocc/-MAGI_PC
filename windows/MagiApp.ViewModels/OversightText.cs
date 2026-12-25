@@ -4,7 +4,7 @@ using static MagiEngine.V6.OversightCheck;
 
 namespace MagiApp.ViewModels;
 
-/// <summary>人が見落としやすい点（<see cref="OversightCheck"/>）の文。分析タブ②の段（Android 3.727.149・152）。Kotlin <c>AiInput.oversightLines</c>。</summary>
+/// <summary>人が見落としやすい点（<see cref="OversightCheck"/>）の文。今月タブ②の段（Android 3.727.149・152）。Kotlin <c>AiInput.oversightLines</c>。</summary>
 public static class OversightText
 {
     public const string Heading = "人が見落としやすい点（決まりの外）";
@@ -46,7 +46,7 @@ public static class OversightText
 
 public sealed partial class MagiViewModel
 {
-    /// <summary>人が見落としやすい点（分析タブ）: 今の勤務表から計算する。読み込み前・勤務表が無いときは null。</summary>
+    /// <summary>人が見落としやすい点（今月タブ）: 今の勤務表から計算する。読み込み前・勤務表が無いときは null。</summary>
     public IReadOnlyList<string>? OversightLines()
     {
         if (_state is not { } st || Ui.Schedule.Count == 0) return null;

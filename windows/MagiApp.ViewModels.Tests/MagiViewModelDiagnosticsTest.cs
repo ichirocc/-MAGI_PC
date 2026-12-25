@@ -328,7 +328,7 @@ public class MagiViewModelDiagnosticsTest
 
     private static int WallCheckLines(MagiViewModel vm) => vm.Ui.OpLog.Count(l => l.Contains("崩す手を探した禁止の並び 1件") && l.Contains("見つからず 1件"));
 
-    /// <summary>つくった勤務表を出したあと、塞がった禁止の並びを組み合わせの手まで探して、分析タブの判定とログへ入れる。前の結果を維持した回・検査し直した回も
+    /// <summary>つくった勤務表を出したあと、塞がった禁止の並びを組み合わせの手まで探して、今月タブの判定とログへ入れる。前の結果を維持した回・検査し直した回も
     /// 同じ。下書きと、手で直した盤面では探さない。</summary>
     [Theory]
     [InlineData("最適化", true, true)]

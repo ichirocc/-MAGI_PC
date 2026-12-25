@@ -81,7 +81,7 @@ public class CellSheetLogicTest
         Assert.False(CellSheetLogic.RelaxOutcomeApplies<string>(3L, 3L, "a", null));
     }
 
-    /// <summary>[S6] 起点の窓と手順のセルだけがホームの組を引き継ぐ。探索中・組なしはそれぞれの言い方、セルごとの試算はしない。</summary>
+    /// <summary>[S6] 起点の窓と手順のセルだけが今月タブの組を引き継ぐ。探索中・組なしはそれぞれの言い方、セルごとの試算はしない。</summary>
     [Fact]
     public void RelaxHandoffOnlyForCellsTheFoundSetTouches()
     {

@@ -2,7 +2,7 @@ using MagiEngine.V6;
 
 namespace MagiApp.ViewModels.Tests;
 
-/// <summary>Kotlin <c>Review3705Test</c> の 1 対 1 移植。3.705.0: 分析タブの状態の段（一文・点。主ボタンは 3.727.7 で撤去）と、変更案で直せる必須違反の和集合。</summary>
+/// <summary>Kotlin <c>Review3705Test</c> の 1 対 1 移植。3.705.0: 今月タブの状態の段（一文・点。主ボタンは 3.727.7 で撤去）と、変更案で直せる必須違反の和集合。</summary>
 public class Review3705Test
 {
     private static UiState Made(Action<UiState>? edit = null)
@@ -37,7 +37,7 @@ public class Review3705Test
     [Fact]
     public void AnalysisHasNoPrimaryOfItsOwnButTheFixPoint()
     {
-        // [UI-S6] 分析は「次の問題へ」の主を持たない（ホームの主と重ねない）。直せる数は点として言う。
+        // [UI-S6] 分析は「次の問題へ」の主を持たない（今月タブの主と重ねない）。直せる数は点として言う。
         Assert.Equal(new[] { "変更案で直せる必須違反 2か所" }, AnalysisTriage.AnalysisSummaryOf(Made(), 2).Points);
         Assert.Empty(AnalysisTriage.AnalysisSummaryOf(Made(), null).Points);
     }

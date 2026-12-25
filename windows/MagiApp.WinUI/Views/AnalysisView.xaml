@@ -5,63 +5,72 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!--
-      [フェーズ9] 「分析」タブの最初の実装。読取専用の診断ビューで、UiState に既にある値
-      （要確認・サマリー・違反の内訳・設定の見直し・期間の制約の理由・回数の固定の影響・診断ログ）だけを並べる。
-      修復導線のうち改善提案の適用・設定ミスのワンタップ修正・場所（該当セル）へのジャンプ
-      （勤務表タブへ切替＋スクロール＋一時ハイライト）は追加済み（下記・AnalysisView.xaml.cs参照）。
-      ジャンプ対象はセル単位の違反（UiState.ViolationCells に載る族=groupViol/pref/c3n/c1/c3/c3m/c3mn）
-      のみ——covU/covO/c41系（日単位）やlow/high/apt/c2（職員単位）は特定の1セルを指さないため対象外。
+      「今月」の下半分（Android 3.727.181 と同じ順）: 残っている問題 → 設定の見直し → くわしい診断（畳む）。
+      上半分は HomeView、流れの帯とスクロールは MonthView が持つ。UiState にある値だけを並べる。
+      問題は「結果があるか必須違反が残る」ときだけ、作成中は 1 行だけ（作成前の盤面の説明なので）。
+      設定の見直しは IssuesSection の 1 か所だけに出す（要確認には並べない）。件数の内訳と、直らない理由の説明は「くわしい診断」の中。
 
-      Kotlin原本の分析タブ（AnalysisTriage.kt / MagiDashboardCards.kt の診断カード群）の本格移植では
-      なく、その中で「読むだけで価値があり、かつ UiState だけで描ける」部分の最小版。
-
-      節ごと（サマリー/内訳/…）に x:Name 付きの StackPanel を置き、コードビハインドの Render() が
+      節ごと（要確認/場所/…）に x:Name 付きの StackPanel を置き、コードビハインドの Render() が
       中身を作り直して Visibility を切り替える（データが無い節は箱ごと隠す＝空の箱を見せない）。
-      ScheduleView と同じくコードビハインド駆動——内訳の行数も設定ミスの件数も可変で、XAML の
-      静的テンプレートでは表現しづらいため。
-
-      [直し方を探す] MagiViewModel.FindFixSuggestions/ApplyFixSuggestion（フェーズ9で移植・テスト済み）
-      への導線を追加（Kotlin原本 FixSuggestionCard 相当・AnalysisView.xaml.cs 参照）。
     -->
-    <ScrollViewer Padding="20">
-        <StackPanel Spacing="20">
-            <!-- 未読込のときだけ出す空状態（下の各節はすべて非表示になる）。見出しと補足はホームの空状態と同じ語（3.698.0 A16）。開く操作はホームへ。 -->
-            <Border x:Name="EmptyCard" Style="{StaticResource MagiCardStyle}" Padding="24" MaxWidth="560" Margin="0,40,0,0">
-                <StackPanel Spacing="8">
-                    <FontIcon Glyph="&#xE787;" FontSize="44" Foreground="{StaticResource MagiPrimaryBrush}" HorizontalAlignment="Center" />
-                    <TextBlock x:Name="EmptyTitleText" Style="{StaticResource MagiTitleLargeTextStyle}" HorizontalAlignment="Center" />
-                    <TextBlock x:Name="EmptySubtitleText" TextWrapping="Wrap" TextAlignment="Center" Style="{StaticResource MagiBodyMediumTextStyle}" Opacity="0.8" />
-                    <TextBlock Text="ホームで開くと、ここに診断が出ます。" TextWrapping="Wrap" TextAlignment="Center" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.7" />
+    <StackPanel Spacing="20">
+        <TextBlock x:Name="BuildingNoteText" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Opacity="0.8" Visibility="Collapsed" />
+        <TextBlock x:Name="ProblemsHeading" Style="{StaticResource MagiTitleLargeTextStyle}" AutomationProperties.HeadingLevel="Level2" Visibility="Collapsed" />
+        <!-- 左から: 何が残っているか／なぜか・設定／どう直すか。画面の幅いっぱいに 3 列、狭ければ 2 列・1 列。 -->
+        <controls:ResponsiveColumns MinColumnWidth="380">
+            <StackPanel Spacing="16">
+                <!-- [phase9 #18] 要確認（Kotlin原本 AnalysisTriageCard, 3.471.0）: 分類の軸は「族」でなく「診断」。 -->
+                <StackPanel x:Name="TriageSection" Style="{StaticResource MagiCardStackStyle}">
+                    <TextBlock Text="要確認" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
+                    <TextBlock x:Name="TriageAllClearText" Style="{StaticResource MagiBodyMediumTextStyle}" Foreground="{StaticResource MagiTertiaryBrush}"
+                               Text="確認事項はありません（すべての条件を満たしています）。" />
+                    <TextBlock x:Name="TriageBlockersTitle" Style="{StaticResource MagiTitleSmallTextStyle}"
+                               Foreground="{StaticResource MagiErrorBrush}" />
+                    <StackPanel x:Name="TriageBlockersList" Spacing="6" />
                 </StackPanel>
-            </Border>
 
-            <!-- 読む順に左から: ①何が残っているか ②なぜか ③どう直すか。画面の幅いっぱいに 3 列、狭ければ 2 列・1 列。 -->
+                <!-- 違反の場所（押すとそのセルのシート） -->
+                <StackPanel x:Name="LocationsSection" Style="{StaticResource MagiCardStackStyle}">
+                    <TextBlock Text="違反の場所" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
+                    <StackPanel x:Name="LocationsList" Spacing="4" />
+                </StackPanel>
+            </StackPanel>
+            <StackPanel Spacing="16">
+                <!-- 必須違反の原因（CP-SAT が証明した最小の組、Kotlin原本 HardCauseCard）。求めた盤面と条件のままの間だけ出す。 -->
+                <StackPanel x:Name="HardCauseSection" Style="{StaticResource MagiCardStackStyle}">
+                    <TextBlock x:Name="HardCauseTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
+                    <TextBlock x:Name="HardCauseLead" Style="{StaticResource MagiBodyMediumTextStyle}" TextWrapping="Wrap" Opacity="0.8" />
+                    <StackPanel x:Name="HardCauseList" Spacing="8" />
+                    <Button x:Name="HardCauseMoreButton" MinHeight="48" FontSize="14" Click="OnHardCauseMoreClick" />
+                </StackPanel>
+
+                <!-- [phase9 #19] 設定の見直し（Kotlin原本 SettingIssuesCard、3.480.0）: 一括クリア→既定で畳んだ一覧（上位6件）→編集導線。 -->
+                <StackPanel x:Name="IssuesSection" Style="{StaticResource MagiCardStackStyle}">
+                    <TextBlock x:Name="IssuesTitle" Text="設定の見直し" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
+                    <Button x:Name="ClearOutOfScopeWishesButton" HorizontalAlignment="Stretch" Click="OnClearOutOfScopeWishesClick" />
+                    <HyperlinkButton x:Name="IssuesToggle" Padding="0" Click="OnIssuesToggleClick" />
+                    <StackPanel x:Name="IssuesList" Spacing="8" Visibility="Collapsed" />
+                    <Button x:Name="IssuesGoEditButton" Content="設定・希望を編集する" HorizontalAlignment="Left" Click="OnIssuesGoEditClick" />
+                </StackPanel>
+            </StackPanel>
+            <StackPanel x:Name="FixSection" Style="{StaticResource MagiCardStackStyle}">
+                <TextBlock Text="直し方を探す" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
+                <Button x:Name="FixSearchButton" Content="直し方を探す" Click="OnFixSearchClick" HorizontalAlignment="Stretch" MinHeight="48" Style="{StaticResource MagiOutlinedButtonStyle}" />
+                <TextBlock x:Name="FixSearchingText" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" Text="探しています…" />
+                <StackPanel x:Name="FixList" Spacing="10" />
+            </StackPanel>
+        </controls:ResponsiveColumns>
+
+        <HyperlinkButton x:Name="DetailToggle" Click="OnDetailToggleClick" MinHeight="48" HorizontalAlignment="Left" FontSize="18" Visibility="Collapsed" />
+        <StackPanel x:Name="DetailPanel" Spacing="20" Visibility="Collapsed">
             <controls:ResponsiveColumns MinColumnWidth="380">
                 <StackPanel Spacing="16">
-                    <!-- [Android 3.727.152] 段の見出し（1）。文は AnalysisTriage.Stage* -->
-                    <StackPanel x:Name="Stage1Header" Spacing="2">
-                        <TextBlock x:Name="Stage1Title" Style="{StaticResource MagiTitleLargeTextStyle}" AutomationProperties.HeadingLevel="Level2" />
-                        <TextBlock x:Name="Stage1Lead" Style="{StaticResource MagiBodySmallTextStyle}" TextWrapping="Wrap" Opacity="0.8" />
-                    </StackPanel>
-
-                    <!-- サマリー -->
+                    <!-- 状態: 一文・点（AnalysisTriage.AnalysisSummaryOf）と、要調整の内訳。 -->
                     <StackPanel x:Name="SummarySection" Style="{StaticResource MagiCardStackStyle}">
                         <!-- 状態の段: 一文・点（AnalysisTriage.AnalysisSummaryOf）。主ボタンは持たない（Android 3.727.7）。 -->
                         <TextBlock x:Name="SummaryText" Style="{StaticResource MagiBodyLargeTextStyle}" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <StackPanel x:Name="SummaryPoints" Spacing="2" />
                         <TextBlock x:Name="HintText" Style="{StaticResource MagiBodySmallTextStyle}" TextWrapping="Wrap" Opacity="0.8" />
-                    </StackPanel>
-
-                    <!-- [phase9 #18] 要確認（Kotlin原本 AnalysisTriageCard, 3.471.0）: 分類の軸は「族」でなく「診断」。 -->
-                    <!-- [Android 3.727.2] 作成中は作成前の診断を並べず 1 行だけ（今の数と食い違う）。 -->
-                    <TextBlock x:Name="BuildingNoteText" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Opacity="0.8" Visibility="Collapsed" />
-                    <StackPanel x:Name="TriageSection" Style="{StaticResource MagiCardStackStyle}">
-                        <TextBlock Text="要確認" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
-                        <TextBlock x:Name="TriageAllClearText" Style="{StaticResource MagiBodyMediumTextStyle}" Foreground="{StaticResource MagiTertiaryBrush}"
-                                   Text="確認事項はありません（すべての条件を満たしています）。" />
-                        <TextBlock x:Name="TriageBlockersTitle" Style="{StaticResource MagiTitleSmallTextStyle}"
-                                   Foreground="{StaticResource MagiErrorBrush}" />
-                        <StackPanel x:Name="TriageBlockersList" Spacing="6" />
                         <TextBlock x:Name="TriageSearchTitle" Style="{StaticResource MagiTitleSmallTextStyle}" />
                         <Border x:Name="TriageSearchPanel" Background="{StaticResource MagiSurfaceLowBrush}"
                                 CornerRadius="{StaticResource MagiCornerXS}" Padding="12">
@@ -70,38 +79,17 @@
                         <HyperlinkButton x:Name="TriageSummaryToggle" Padding="0" Click="OnTriageSummaryToggleClick" />
                         <StackPanel x:Name="TriageSummaryList" Spacing="2" Visibility="Collapsed" />
                     </StackPanel>
+
+                    <!-- [Android 3.727.149] 人が見落としやすい点（決まりの外の偏り、OversightCheck・計算だけ）。 -->
+                    <StackPanel x:Name="OversightSection" Style="{StaticResource MagiCardStackStyle}">
+                        <TextBlock x:Name="OversightTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
+                        <TextBlock x:Name="OversightNoneText" Style="{StaticResource MagiBodyMediumTextStyle}" TextWrapping="Wrap" Opacity="0.8" />
+                        <StackPanel x:Name="OversightList" Spacing="2" />
+                    </StackPanel>
                 </StackPanel>
+                <!-- 上半分（HomeView）が持つ、操作の助言と人員の原因。MonthView がここへ差し込む。 -->
+                <StackPanel x:Name="DetailExtraHost" Spacing="16" />
                 <StackPanel Spacing="16">
-                    <!-- [Android 3.727.152] 段の見出し（2）。文は AnalysisTriage.Stage* -->
-                    <StackPanel x:Name="Stage2Header" Spacing="2">
-                        <TextBlock x:Name="Stage2Title" Style="{StaticResource MagiTitleLargeTextStyle}" AutomationProperties.HeadingLevel="Level2" />
-                        <TextBlock x:Name="Stage2Lead" Style="{StaticResource MagiBodySmallTextStyle}" TextWrapping="Wrap" Opacity="0.8" />
-                    </StackPanel>
-
-                    <!-- 違反の場所（タップで勤務表タブへジャンプ） -->
-                    <StackPanel x:Name="LocationsSection" Style="{StaticResource MagiCardStackStyle}">
-                        <TextBlock Text="違反の場所" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
-                        <StackPanel x:Name="LocationsList" Spacing="4" />
-                    </StackPanel>
-
-                    <!-- 設定の見直し候補 -->
-                    <!-- [phase9 #19] Kotlin原本 SettingIssuesCard（3.480.0）: 一括クリア→既定で畳んだ一覧（上位6件）→編集導線。 -->
-                    <StackPanel x:Name="IssuesSection" Style="{StaticResource MagiCardStackStyle}">
-                        <TextBlock x:Name="IssuesTitle" Text="設定の見直し" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
-                        <Button x:Name="ClearOutOfScopeWishesButton" HorizontalAlignment="Stretch" Click="OnClearOutOfScopeWishesClick" />
-                        <HyperlinkButton x:Name="IssuesToggle" Padding="0" Click="OnIssuesToggleClick" />
-                        <StackPanel x:Name="IssuesList" Spacing="8" Visibility="Collapsed" />
-                        <Button x:Name="IssuesGoEditButton" Content="設定・希望を編集する" HorizontalAlignment="Left" Click="OnIssuesGoEditClick" />
-                    </StackPanel>
-
-                    <!-- 必須違反の原因（CP-SAT が証明した最小の組、Kotlin原本 HardCauseCard）。求めた盤面と条件のままの間だけ出す。 -->
-                    <StackPanel x:Name="HardCauseSection" Style="{StaticResource MagiCardStackStyle}">
-                        <TextBlock x:Name="HardCauseTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
-                        <TextBlock x:Name="HardCauseLead" Style="{StaticResource MagiBodyMediumTextStyle}" TextWrapping="Wrap" Opacity="0.8" />
-                        <StackPanel x:Name="HardCauseList" Spacing="8" />
-                        <Button x:Name="HardCauseMoreButton" MinHeight="48" FontSize="14" Click="OnHardCauseMoreClick" />
-                    </StackPanel>
-
                     <!-- [phase9 #20] 期間の制約(c1)がなぜ直せなかったか（Kotlin原本 C1PlateauCard）。観測が無ければ「原因未確定」とだけ言う。 -->
                     <StackPanel x:Name="C1PlateauSection" Style="{StaticResource MagiCardStackStyle}">
                         <TextBlock x:Name="C1Title" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
@@ -141,32 +129,9 @@
                         <TextBlock x:Name="ForbiddenWallText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
                         <StackPanel x:Name="ForbiddenList" Spacing="4" />
                     </StackPanel>
-
-                    <!-- [Android 3.727.149] 人が見落としやすい点（決まりの外の偏り、OversightCheck・計算だけ）。 -->
-                    <StackPanel x:Name="OversightSection" Style="{StaticResource MagiCardStackStyle}">
-                        <TextBlock x:Name="OversightTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
-                        <TextBlock x:Name="OversightNoneText" Style="{StaticResource MagiBodyMediumTextStyle}" TextWrapping="Wrap" Opacity="0.8" />
-                        <StackPanel x:Name="OversightList" Spacing="2" />
-                    </StackPanel>
-                </StackPanel>
-                <StackPanel Spacing="16">
-                    <!-- [Android 3.727.152] 段の見出し（3）。文は AnalysisTriage.Stage* -->
-                    <StackPanel x:Name="Stage3Header" Spacing="2">
-                        <TextBlock x:Name="Stage3Title" Style="{StaticResource MagiTitleLargeTextStyle}" AutomationProperties.HeadingLevel="Level2" />
-                        <TextBlock x:Name="Stage3Lead" Style="{StaticResource MagiBodySmallTextStyle}" TextWrapping="Wrap" Opacity="0.8" />
-                    </StackPanel>
-
-                    <!-- 直し方を探す -->
-                    <StackPanel x:Name="FixSection" Style="{StaticResource MagiCardStackStyle}">
-                        <TextBlock Text="直し方を探す" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
-                        <Button x:Name="FixSearchButton" Content="直し方を探す" Click="OnFixSearchClick" HorizontalAlignment="Stretch" MinHeight="48" Style="{StaticResource MagiOutlinedButtonStyle}" />
-                        <TextBlock x:Name="FixSearchingText" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" Text="探しています…" />
-                        <StackPanel x:Name="FixList" Spacing="10" />
-                    </StackPanel>
                 </StackPanel>
             </controls:ResponsiveColumns>
 
-            <!-- 診断ログ -->
             <StackPanel x:Name="LogSection" Style="{StaticResource MagiCardStackStyle}">
                 <TextBlock Text="診断ログ" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
                 <Border Background="{StaticResource MagiSurfaceLowBrush}" CornerRadius="{StaticResource MagiCornerXS}" Padding="12">
@@ -178,5 +143,5 @@
                 </Border>
             </StackPanel>
         </StackPanel>
-    </ScrollViewer>
+    </StackPanel>
 </UserControl>

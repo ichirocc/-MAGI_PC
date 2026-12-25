@@ -42,7 +42,7 @@ public sealed partial class MagiViewModel
 
     /// <summary>
     /// 代行役（AX）: 作成の直後、必須違反が残り未見の盤面なら、<see cref="AgentLoop"/> で安全ゲート合格の勤務の変更を順に当てる。
-    /// 希望・設定は変えない（残りはホームの判断のカードへ）。当てた分は「元に戻す」1 回で戻る。途中で盤面か設定が変われば当てない。
+    /// 希望・設定は変えない（残りは今月タブの判断のカードへ）。当てた分は「元に戻す」1 回で戻る。途中で盤面か設定が変われば当てない。
     /// 画面が Running・EngineRan・BestHard・CheckRev の変化で呼ぶ（Kotlin の LaunchedEffect と同じ）。
     /// </summary>
     public void MaybeRunAgent()

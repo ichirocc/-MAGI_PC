@@ -95,7 +95,7 @@ public sealed partial class MagiViewModel
     public MagiViewModel(IOptimizationService optimizationService)
     {
         _optimizationService = optimizationService;
-        // ホームの見出しの「解消する必須違反」の名と場所。盤面と先頭の手が変わるたびに作り直す（UI スレッドで検査しない）。
+        // 今月タブの見出しの「解消する必須違反」の名と場所。盤面と先頭の手が変わるたびに作り直す（UI スレッドで検査しない）。
         Ui.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(UiState.FixSuggestions) or nameof(UiState.Schedule)) { RefreshTopFixResolved(); RefreshFixResolvedUnion(); }
@@ -203,7 +203,7 @@ public sealed partial class MagiViewModel
         return true;
     }
 
-    /// <summary>[Android 3.727.2/3.727.4] 作成中（下書き・作成・仕上げ・閉じている間の作成＝Kotlin の <c>engineBuilding</c>）。分析タブは作成前の診断を並べない。</summary>
+    /// <summary>[Android 3.727.2/3.727.4] 作成中（下書き・作成・仕上げ・閉じている間の作成＝Kotlin の <c>engineBuilding</c>）。今月タブは作成前の診断を並べない。</summary>
     public bool BuildingNow() => Ui.Running && (_boardJobLabel is "勤務表づくり" or "下書きづくり" or "仕上げ最適化" or EqualizeResolveJob || _bgRunId != 0L);
 
     /// <summary>画面のメッセージで「何の実行中か」を言うための名前。背景実行には名前が無いので既定を返す。</summary>
