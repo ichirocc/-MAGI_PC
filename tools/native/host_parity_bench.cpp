@@ -54,6 +54,7 @@ static void finalizeProblem(MagiProblem& p) {
     for (int i = 0; i < p.S; i++) { int g = p.sgrp[i]; if (g >= 0 && g < p.G) p.members[g].push_back(i); }
     p.bucketHas.assign((size_t)p.G * p.K, 0);
     for (int g = 0; g < p.G; g++) for (int k : p.bucket[g]) if (k >= 0 && k < p.K) p.bucketHas[(size_t)g * p.K + k] = 1;
+    p.buildFairTable();
     p.buildPlacementTables();   // allowed / staffForShift（3.507.0: 個人上限 0 を除いた置けるシフト）
     p.buildC3wBan();            // [3.542.0] 希望の前日に禁止（wish 確定後）
 }
@@ -292,6 +293,14 @@ static void runParityLoop(const MagiProblem& p, const std::vector<int>& board, c
             mismatches++;
             if (mismatches <= 8) printf("MISMATCH %s seed=%llu move=%d (i=%d j=%d %d->%d) delta=%lld full=%lld\n",
                                         name, (unsigned long long)seed, m, i, j, old, nw, st.score, full);
+        }
+        // 公平化の表引きと素の式（回数を 1 つ動かしたときも）。
+        for (int g = 0; m % 16 == 0 && g < p.G; g++) for (int k : p.bucket[g]) for (int d = -1; d <= 1; d++) {
+            const int who = p.members[g].empty() ? -1 : p.members[g][(size_t)m / 16 % p.members[g].size()];
+            auto cnt = [&](int x) { return st.ssn[(size_t)x * p.K + k] + (x == who ? d : 0); };
+            if (fairDevFast(p, g, k, cnt) == fairDevOfBucket(p, g, k, cnt)) continue;
+            mismatches++;
+            if (mismatches <= 8) printf("FAIR TABLE MISMATCH %s seed=%llu move=%d g=%d k=%d\n", name, (unsigned long long)seed, m, g, k);
         }
         if (m % 16 == 0 && p.S <= 64 && p.T <= 64 && !sameRuleCells(p, st.a.data())) {
             mismatches++;

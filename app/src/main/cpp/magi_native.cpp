@@ -22,103 +22,107 @@
 // - c3RunMode=true 固定（Evaluator の既定と同じ。非forbidden 単一シフト連は run-deficit）。
 
 // ===== TOC（自動生成: tools/native/gen_toc.py。コード改修時は再実行して更新） =====
-//  L  126  fn     jround
-//  L  128  struct C1r
-//  L  129  struct C2r
-//  L  130  struct C41r
-//  L  131  struct C42r
-//  L  137  fn     c42PairCount
-//  L  140  struct C3r
-//  L  141  struct C3wr
-//  L  142  struct GapR
-//  L  144  struct FreeDayR
-//  L  146  struct AllHandsR
-//  L  149  struct SoftW
-//  L  151  struct MagiProblem
-//  L  268  fn     consIndicesValidN
-//  L  301  fn     weeklyDevOfBucket
-//  L  314  fn     fairDevOfBucket
-//  L  374  fn     rowDeficit
-//  L  391  fn     rowDeficitBitsN
-//  L  406  fn     c3MatchAt
-//  L  410  fn     c3Covers
-//  L  411  fn     c3WantFires
-//  L  420  fn     c3CoverMask
-//  L  427  fn     c3check
-//  L  457  struct C1Acc
-//  L  462  fn     c1CostN
-//  L  476  fn     freeDayDeficitN
-//  L  487  fn     allHandsDeficitN
-//  L  502  fn     gapDeficitN
-//  L  517  fn     fullEvalParts
-//  L  743  const  SCORE_HARD_UNIT
-//  L  746  const  ACCEPT_REJECT_DELTA
-//  L  748  fn     fullEvalCombined
-//  L  759  struct SaChunk
-//  L 1179  fn     wishLockedN
-//  L 1186  fn     lockToN
-//  L 1192  fn     runSaChunk
-//  L 1329  struct LahcState
-//  L 1348  fn     runLahcChunk
-//  L 1475  fn     collectRuleCellsScalar
-//  L 1559  fn     collectRuleCellsBits
-//  L 1636  fn     collectViolationCells
-//  L 1662  struct GlsPenaltyN
-//  L 1707  fn     glsAcceptN
-//  L 1725  fn     rnInt
-//  L 1733  fn     weeklyMarginalN
-//  L 1753  fn     fairMarginalN
-//  L 1771  fn     reservoirTieN
-//  L 1785  fn     staffCountPenaltyAtN
-//  L 1796  fn     randomAllowedCellN
-//  L 1809  fn     destroyRepairDayAtN
-//  L 1888  fn     destroyRepairStaffAtN
-//  L 1947  fn     destroyRepairViolationsN
-//  L 1998  struct Fix
-//  L 2000  fn     findCovOFixN
-//  L 2027  fn     findC2FixN
-//  L 2044  fn     findRangeLowFixN
-//  L 2068  fn     findRangeHighFixN
-//  L 2099  fn     findC41FamFixN
-//  L 2132  fn     findC3WantFixN
-//  L 2162  fn     findAptFixN
-//  L 2194  fn     findTargetedFixN
-//  L 2219  fn     coverageShortageCostN
-//  L 2227  fn     bestStaffForCoverageN
-//  L 2242  fn     hf67HardRepairN
-//  L 2328  fn     rouletteSelectN
-//  L 2336  fn     thompsonSelectN
-//  L 2350  fn     greatDelugeLevelN
-//  L 2359  struct AlnsState
-//  L 2402  fn     runAlnsChunk
-//  L 2592  struct PolishState
-//  L 2630  fn     polishAcceptN
-//  L 2640  fn     runPolishChunk
-//  L 2754  struct JavaLcgN
-//  L 2768  struct MembraneCellN
-//  L 2828  fn     readIntArray
-//  L 2839  JNI    nativeAbiVersion
-//  L 2845  JNI    nativeMembraneCreate
-//  L 2858  JNI    nativeMembraneDestroy
-//  L 2864  JNI    nativeMembraneRun
-//  L 2879  JNI    nativeMembraneRead
-//  L 2889  JNI    nativeAlnsCreate
-//  L 2903  JNI    nativeAlnsDestroy
-//  L 2909  JNI    nativeAlnsChunk
-//  L 2923  JNI    nativeAlnsRead
-//  L 2935  JNI    nativePolishCreate
-//  L 2949  JNI    nativePolishDestroy
-//  L 2955  JNI    nativePolishChunk
-//  L 2968  JNI    nativePolishRead
-//  L 2980  JNI    nativeLahcCreate
-//  L 2993  JNI    nativeLahcDestroy
-//  L 2999  JNI    nativeLahcChunk
-//  L 3012  JNI    nativeLahcRead
-//  L 3026  JNI    nativeSaChunk
-//  L 3056  JNI    nativeCreateProblem
-//  L 3285  JNI    nativeSetSoftWeights
-//  L 3300  JNI    nativeDestroyProblem
-//  L 3306  JNI    nativeFullEval
+//  L  130  fn     jround
+//  L  132  struct C1r
+//  L  133  struct C2r
+//  L  134  struct C41r
+//  L  135  struct C42r
+//  L  141  fn     c42PairCount
+//  L  144  struct C3r
+//  L  145  struct C3wr
+//  L  146  struct GapR
+//  L  148  struct FreeDayR
+//  L  150  struct AllHandsR
+//  L  153  struct SoftW
+//  L  156  struct FairMember
+//  L  157  struct FairRate
+//  L  158  struct FairBucket
+//  L  160  struct MagiProblem
+//  L  304  fn     consIndicesValidN
+//  L  337  fn     weeklyDevOfBucket
+//  L  350  fn     fairDevOfBucket
+//  L  411  fn     fairDevFast
+//  L  446  fn     rowDeficit
+//  L  463  fn     rowDeficitBitsN
+//  L  478  fn     c3MatchAt
+//  L  482  fn     c3Covers
+//  L  483  fn     c3WantFires
+//  L  492  fn     c3CoverMask
+//  L  499  fn     c3check
+//  L  529  struct C1Acc
+//  L  534  fn     c1CostN
+//  L  548  fn     freeDayDeficitN
+//  L  559  fn     allHandsDeficitN
+//  L  574  fn     gapDeficitN
+//  L  589  fn     fullEvalParts
+//  L  815  const  SCORE_HARD_UNIT
+//  L  818  const  ACCEPT_REJECT_DELTA
+//  L  820  fn     fullEvalCombined
+//  L  831  struct SaChunk
+//  L 1251  fn     wishLockedN
+//  L 1258  fn     lockToN
+//  L 1264  fn     runSaChunk
+//  L 1401  struct LahcState
+//  L 1420  fn     runLahcChunk
+//  L 1547  fn     collectRuleCellsScalar
+//  L 1631  fn     collectRuleCellsBits
+//  L 1708  fn     collectViolationCells
+//  L 1734  struct GlsPenaltyN
+//  L 1779  fn     glsAcceptN
+//  L 1797  fn     rnInt
+//  L 1805  fn     weeklyMarginalN
+//  L 1825  fn     fairMarginalN
+//  L 1843  fn     reservoirTieN
+//  L 1857  fn     staffCountPenaltyAtN
+//  L 1868  fn     randomAllowedCellN
+//  L 1881  fn     destroyRepairDayAtN
+//  L 1960  fn     destroyRepairStaffAtN
+//  L 2019  fn     destroyRepairViolationsN
+//  L 2070  struct Fix
+//  L 2072  fn     findCovOFixN
+//  L 2099  fn     findC2FixN
+//  L 2116  fn     findRangeLowFixN
+//  L 2140  fn     findRangeHighFixN
+//  L 2171  fn     findC41FamFixN
+//  L 2204  fn     findC3WantFixN
+//  L 2234  fn     findAptFixN
+//  L 2266  fn     findTargetedFixN
+//  L 2291  fn     coverageShortageCostN
+//  L 2299  fn     bestStaffForCoverageN
+//  L 2314  fn     hf67HardRepairN
+//  L 2400  fn     rouletteSelectN
+//  L 2408  fn     thompsonSelectN
+//  L 2422  fn     greatDelugeLevelN
+//  L 2431  struct AlnsState
+//  L 2474  fn     runAlnsChunk
+//  L 2664  struct PolishState
+//  L 2702  fn     polishAcceptN
+//  L 2712  fn     runPolishChunk
+//  L 2826  struct JavaLcgN
+//  L 2840  struct MembraneCellN
+//  L 2900  fn     readIntArray
+//  L 2911  JNI    nativeAbiVersion
+//  L 2917  JNI    nativeMembraneCreate
+//  L 2930  JNI    nativeMembraneDestroy
+//  L 2936  JNI    nativeMembraneRun
+//  L 2951  JNI    nativeMembraneRead
+//  L 2961  JNI    nativeAlnsCreate
+//  L 2975  JNI    nativeAlnsDestroy
+//  L 2981  JNI    nativeAlnsChunk
+//  L 2995  JNI    nativeAlnsRead
+//  L 3007  JNI    nativePolishCreate
+//  L 3021  JNI    nativePolishDestroy
+//  L 3027  JNI    nativePolishChunk
+//  L 3040  JNI    nativePolishRead
+//  L 3052  JNI    nativeLahcCreate
+//  L 3065  JNI    nativeLahcDestroy
+//  L 3071  JNI    nativeLahcChunk
+//  L 3084  JNI    nativeLahcRead
+//  L 3098  JNI    nativeSaChunk
+//  L 3128  JNI    nativeCreateProblem
+//  L 3358  JNI    nativeSetSoftWeights
+//  L 3373  JNI    nativeDestroyProblem
+//  L 3379  JNI    nativeFullEval
 // ===== TOC end =====
 
 namespace {
@@ -147,6 +151,11 @@ struct AllHandsR { int g; std::vector<uint8_t> banned; std::vector<int> wins; };
 
 // [#50] 採点の SOFT の重み（Kotlin ObjectiveWeights.Soft と同じ並び）。既定は今の重み、優先順位の方式は nativeSetSoftWeights で差し替える。
 struct SoftW { long long c1 = 90, c2 = 4, c3 = 15, c3m = 6, c3mn = 25, c41 = 9, c42 = 9, c41s = 10, c42s = 10, covO = 10, low = 120, high = 50, apt = 4, fair = 5, weekly = 2, gap = 15, freeDay = 90, allHands = 50; };
+
+// 公平化の偏差の表引き（fairDevFast 用）。1 人ぶんの定数と、回数 c ごとの達成率（ach と分子 num）。
+struct FairMember { int x; bool pl, base, half; double scale; long long den; };
+struct FairRate { double ach; long long num; };
+struct FairBucket { std::vector<FairMember> m; std::vector<FairRate> rate; };   // rate は 人数×(T+2)
 
 struct MagiProblem {
     int S = 0, T = 0, K = 0, G = 0, restIdx = 0, dow0 = 0;
@@ -221,6 +230,33 @@ struct MagiProblem {
             int w = wish[(size_t)i * T + j + 1];
             if (w < 0 || !cd(i, w)) continue;
             for (const auto& c : cons3w) if (c.wishK == w && c.prevK >= 0 && c.prevK < K) c3wBan[((size_t)i * T + j) * K + c.prevK] = 1;
+        }
+    }
+    std::vector<FairBucket> fairTab;              // G*K。空＝表なし（fairDevFast は素の式を使う）
+    // fairDevOfBucket と同じ式を回数 0〜T+1 について先に計算する。rangeLo/rangeHi/apt/members を変えたら作り直す。
+    void buildFairTable() {
+        fairTab.assign((size_t)G * K, {});
+        const int C = T + 2;
+        for (int g = 0; g < G; g++) for (int k = 0; k < K; k++) {
+            if (!bucketHas[(size_t)g * K + k] || members[g].size() > 64) continue;
+            FairBucket& b = fairTab[(size_t)g * K + k];
+            b.rate.resize(members[g].size() * C);
+            for (int x : members[g]) {
+                const int lo = rangeLo[(size_t)x * K + k], hi = rangeHi[(size_t)x * K + k], t = apt[(size_t)x * K + k];
+                const bool range = lo != INT32_MIN && hi != INT32_MAX;
+                FairMember f{x, pl(x, k), range || t >= 0, range, 0.0, 1};
+                if (range) { if (hi > lo) { f.scale = (hi - lo) / 2.0; f.den = (long long)hi - lo; } }
+                else if (t > 0) { f.scale = (double)t; f.den = t; }
+                FairRate* q = &b.rate[b.m.size() * C];
+                for (int c = 0; c < C; c++) {
+                    if (f.scale <= 0.0) { q[c] = {0.0, 0}; continue; }
+                    if (range) {
+                        const int e = c < lo ? lo : (c > hi ? hi : c);
+                        q[c] = {(e - (lo + hi) / 2.0) / f.scale, 2LL * e - lo - hi};
+                    } else q[c] = {(double)(c - t) / t, (long long)c - t};
+                }
+                b.m.push_back(f);
+            }
         }
     }
     // 置けるシフト（allowed）と置ける職員（staffForShift）を bucket/rangeHi から作る。JNI 復号とホストハーネスで共用。
@@ -367,6 +403,42 @@ inline long long fairDevOfBucket(const MagiProblem& p, int g, int k, CountFn cou
         total += dx; if (dx > worst) worst = dx;
     }
     // [3.727.77] 偏差の和＋最大の偏差（Kotlin fairDevCore と同式）。
+    return total + worst;
+}
+
+// fairDevOfBucket の表引き版（差分評価と修復の候補用）。値は常に同じ＝fullEvalParts は素の式のままなので、チャンク末尾の自己整合が照合する。
+template <typename CountFn>
+inline long long fairDevFast(const MagiProblem& p, int g, int k, CountFn count) {
+    const size_t gk = (size_t)g * p.K + k;
+    if (gk >= p.fairTab.size() || p.fairTab[gk].m.empty()) return fairDevOfBucket(p, g, k, count);
+    const FairBucket& b = p.fairTab[gk];
+    const int C = p.T + 2;
+    const FairMember* mem[64]; FairRate rate[64]; int order[64];
+    int n = 0;
+    double w = 0.0;
+    for (size_t e = 0; e < b.m.size(); e++) {
+        const FairMember& f = b.m[e];
+        const int c = count(f.x);
+        if (!f.pl && c <= 0) continue;
+        if (!f.base || c < 0 || c >= C) return fairDevOfBucket(p, g, k, count);
+        mem[n] = &f; rate[n] = b.rate[e * C + c]; w += f.scale;
+        int y = n - 1;
+        while (y >= 0 && rate[order[y]].ach > rate[n].ach) { order[y + 1] = order[y]; y--; }
+        order[y + 1] = n++;
+    }
+    if (n < 2 || w <= 0.0) return 0;
+    double acc = 0.0; int t = order[n - 1];
+    for (int oi = 0; oi < n; oi++) { acc += mem[order[oi]]->scale; if (acc * 2 >= w) { t = order[oi]; break; } }
+    const long long numT = rate[t].num, denT = mem[t]->den;
+    long long total = 0, worst = 0;
+    for (int e = 0; e < n; e++) {
+        if (mem[e]->scale <= 0.0) continue;
+        const long long a = std::llabs(rate[e].num * denT - numT * mem[e]->den);
+        const long long d = mem[e]->half ? 2 * denT : denT;
+        if (2 * a < d) continue;   // 四捨五入で 0（割り算を省く）
+        const long long dx = (2 * a + d) / (2 * d);
+        total += dx; if (dx > worst) worst = dx;
+    }
     return total + worst;
 }
 
@@ -1065,7 +1137,7 @@ struct SaChunk {
         if (g < 0 || g >= p.G || k < 0 || k >= K) return 0;
         if (!p.bucketHas[(size_t)g * K + k]) return 0;
         if (p.members[g].size() < 2) return 0;
-        return fairDevOfBucket(p, g, k, [&](int x) { return ssn[(size_t)x * K + k]; }) * p.w.fair;
+        return fairDevFast(p, g, k, [&](int x) { return ssn[(size_t)x * K + k]; }) * p.w.fair;
     }
     // [3.345.0] weekly は職員×シフト。deltaApply では old/nw の2バケットだけが動くので
     //   contribRangeApt/contribFair と同じく (i,old)+(i,nw) の形で before/after を取る。
@@ -1761,9 +1833,9 @@ inline long long fairMarginalN(const MagiProblem& p, int i, int k, int delta, st
     auto countAt = [&](int x) { return counts[(size_t)x * K + k]; };
     long long before;
     if (beforeMemo != nullptr && beforeMemo[(size_t)g * K + k] != LLONG_MIN) before = beforeMemo[(size_t)g * K + k];
-    else { before = fairDevOfBucket(p, g, k, countAt); if (beforeMemo != nullptr) beforeMemo[(size_t)g * K + k] = before; }
+    else { before = fairDevFast(p, g, k, countAt); if (beforeMemo != nullptr) beforeMemo[(size_t)g * K + k] = before; }
     counts[(size_t)i * K + k] += delta;
-    long long after = fairDevOfBucket(p, g, k, countAt);
+    long long after = fairDevFast(p, g, k, countAt);
     counts[(size_t)i * K + k] -= delta;
     return (after - before) * p.w.fair;   // Kotlin fairMarginalAt と同じく重みを掛ける（旧: 重みなしで候補の順位が Kotlin とずれていた）
 }
@@ -3275,6 +3347,7 @@ Java_com_magi_app_v6_NativeBridge_nativeCreateProblem(
     p->bucketHas.assign((size_t)G * K, 0);
     for (int g = 0; g < G; g++) for (int k : p->bucket[g]) if (k >= 0 && k < K) p->bucketHas[(size_t)g * K + k] = 1;
     // [3.507.0] 置けるシフト（bucket から個人上限 0 を除く）。候補生成はこちら、評価は canDo/bucket のまま。
+    p->buildFairTable();
     p->buildPlacementTables();
     p->buildC3wBan();
 
