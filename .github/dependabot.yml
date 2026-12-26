@@ -1,0 +1,16 @@
+# GitHub Actions は commit SHA に固定している（Android 3.570.0 と同じ）。
+# 同じ大きな版の中の更新だけを、週 1 回まとめて 1 本のプルリクエストで知らせる（自動マージはしない）。
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
+    groups:
+      github-actions-minor-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

@@ -31,8 +31,14 @@ public partial class MagiViewModel
         {
             try { await agent; }
             catch (Exception) { /* 代行の失敗は代行の側が記録する。作成は終わっている */ }
+            // 手を当てた代行は違反チェックを始めて終わる。その「実行中」は次の作成ではないので、終わるのを待つ。
+            if (LastRefreshCheckTask is { } check)
+            {
+                try { await check; }
+                catch (Exception) { /* 同上 */ }
+            }
         }
-        if (Ui.Running) return;   // 待つ間に次の作成が始まった
+        if (OptimizeInFlight()) return;   // 待つ間に次の作成が始まった
         RunFinished?.Invoke(new RunDoneNotice(Ui.KeptPrevious ? CompletedText.NotifyKeptTitle : CompletedText.NotifyDoneTitle,
             CompletedText.NotifyDoneLines((int)Math.Min(Ui.BestHard, int.MaxValue), Ui.Breakdown)));
     }
