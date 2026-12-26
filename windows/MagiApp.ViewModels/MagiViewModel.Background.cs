@@ -144,6 +144,8 @@ public sealed partial class MagiViewModel
         MagiState st0, int[][] sched0, long runId, int budgetSec, int workers, bool softPolish, V6Algorithm algorithm, CancellationToken ct)
     {
         var terminalLogged = false;
+        var finished = false;
+        string? failure = null;
         var recount = false;   // 結果なしで終わった＝実行中の印を下ろしてから、表示中の盤面を数え直す
         void BgNote(string msg, string level = "I") => LogOp(level, $"バックグラウンド最適化: {msg}");
         void Terminal(string msg, string level = "I")
@@ -192,6 +194,7 @@ public sealed partial class MagiViewModel
             {
                 recount = !await ApplyBgResult(new OptimizationRepository.BgResult(res.Schedule, res.Report, res.Phase, runId, res.Alternatives,
                     new OptimizationRepository.RunNotes(res.Stop, res.Time, res.Post?.C1Plateau, res.PinBlocks, res.Bound)));
+                finished = !recount;
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -205,6 +208,7 @@ public sealed partial class MagiViewModel
                 if (cur is not null) Ui.Schedule = cur.Select(row => (IReadOnlyList<int>)row.ToList()).ToList();
                 _bgHadResult = false;
                 recount = true;
+                finished = true;
             }
         }
         catch (OperationCanceledException)
@@ -219,6 +223,8 @@ public sealed partial class MagiViewModel
         {
             Terminal($"失敗: {e.GetType().Name}: {e.Message}", "W");
             // [Kotlin原本との差③] Android通知が無いため、ここで直接 Ui を更新する（クラスKDoc参照）。
+            finished = true;
+            failure = FailureWords.Of(e, FailureKind.Engine);
             EndBackgroundWithoutResult($"勤務表をつくれませんでした（{FailureWords.Of(e, FailureKind.Engine)}）。表示は始める前の勤務表です。もう一度お試しください（詳しくは設定＞詳細設定＞ログ）", isError: true);
             recount = true;
         }
@@ -229,6 +235,7 @@ public sealed partial class MagiViewModel
             if (!terminalLogged)
                 Terminal("終了: 完了・停止・失敗のいずれも記録されませんでした（想定外の経路。Error(OOM等)や停止処理自体の失敗が疑われます）", "W");
             if (recount) await RecountShownAsync();
+            if (finished) AnnounceRunDone(failure);
         }
     }
 

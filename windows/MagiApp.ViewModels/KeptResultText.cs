@@ -46,6 +46,8 @@ public static class CompletedText
 
     public const string NotifyRunningTitle = "勤務表をつくっています";
     public const string NotifyDoneTitle = "勤務表ができました";
+    public const string NotifyKeptTitle = "作成が終わりました（前の勤務表のままです）";
+    public const string NotifyFailedTitle = "勤務表をつくれませんでした";
 
     /// <summary>完了通知の 2 行。1 行目＝必須違反、2 行目＝要調整（pt の族は数えない）と次の一歩。Kotlin <c>notifyDoneLines</c>。</summary>
     public static IReadOnlyList<string> NotifyDoneLines(int hard, IReadOnlyDictionary<string, int> breakdown)

@@ -210,6 +210,8 @@ public sealed partial class MagiViewModel
     {
         // [3.372.0/実機ログ起因の由来をそのまま記録] 終端ログ（完了/停止/失敗）を必ず1行残す保証。
         var terminalLogged = false;
+        var finished = false;
+        string? failure = null;
         var s5Suffix = s5 is not null ? "（希望は外したままです。元に戻すで希望も戻ります）" : "";
         // ---- 最適化中ログ強化用のスロットル状態（Kotlin原本のコルーチンローカル var 群） ----
         var liveHard = long.MaxValue;
@@ -427,6 +429,7 @@ public sealed partial class MagiViewModel
                 LogOp("W", $"この実行で減らしきれなかった制約: {string.Join(", ", names)}（しばらく改善が無かった族。データの見直しで減る場合あり）");
             }
             await CaptureAlternatives(res.Alternatives, ct);
+            finished = true;
         }
         catch (OperationCanceledException)
         {
@@ -471,6 +474,8 @@ public sealed partial class MagiViewModel
             var late = !ReferenceEquals(_state, st0) ? _state : null;   // 非 null＝この実行が state を差し替えた後の失敗
             LogOp("W", $"最適化 失敗{(late is not null ? "（結果の採用後）" : "")}: {e.GetType().Name}: {e.Message}");
             terminalLogged = true;
+            finished = true;
+            if (late is null) failure = FailureWords.Of(e, FailureKind.Engine);
             var failMsg = $"勤務表をつくれませんでした（{FailureWords.Of(e, FailureKind.Engine)}）。もう一度お試しください（詳しくは設定＞詳細設定＞ログ）";
             if (late is { } curSt && _currentSchedule is { } curSched)
             {
@@ -528,6 +533,7 @@ public sealed partial class MagiViewModel
                 LogOp("W", "最適化 終了: 完了・停止・失敗のいずれも記録されませんでした（想定外の経路。停止処理自体の失敗が疑われます）");
             EndBoardJob(boardToken);
             if (Ui.Running) Ui.Running = false;
+            if (finished) AnnounceRunDone(failure);
         }
     }
 
