@@ -170,14 +170,14 @@ if ($draft) {
     if (Invoke-Named "くわしい診断") { Stop-IfDead "detail"; Dump "今月（くわしい診断を開いた）"; Shot "90_detail"
         # 「直せない理由」の行は種類があるときだけ出る。出ている行を 1 つずつ開き、中身が出ることを見る。
         $opened = 0
-        foreach ($pair in @("CoverageRow", "ShortageHeadline"), @("ForbiddenRow", "ForbiddenNote"), @("C1Row", "C1Title"), @("PinRow", "PinSummaryText")) {
+        foreach ($pair in @("CoverageRow", "ShortageLine"), @("ForbiddenRow", "ForbiddenNote"), @("C1Row", "C1Title"), @("PinRow", "PinSummaryText")) {
             $row = Find-Part "id" $pair[0]
             if (-not $row) { Write-Host "REASON|$($pair[0])|なし"; continue }
             $row.SetFocus(); $row.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Stop-IfDead $pair[0]
             $body = (Get-MainWindow).FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::AutomationIdProperty, $pair[1]))
             Write-Host "REASON|$($pair[0])|$($row.Current.Name)|$($body.Current.Name)"
             if (-not $body) { Write-Host "::error::直せない理由の中身が出ません: $($pair[0])"; $script:failed = $true }
-            Dump "直せない理由（$($pair[0])）"; $opened++
+            $opened++
         }
         if ($opened -eq 0) { Write-Host "::error::直せない理由の行がありません"; $script:failed = $true }
         $null = Invoke-Named "くわしい診断"
