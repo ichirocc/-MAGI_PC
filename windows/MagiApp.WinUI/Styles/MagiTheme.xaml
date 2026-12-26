@@ -27,7 +27,7 @@
       参照する想定（既存 Views の手書きリテラルの置換は本コミットの対象外＝複数エージェント並行作業に
       よる同一ファイル競合を避けるため、トークン定義のみここへ追加する）。
     -->
-    <!-- ===== 部品の色。Light だけを差し替える（ハイコントラストは OS の色のまま）。 ===== -->
+    <!-- ===== 部品の色。Light だけを差し替える（ハイコントラストは OS の色のまま。下の Magi…Brush は HighContrast.cs が OS の色へ書き換える）。 ===== -->
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
             <!-- 控えめなボタン＝字の色を 8% 重ねた地（白いカードでも色つきの面でも同じ見え方）。枠は太さで切り替える。 -->
@@ -91,6 +91,10 @@
     <Color x:Key="MagiWarnContainerColor">#FFFBEAD0</Color>
     <Color x:Key="MagiOnWarnContainerColor">#FF6B4E00</Color>
 
+    <!-- 勤務表の希望の印: 未反映＝桃の丸、反映済み＝緑の線。 -->
+    <Color x:Key="MagiWishPendingColor">#FFFF69B4</Color>
+    <Color x:Key="MagiWishDoneColor">#FF2E8B57</Color>
+
     <SolidColorBrush x:Key="MagiPrimaryBrush" Color="{StaticResource MagiPrimaryColor}" />
     <SolidColorBrush x:Key="MagiOnPrimaryBrush" Color="{StaticResource MagiOnPrimaryColor}" />
     <SolidColorBrush x:Key="MagiPrimaryContainerBrush" Color="{StaticResource MagiPrimaryContainerColor}" />
@@ -118,6 +122,8 @@
     <SolidColorBrush x:Key="MagiOnErrorContainerBrush" Color="{StaticResource MagiOnErrorContainerColor}" />
     <SolidColorBrush x:Key="MagiWarnContainerBrush" Color="{StaticResource MagiWarnContainerColor}" />
     <SolidColorBrush x:Key="MagiOnWarnContainerBrush" Color="{StaticResource MagiOnWarnContainerColor}" />
+    <SolidColorBrush x:Key="MagiWishPendingBrush" Color="{StaticResource MagiWishPendingColor}" />
+    <SolidColorBrush x:Key="MagiWishDoneBrush" Color="{StaticResource MagiWishDoneColor}" />
 
     <!-- ===== WinUI3 既定スタイルへの適用（クラスコメント「Light1-3/Dark1-3」参照） ===== -->
     <Color x:Key="SystemAccentColor">#FF0E6E63</Color>

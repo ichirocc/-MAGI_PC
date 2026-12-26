@@ -36,7 +36,6 @@ namespace MagiApp.WinUI;
 /// </summary>
 public sealed partial class MainWindow : Window
 {
-    private static readonly Windows.UI.ViewManagement.AccessibilitySettings _a11ySettings = new();
     private readonly MagiViewModel _vm;
     private readonly Dictionary<string, UIElement> _tabCache = new();
     private bool _closeConfirmed;
@@ -56,6 +55,8 @@ public sealed partial class MainWindow : Window
         _vm = vm;
         _vm.FamilyLabelOf = AnalysisView.LabelOf;
         InitializeComponent();
+        HighContrast.Watch(this);
+        HighContrast.Changed += () => { PaintNav(); RenderShell(); };
         Title = "MAGI ShiftOptimizer";
         Nav.SelectedIndex = 0;
         // 開いたときからパソコンの画面いっぱいに使う（利用者決定 2026-12-24）。元の大きさに戻すボタンは OS のまま。
@@ -245,17 +246,18 @@ public sealed partial class MainWindow : Window
         if (Nav.SelectedItem is ListViewItem { Tag: string tag } && tag != _currentTag) ShowTab(tag);
     }
 
-    /// <summary>選んだ画面の字は主色の上の色、ほかは控えめな字の色。ハイコントラストでは OS の色のまま。</summary>
+    /// <summary>選んだ画面の字は主色の上の色、ほかは控えめな字の色。ハイコントラストでは、選んでいない画面の字は OS に任せる（重ねた時の色が変わるため）。</summary>
     private void PaintNav()
     {
         foreach (var item in Nav.Items.OfType<ListViewItem>())
         {
             if (item.Content is not Panel panel) continue;
             var fg = (Brush)Application.Current.Resources[item.IsSelected ? "MagiOnPrimaryBrush" : "MagiOnSurfaceVariantBrush"];
+            var system = HighContrast.On && !item.IsSelected;
             foreach (var child in panel.Children)
             {
-                if (child is FontIcon icon) { if (_a11ySettings.HighContrast) icon.ClearValue(IconElement.ForegroundProperty); else icon.Foreground = fg; }
-                else if (child is TextBlock text) { if (_a11ySettings.HighContrast) text.ClearValue(TextBlock.ForegroundProperty); else text.Foreground = fg; }
+                if (child is FontIcon icon) { if (system) icon.ClearValue(IconElement.ForegroundProperty); else icon.Foreground = fg; }
+                else if (child is TextBlock text) { if (system) text.ClearValue(TextBlock.ForegroundProperty); else text.Foreground = fg; }
             }
         }
     }
@@ -295,7 +297,7 @@ public sealed partial class MainWindow : Window
     internal void RenderShell()
     {
         var ui = _vm.Ui;
-        ShellRoot.Background = HostGround.Background = _a11ySettings.HighContrast ? null : (Brush)Application.Current.Resources["MagiBackgroundBrush"];
+        ShellRoot.Background = HostGround.Background = (Brush)Application.Current.Resources["MagiBackgroundBrush"];
         SectionTitleText.Text = Array.IndexOf(TabTags, _currentTag) is >= 0 and var tab ? MonthFlow.TabLabels[tab] : "";
 
         StatusBadgeButton.Visibility = ui.Loaded ? Visibility.Visible : Visibility.Collapsed;

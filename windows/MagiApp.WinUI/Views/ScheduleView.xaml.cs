@@ -385,8 +385,8 @@ public sealed partial class ScheduleView : UserControl
             ViolationLegendHost.Children.Add(new TextBlock { MaxWidth = 360, Text = "名前の横の ▼▲＝回数の不足・超過／日付の下の「休▲」＝そのシフトの人員不足▼・過剰▲（押すと内訳）", TextWrapping = TextWrapping.Wrap });
             ViolationLegendHost.Children.Add(new TextBlock { MaxWidth = 360, Text = "個人の上限0のシフトが入った日は破線の枠（要調整）／人員・グループの上限0や適切回数0のシフトが入った日は右上の角", TextWrapping = TextWrapping.Wrap });
             ViolationLegendHost.Children.Add(new TextBlock { MaxWidth = 360, Text = GridDisplayMarks.LegendShapeFamilies(LabelOf), TextWrapping = TextWrapping.Wrap });
-            ViolationLegendHost.Children.Add(LegendItem(new Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Colors.HotPink) }, "桃ドット＝希望が未反映"));
-            ViolationLegendHost.Children.Add(LegendItem(new Rectangle { Width = 16, Height = 3, Fill = new SolidColorBrush(Colors.SeaGreen) }, "下の緑の線＝希望が反映済み"));
+            ViolationLegendHost.Children.Add(LegendItem(new Ellipse { Width = 8, Height = 8, Fill = (Brush)Application.Current.Resources["MagiWishPendingBrush"] }, "桃ドット＝希望が未反映"));
+            ViolationLegendHost.Children.Add(LegendItem(new Rectangle { Width = 16, Height = 3, Fill = (Brush)Application.Current.Resources["MagiWishDoneBrush"] }, "下の緑の線＝希望が反映済み"));
             ViolationLegendHost.Children.Add(LegendItem(new FontIcon { Glyph = "\uE72E", FontSize = 9 }, "左下の錠＝手動固定（自動では変更しません。周囲のセルを変えて解消できる場合はあります）"));
             // [Android 3.651.0/凡例の抜け] 拡張希望の×はセルにだけあり、凡例に無かった。
             ViolationLegendHost.Children.Add(LegendItem(ExtCrossSwatch(), "上端の×＝拡張希望（この日はこのシフト以外）。禁止のシフトが入ると違反の色になります。"));
@@ -581,10 +581,7 @@ public sealed partial class ScheduleView : UserControl
         if (e.Key == Windows.System.VirtualKey.Escape) { ClosePanel(); e.Handled = true; }
     }
 
-    private static readonly Windows.UI.ViewManagement.AccessibilitySettings _a11ySettings = new();
 
-    private static Brush SystemBrush(string colorKey) =>
-        Application.Current.Resources.TryGetValue(colorKey, out var c) && c is Color col ? new SolidColorBrush(col) : new SolidColorBrush(Colors.Black);
 
     /// <summary>Esc で下のパネルを閉じる（パネルの外にフォーカスがあっても）。フライアウト・ダイアログは自分で Esc を処理する。</summary>
     private void OnViewKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
@@ -725,8 +722,8 @@ public sealed partial class ScheduleView : UserControl
                 if (!r.Hard && !_softOpen) break;
                 var parts = CellSheetLogic.ProblemRowParts(r.Line, r.Family == "covU" || r.Staff < 0 || r.Staff >= ui.StaffNames.Count ? null : ui.StaffNames[r.Staff]);
                 var mark = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12),
-                    Background = r.Hard ? (Brush)Application.Current.Resources["MagiErrorBrush"] : new SolidColorBrush(ColorHex.Parse(MagiAccent.Orange, Microsoft.UI.Colors.Gray)),
-                    Child = new TextBlock { Text = "!", Foreground = new SolidColorBrush(Microsoft.UI.Colors.White), FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Background = r.Hard ? (Brush)Application.Current.Resources["MagiErrorBrush"] : new SolidColorBrush(HighContrast.Ink(ColorHex.Parse(MagiAccent.Orange, Microsoft.UI.Colors.Gray))),
+                    Child = new TextBlock { Text = "!", Foreground = new SolidColorBrush(HighContrast.OnInk(Microsoft.UI.Colors.White)), FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
                 var open = new Button { Content = CellSheetLogic.ProblemOpenButton, MinHeight = 48 };
                 var cell = r.Cell;
@@ -940,7 +937,7 @@ public sealed partial class ScheduleView : UserControl
         var c1Band = GridDisplayMarks.C1Band(ui, _vioEnabled, staffCount, dayCount);
         var openCell = _sheetCell ?? _panelCell;
         var openRange = openCell is { } oc ? _vm.ViolationRange(oc.I, oc.J) : null;
-        var highContrast = _a11ySettings.HighContrast;
+        var highContrast = HighContrast.On;
         _c1Stuck = GridDisplayMarks.C1Stuck(ui);
         // セルごとに引き直さない（色の文字列の解釈・輝度の計算・資源の検索は描画 1 回に 1 度）。
         var shiftBg = new Color[ui.ShiftSymbols.Count];
@@ -1001,6 +998,7 @@ public sealed partial class ScheduleView : UserControl
                 var isToday = date == today;
                 if (holiday is not null || dow == 6) tint = ColorHex.Parse(MagiAccent.Red, Colors.Red);
                 else if (dow == 5) tint = ColorHex.Parse(MagiAccent.Blue, Colors.Blue);
+                if (highContrast) tint = null;   // 土日は曜日の字で分かる
                 if (isToday)
                 {
                     cell.Foreground = (Brush)Application.Current.Resources["MagiTertiaryBrush"];
@@ -1025,7 +1023,7 @@ public sealed partial class ScheduleView : UserControl
             // [検索] 一致する職員名を太字＋青で強調（行は隠さず＝被覆の文脈を保つ）。
             if (col == 0 && row > 0 && _nameQuery.Length > 0 && text.Contains(_nameQuery, StringComparison.OrdinalIgnoreCase))
             {
-                cell.Foreground = SolidBrushes.Of(ColorHex.Parse(MagiAccent.Blue, Colors.RoyalBlue));
+                cell.Foreground = SolidBrushes.Of(HighContrast.Ink(ColorHex.Parse(MagiAccent.Blue, Colors.RoyalBlue)));
                 cell.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
             }
             // [2026-09-11] Kotlin原本 FlatCell は既定で無枠・角丸6dp・セル間は罫線でなく余白で分離
@@ -1129,11 +1127,11 @@ public sealed partial class ScheduleView : UserControl
             switch (A11y.CellBorderOf(isFocused, thickness.Left > 0, highContrast))
             {
                 case A11y.CellBorder.Focus:
-                    borderBrush = highContrast ? SystemBrush("SystemColorHighlightColor") : (Brush)Application.Current.Resources["MagiPrimaryBrush"];
+                    borderBrush = (Brush)Application.Current.Resources["MagiPrimaryBrush"];
                     thickness = new Thickness(3);
                     break;
                 case A11y.CellBorder.Outline:
-                    borderBrush = highContrast ? SystemBrush("SystemColorWindowTextColor") : (Brush)Application.Current.Resources["MagiOnSurfaceVariantBrush"];
+                    borderBrush = (Brush)Application.Current.Resources["MagiOnSurfaceVariantBrush"];
                     thickness = new Thickness(1);
                     break;
             }
@@ -1382,6 +1380,12 @@ public sealed partial class ScheduleView : UserControl
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
             };
         if (content is Button button) button.Click += (sender, _) => onClick!((FrameworkElement)sender);
+        if (HighContrast.On && tint is not null)
+        {
+            var edge = (Brush)res["MagiOnBackgroundBrush"];
+            if (content is Border box) { box.BorderBrush = edge; box.BorderThickness = new Thickness(2); }
+            else if (content is Button press) { press.BorderBrush = edge; press.BorderThickness = new Thickness(2); }
+        }
         content.MinWidth = header && col == 0 ? 96 : 32;
         content.Margin = new Thickness(1);
         var border = new Border { Child = content, BorderBrush = (Brush)res["MagiOutlineVariantBrush"], BorderThickness = new Thickness(0, 0, 0, 1) };
@@ -2216,6 +2220,7 @@ public sealed partial class ScheduleView : UserControl
     private static Brush? VioTint(UiState ui, string? vioClass)
     {
         if (vioClass is null) return null;
+        if (HighContrast.On) return SolidBrushes.Of(HighContrast.Window);   // 塗りでは示せない＝AddTallyCell が枠で示す
         var c = ((SolidColorBrush)ResolveVioBrush(ui, vioClass)).Color;
         static byte Over(byte v) => (byte)Math.Round(255 + (v - 255) * TallyTintAlpha);
         return SolidBrushes.Of(Color.FromArgb(255, Over(c.R), Over(c.G), Over(c.B)));
@@ -2238,9 +2243,9 @@ public sealed partial class ScheduleView : UserControl
         var hard = MirrorKeys.Hard.Contains(family);
         var fallback = hard ? DefaultHardVioColor : DefaultSoftVioColor;
         if (ui.ViolationFamilyColorHex.TryGetValue(family, out var famHex) && !string.IsNullOrWhiteSpace(famHex))
-            return SolidBrushes.Of(ParseHexColor(famHex, fallback));
+            return SolidBrushes.Of(HighContrast.Ink(ParseHexColor(famHex, fallback)));
         var baseHex = hard ? ui.ViolationColorHex : ui.ViolationSoftColorHex;
-        return SolidBrushes.Of(ParseHexColor(baseHex, fallback));
+        return SolidBrushes.Of(HighContrast.Ink(ParseHexColor(baseHex, fallback)));
     }
 
     private static readonly Color DefaultHardVioColor = ColorHex.Parse(ColorHex.DefaultHardVioHex, Colors.Crimson);
@@ -2254,7 +2259,7 @@ public sealed partial class ScheduleView : UserControl
         static byte Over(byte t, byte b) => (byte)Math.Round((t * HeaderTintAlpha + b * (255 - HeaderTintAlpha)) / 255.0);
         var ground = tint is { } t0 ? $"#{Over(t0.R, g.R):X2}{Over(t0.G, g.G):X2}{Over(t0.B, g.B):X2}" : ColorHex.ToHex(g);
         var soft = string.IsNullOrWhiteSpace(ui.ViolationSoftColorHex) ? ColorHex.DefaultSoftVioHex : ui.ViolationSoftColorHex;
-        return SolidBrushes.Of(ColorHex.Parse(ShiftAppearance.EnsureReadable(ground, soft), Colors.Black));
+        return SolidBrushes.Of(HighContrast.Ink(ColorHex.Parse(ShiftAppearance.EnsureReadable(ground, soft), Colors.Black)));
     }
 
     /// <summary>日見出しの地に重ねる曜日の色の濃さ。</summary>
@@ -2345,7 +2350,7 @@ public sealed partial class ScheduleView : UserControl
                 var bad = r.State is DaySlotState.Under or DaySlotState.Over;
                 var line = new TextBlock { Text = r.Line, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontWeight = bad ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal };
                 if (r.State == DaySlotState.Under) line.Foreground = (Brush)Application.Current.Resources["MagiErrorBrush"];
-                else if (r.State == DaySlotState.Over) line.Foreground = new SolidColorBrush(DefaultSoftVioColor);
+                else if (r.State == DaySlotState.Over) line.Foreground = new SolidColorBrush(HighContrast.Ink(DefaultSoftVioColor));
                 row.Children.Add(line);
                 if (marks.Count >= 2 && marks.Any(m => m.Shift == r.Shift))
                 {
@@ -2784,7 +2789,7 @@ public sealed partial class ScheduleView : UserControl
             causeRow.Children.Add(new TextBlock
             {
                 Text = badge is null ? _vm.QuietNoteFor(i, j) : status.Cause, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
-                Foreground = status.Severity == CellSeverity.Hard ? new SolidColorBrush(ColorHex.Parse(MagiAccent.Red, Colors.Red)) : null,
+                Foreground = status.Severity == CellSeverity.Hard ? new SolidColorBrush(HighContrast.Ink(ColorHex.Parse(MagiAccent.Red, Colors.Red))) : null,
             });
             r2.Children.Add(causeRow);
             if (tour.Prev is { } pv && tour.Next is { } nx)
@@ -2826,7 +2831,7 @@ public sealed partial class ScheduleView : UserControl
             foreach (var k in ui.LeftHand ? Enumerable.Reverse(picks) : picks)
             {
                 var sel = mode == 0 ? k == cur : k == wish;
-                var (sbg, sfg) = ColorHex.ShiftTile(ui, k) ?? (Colors.Gainsboro, Colors.DimGray);
+                var (sbg, sfg) = ColorHex.ShiftTile(ui, k) ?? (HighContrast.Ground(Colors.Gainsboro), HighContrast.Ink(Colors.DimGray));
                 var g = new Grid();
                 var lab = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
                 lab.Children.Add(new TextBlock { Text = (sel ? "✓ " : "") + Sym(k), Foreground = new SolidColorBrush(sfg), FontWeight = Microsoft.UI.Text.FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center });
@@ -2875,8 +2880,8 @@ public sealed partial class ScheduleView : UserControl
                     if (pc.IsCancellationRequested) return;
                     foreach (var (k, tb) in marks)
                     {
-                        if (m.HardRisk.Contains(k)) { tb.Text = "⚠"; tb.Foreground = new SolidColorBrush(ColorHex.Parse(MagiAccent.Red, Colors.Red)); }
-                        else if (m.Recommended.Contains(k)) { tb.Text = "●"; tb.Foreground = new SolidColorBrush(ColorHex.Parse(MagiAccent.Green, Colors.Green)); }
+                        if (m.HardRisk.Contains(k)) { tb.Text = "⚠"; tb.Foreground = new SolidColorBrush(HighContrast.Ink(ColorHex.Parse(MagiAccent.Red, Colors.Red))); }
+                        else if (m.Recommended.Contains(k)) { tb.Text = "●"; tb.Foreground = new SolidColorBrush(HighContrast.Ink(ColorHex.Parse(MagiAccent.Green, Colors.Green))); }
                     }
                     if (marks.Keys.Any(m.HardRisk.Contains)) riskNote.Visibility = Visibility.Visible;
                 }
@@ -2922,7 +2927,7 @@ public sealed partial class ScheduleView : UserControl
                     if (slots[r][c] is not { } sl) continue;
                     var k = sl.Shift;
                     var sel = mode == 0 ? k == cur : k == wish;
-                    var (sbg, sfg) = (sl.CanDo ? ColorHex.ShiftTile(ui, k) : null) ?? (Colors.Gainsboro, Colors.DimGray);
+                    var (sbg, sfg) = (sl.CanDo ? ColorHex.ShiftTile(ui, k) : null) ?? (HighContrast.Ground(Colors.Gainsboro), HighContrast.Ink(Colors.DimGray));
                     var content = new Grid();
                     var label = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
                     label.Children.Add(new TextBlock { Text = (sel ? "✓ " : "") + Sym(k) + (sl.CanDo ? "" : " 外"), Foreground = new SolidColorBrush(sfg), FontWeight = Microsoft.UI.Text.FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center });
@@ -3001,7 +3006,7 @@ public sealed partial class ScheduleView : UserControl
             if (review.Verdict is { } verdict)
             {
                 var vb = Body(verdict, bold: true);
-                if (review.VerdictBad) vb.Foreground = new SolidColorBrush(ColorHex.Parse(MagiAccent.Red, Colors.Red));
+                if (review.VerdictBad) vb.Foreground = new SolidColorBrush(HighContrast.Ink(ColorHex.Parse(MagiAccent.Red, Colors.Red)));
                 panel.Children.Add(vb);
             }
             void Section(string title, IReadOnlyList<string> lines)
@@ -3305,8 +3310,8 @@ public sealed partial class ScheduleView : UserControl
                 foreach (var (k, tb) in marksByShift)
                 {
                     tb.Text = "";
-                    if (m.HardRisk.Contains(k)) { tb.Text = "⚠"; tb.Foreground = new SolidColorBrush(ColorHex.Parse(MagiAccent.Red, Colors.Red)); }
-                    else if (m.Recommended.Contains(k)) { tb.Text = "●"; tb.Foreground = new SolidColorBrush(ColorHex.Parse(MagiAccent.Green, Colors.Green)); }
+                    if (m.HardRisk.Contains(k)) { tb.Text = "⚠"; tb.Foreground = new SolidColorBrush(HighContrast.Ink(ColorHex.Parse(MagiAccent.Red, Colors.Red))); }
+                    else if (m.Recommended.Contains(k)) { tb.Text = "●"; tb.Foreground = new SolidColorBrush(HighContrast.Ink(ColorHex.Parse(MagiAccent.Green, Colors.Green))); }
                 }
             }
             catch (OperationCanceledException) { }

@@ -153,12 +153,12 @@
                                                         <TextBlock Text="{x:Bind DayNumber, Mode=OneWay}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
                                                         <TextBlock Text="{x:Bind DayMark, Mode=OneWay}" FontSize="14" FontWeight="{x:Bind FontWeight, Mode=OneWay}" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
                                                     </StackPanel>
-                                                    <Rectangle Width="16" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="SeaGreen" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                                    <Rectangle Width="16" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{StaticResource MagiWishDoneBrush}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
                                                                Visibility="{x:Bind WishLineVisibility, Mode=OneWay}" IsHitTestVisible="False" />
                                                     <!-- [希望バッジ] 右下の丸。ShowWishDot でなく Visibility を直接持つ理由は
                                                          ScheduleGridModels.cs 参照（x:Bind の暗黙 bool→Visibility 変換に依存しない）。 -->
                                                     <Ellipse Width="8" Height="8"
-                                                             Fill="HotPink"
+                                                             Fill="{StaticResource MagiWishPendingBrush}"
                                                              Visibility="{x:Bind WishDotVisibility, Mode=OneWay}"
                                                              HorizontalAlignment="Right" VerticalAlignment="Bottom"
                                                              Margin="0,0,2,2" />
@@ -189,7 +189,7 @@
                                                     <!-- [押下フィードバック] コードビハインドが Children の末尾要素として直接
                                                          参照する（DataTemplate内のx:Nameはコードビハインドから素朴に
                                                          引けないため、インデックス参照の方が確実）。 -->
-                                                    <Rectangle Fill="Black" Opacity="0.25" Visibility="Collapsed" IsHitTestVisible="False"
+                                                    <Rectangle Fill="{StaticResource MagiOnBackgroundBrush}" Opacity="0.25" Visibility="Collapsed" IsHitTestVisible="False"
                                                                RadiusX="6" RadiusY="6" />
                                                 </Grid>
                                             </Border>

@@ -138,6 +138,55 @@ foreach ($page in $pages.Keys) {
     foreach ($sec in $pages[$page]) { $ok = Pick $sec; Stop-IfDead "$page / $sec"; if ($ok) { Shot ("{0:00}_section" -f $n); Dump $sec; if ($lists[$sec]) { Test-ListPick $lists[$sec][0] $lists[$sec][1] } }; $n++ }
 }
 
+# ハイコントラスト: 使っている途中で切り替えて、開いている画面の色がその場で OS の配色に変わり、切ると元へ戻るか。画像を開けないので画面の色を数える。
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Contrast {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct HC { public int Size; public int Flags; public IntPtr Scheme; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool SystemParametersInfoW(uint a, uint b, ref HC c, uint d);
+    [DllImport("user32.dll")] static extern uint GetSysColor(int i);
+    public static bool Set(bool on) {
+        var h = new HC(); h.Size = Marshal.SizeOf(h);
+        SystemParametersInfoW(0x42, (uint)h.Size, ref h, 0);
+        h.Flags = on ? h.Flags | 1 : h.Flags & ~1;
+        return SystemParametersInfoW(0x43, (uint)h.Size, ref h, 3);
+    }
+    public static string Sys(int i) { var c = GetSysColor(i); return string.Format("{0:x2}{1:x2}{2:x2}", c & 255, (c >> 8) & 255, (c >> 16) & 255); }
+}
+"@
+function Measure-Colors([string]$at) {
+    $r = (Get-MainWindow).Current.BoundingRectangle; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $x0 = [Math]::Max(0, [int]$r.X); $y0 = [Math]::Max(0, [int]$r.Y) + 40
+    $w = [Math]::Min($b.Width, [int]$r.Right) - $x0; $h = [Math]::Min($b.Height - 50, [int]$r.Bottom) - $y0
+    $bmp = New-Object System.Drawing.Bitmap $w, $h; $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.CopyFromScreen($x0, $y0, 0, 0, $bmp.Size); $g.Dispose()
+    $count = @{}; $total = 0
+    for ($y = 2; $y -lt $h; $y += 5) { for ($x = 2; $x -lt $w; $x += 5) { $c = $bmp.GetPixel($x, $y).Name.Substring(2); $count[$c] = 1 + $count[$c]; $total++ } }
+    $bmp.Dispose()
+    $share = @{}; foreach ($k in $count.Keys) { $share[$k] = [Math]::Round(100 * $count[$k] / $total, 1) }
+    $top = $share.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 8
+    Write-Host "CONTRAST|$at|$(($top | ForEach-Object { "$($_.Key)=$($_.Value)%" }) -join ' ')"
+    return $share
+}
+function Expect-Contrast([string]$what, [bool]$ok) { Write-Host "CONTRAST|$what|$ok"; if (-not $ok) { Write-Host "::error::ハイコントラストの色が違います: $what"; $script:failed = $true } }
+foreach ($page in "勤務表", "今月", "条件") {
+    if (-not (Pick $page)) { continue }
+    $before = Measure-Colors "$page / 切"
+    try {
+        Write-Host "CONTRAST|set on|$([Contrast]::Set($true))"; Start-Sleep 8; Stop-IfDead "high contrast on"
+        $on = Measure-Colors "$page / 入"; Shot "70_contrast_$page"
+        Write-Host "CONTRAST|system|window=$([Contrast]::Sys(5)) text=$([Contrast]::Sys(8)) highlight=$([Contrast]::Sys(13)) highlightText=$([Contrast]::Sys(14))"
+        Expect-Contrast "$page の地が OS の色" ([double]$on[[Contrast]::Sys(5)] -ge 60)
+        # 切っているときに広く使っていた色（紙色・白いカード・シフトの塗り）が残っていない。
+        $left = $before.Keys | Where-Object { $before[$_] -ge 0.3 -and $_ -notin [Contrast]::Sys(5), [Contrast]::Sys(8), [Contrast]::Sys(13), [Contrast]::Sys(14) -and [double]$on[$_] -ge 0.2 }
+        Expect-Contrast "$page に元の色が残らない（$($left -join ' ')）" (-not $left)
+    } finally { $null = [Contrast]::Set($false); Start-Sleep 8 }
+    Stop-IfDead "high contrast off"
+    $after = Measure-Colors "$page / 戻す"
+    $lost = $before.Keys | Where-Object { $before[$_] -ge 2 -and [Math]::Abs($before[$_] - [double]$after[$_]) -gt $before[$_] * 0.2 }
+    Expect-Contrast "$page の色が元へ戻る（$($lost -join ' ')）" (-not $lost)
+}
+
 # マウスだけで使えるか: 実際に押して、数字の欄とルールの欄を入れ、ルールを 1 件足して元に戻す（キーは使わない）。
 Add-Type -Namespace Win -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.UIntPtr e);'
 function Find-Part([string]$by, [string]$value) {

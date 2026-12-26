@@ -33,6 +33,7 @@ public sealed class CoalescedRender
     {
         _dispatcher = dispatcher;
         _render = render;
+        HighContrast.Changed += Request;   // 各画面はアプリの終わりまで生きる＝外さない
     }
 
     /// <summary>再描画を要求する。既に保留中の要求があれば何もしない（連続要求は1回にまとまる）。</summary>

@@ -104,9 +104,15 @@
                     <CornerRadius x:Key="ListViewItemCornerRadius">14</CornerRadius>
                     <ResourceDictionary.ThemeDictionaries>
                         <ResourceDictionary x:Key="Light">
-                            <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="{StaticResource MagiPrimaryColor}" />
+                            <!-- 共有のブラシそのものを指す＝切り替えの直後に前の塗りが残っていても、HighContrast.cs が色を変えれば追う。 -->
+                            <StaticResource x:Key="ListViewItemBackgroundSelected" ResourceKey="MagiPrimaryBrush" />
                             <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="{StaticResource SystemAccentColorDark1}" />
                             <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="{StaticResource SystemAccentColorDark2}" />
+                        </ResourceDictionary>
+                        <ResourceDictionary x:Key="HighContrast">
+                            <StaticResource x:Key="ListViewItemBackgroundSelected" ResourceKey="MagiPrimaryBrush" />
+                            <StaticResource x:Key="ListViewItemBackgroundSelectedPointerOver" ResourceKey="MagiPrimaryBrush" />
+                            <StaticResource x:Key="ListViewItemBackgroundSelectedPressed" ResourceKey="MagiPrimaryBrush" />
                         </ResourceDictionary>
                     </ResourceDictionary.ThemeDictionaries>
                 </ResourceDictionary>
@@ -137,7 +143,7 @@
             </ListViewItem>
         </ListView>
 
-        <!-- 本文の地。色はコードで入れる（ハイコントラストでは塗らない）。 -->
+        <!-- 本文の地。色はコードで入れる。 -->
         <Grid x:Name="HostGround" Grid.Row="2" Grid.Column="1">
             <ContentControl x:Name="HostContent" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
         </Grid>

@@ -54,6 +54,20 @@ public static class A11y
         return sb.Append("、Enterで変更").ToString();
     }
 
+    /// <summary>ハイコントラストで使う OS の色の役割。</summary>
+    public enum HighContrastRole { Window, WindowText, Highlight, HighlightText }
+
+    /// <summary><c>MagiTheme.xaml</c> のブラシの名前から役割を決める（地＝Window、字と枠＝WindowText、主色＝Highlight。字と地は必ず OS の決めた組になる）。</summary>
+    public static HighContrastRole HighContrastRoleOf(string brushKey) => brushKey switch
+    {
+        "MagiPrimaryBrush" => HighContrastRole.Highlight,
+        "MagiOnPrimaryBrush" => HighContrastRole.HighlightText,
+        _ when brushKey.StartsWith("MagiOn", StringComparison.Ordinal) => HighContrastRole.WindowText,
+        _ when brushKey.StartsWith("MagiSurface", StringComparison.Ordinal) || brushKey.StartsWith("MagiBackground", StringComparison.Ordinal)
+            || brushKey.EndsWith("ContainerBrush", StringComparison.Ordinal) => HighContrastRole.Window,
+        _ => HighContrastRole.WindowText,
+    };
+
     /// <summary>矢印キーでの注目セルの移動（表の端で止まる）。<paramref name="di"/>/<paramref name="dj"/> は -1/0/1。注目が無ければ (0,0) から始める。</summary>
     public static (int I, int J) MoveCell((int I, int J)? cur, int di, int dj, int staffCount, int dayCount)
     {

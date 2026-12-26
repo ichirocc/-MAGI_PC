@@ -19,10 +19,11 @@ internal static class TagChip
         var fg = ColorHex.Parse(ShiftAppearance.EnsureReadable(ground, ColorHex.ToHex(c)), Colors.Black);
         return new Border
         {
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(36, c.R, c.G, c.B)),
+            Background = new SolidColorBrush(HighContrast.Ground(Windows.UI.Color.FromArgb(36, c.R, c.G, c.B))),
+            BorderBrush = new SolidColorBrush(HighContrast.WindowText), BorderThickness = new Thickness(HighContrast.On ? 1 : 0),
             CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerCapsule"], Padding = new Thickness(12, 4, 12, 4),
             VerticalAlignment = VerticalAlignment.Center,
-            Child = new TextBlock { Text = text, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = new SolidColorBrush(fg) },
+            Child = new TextBlock { Text = text, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = new SolidColorBrush(HighContrast.Ink(fg)) },
         };
     }
 }

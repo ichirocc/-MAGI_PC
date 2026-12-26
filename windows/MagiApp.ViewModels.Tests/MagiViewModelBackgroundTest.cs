@@ -323,8 +323,12 @@ public class MagiViewModelBackgroundTest : IDisposable
         var hard = vm.Ui.BestHard; var total = vm.Ui.TotalViolations;
 
         fake.ProgressReport = CovUReport(7);
-        if (cancel) fake.HangUntilCancelled = true; else fake.ThrowInstead = new InvalidOperationException("boom");
+        if (cancel) fake.HangUntilCancelled = true;
+        else { fake.ThrowInstead = new InvalidOperationException("boom"); fake.Gate = new TaskCompletionSource(); }
         vm.RunInBackground();
+        // xunit は Post を複数のスレッドで動かす＝途中経過が画面に届く前に終わらせると、数え直した件数のあとから上書きされる（アプリの UI スレッドは順番どおり）。
+        Assert.True(await Task.Run(() => SpinWait.SpinUntil(() => vm.Ui.TotalViolations == 7, TimeSpan.FromSeconds(10))));
+        fake.Gate?.SetResult();
         if (cancel)
         {
             Assert.False(vm.Ui.HasResult);
