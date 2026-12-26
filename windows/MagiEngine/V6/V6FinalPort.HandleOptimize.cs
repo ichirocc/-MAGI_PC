@@ -84,17 +84,20 @@ public static partial class V6FinalPort
     {
         V6NativeOptimizer.KeepBest(null);
         var seconds = Math.Clamp(secondsRaw, 1, MaxOptimizeSec);
+        // 段ごとの停滞の切り替えは、空いた時間で回数を足せる MultiStart の回だけ。
+        var multi = requestedAlgorithm == V6Algorithm.Auto && seconds >= MultiStart.MinSec;
+        var phaseStallMs = multi ? MultiStart.PhaseStallMs : 0L;
         Task<ActionResult> Once(int sec, long? runSeed, Action<string, ViolationReport?, long, long>? tell) => OptimizeOnce(state, sec, schedule, workers,
-            softPolish, requestedAlgorithm, allowImpossible, tell, cancellationToken, extraRefineRequirePostHardDrop, runSeed, wishFloorMode, quantitativeRangeEval);
-        if (requestedAlgorithm != V6Algorithm.Auto || seconds < MultiStart.MinSec) return await Once(seconds, seed, onProgress).ConfigureAwait(false);
-        return await MultiStart.Run(state, seconds, seed, GetAlgorithmLabel(seconds), onProgress, Once, cancellationToken, quantitativeRangeEval).ConfigureAwait(false);
+            softPolish, requestedAlgorithm, allowImpossible, tell, cancellationToken, extraRefineRequirePostHardDrop, runSeed, wishFloorMode, quantitativeRangeEval, phaseStallMs);
+        if (!multi) return await Once(seconds, seed, onProgress).ConfigureAwait(false);
+        return await MultiStart.Run(state, seconds, seed, GetAlgorithmLabel(seconds), onProgress, Once, cancellationToken, quantitativeRangeEval, phaseStallMs).ConfigureAwait(false);
     }
 
     /// <summary>1 回の作成（探索 → 後処理 → 最後の解き直し）。引数は <see cref="HandleOptimize"/> と同じ。</summary>
     private static async Task<ActionResult> OptimizeOnce(
         MagiState state, int secondsRaw, int[][]? schedule, int? workers, bool softPolish, V6Algorithm requestedAlgorithm, bool allowImpossible,
         Action<string, ViolationReport?, long, long>? onProgress, CancellationToken cancellationToken, bool extraRefineRequirePostHardDrop,
-        long? seed, WishFloorMode wishFloorMode, bool quantitativeRangeEval)
+        long? seed, WishFloorMode wishFloorMode, bool quantitativeRangeEval, long phaseStallMs)
     {
         static long NowMs() => EngineClock.NowMs();
         static int TryOrZero(Func<int> f)
@@ -190,7 +193,7 @@ public static partial class V6FinalPort
                 _ => throw new InvalidOperationException($"未知の OptimizationPlan: {plan}"),
             };
         // [HF532移植] optFlags.rectSwap 既定ON。
-        var optsR = opts with { RectSwap = V6LateOperators.OptFlagBool(state, "rectSwap", true), Seed = seed ?? opts.Seed };
+        var optsR = opts with { RectSwap = V6LateOperators.OptFlagBool(state, "rectSwap", true), Seed = seed ?? opts.Seed, PhaseStallMs = phaseStallMs };
         Volatile.Write(ref lastOptimizerSeed, optsR.Seed);
 
         // ----- 予算一本化: optimize() + runPostOptimization() を一つの予算で管理する -----
@@ -454,14 +457,17 @@ public static partial class V6FinalPort
         // [review #5, Kotlin原本] RSIThenALNS は RSI(first)→ALNS(chained) を同一予算内で直列実行する。
         //   各段は postPolish=false（optsR で統一）なので段内 polish は走らない。最終 polish は段ではなく
         //   下流の RunPostOptimization() に一度だけ集約しているため、ここでの二重 polish は意図的に無い。
+        var alnsWatch = new PhaseStall(phaseStallMs, ShouldStop);
         var chained = requestedAlgorithm == V6Algorithm.Auto && plan is OptimizationPlan.RSIThenALNS rsiThenAlnsPlan && !ShouldStop()
             ? await V6NativeOptimizer.Optimize(
                     state, first.Schedule,
                     optsR with { Algorithm = V6Algorithm.Alns, TotalBudgetSec = rsiThenAlnsPlan.AlnsSec },
-                    ShouldStop, ProgressWatch, StopIsFinal, cancellationToken)
+                    alnsWatch.Stop, alnsWatch.Watch(ProgressWatch), StopIsFinal, cancellationToken)
                 .ConfigureAwait(false)
             : first;
         var tChain1 = NowMs();
+        // 早く終わった分は後処理に回さず、次の作成に使う（MultiStart）。
+        if (phaseStallMs > 0L) hardDeadlineMs = Math.Min(hardDeadlineMs, tChain1 + postReserveMs);
         // [3.377.0/実機ログ起因] 停滞ウォッチドッグの遠隔測定は探索フェーズの話。探索終了時点でスナップショット
         //   し、ウォッチドッグの数字は全てこの時刻基準で揃える（後処理・追加精製の影響を受けない）。
         var lastImpAtSearchEnd = wd.LastBestImproveMs;

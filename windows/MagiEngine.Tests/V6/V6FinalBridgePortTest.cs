@@ -63,7 +63,7 @@ public class V6FinalBridgePortTest
     public void AlgorithmLabelsMatchWebThresholds()
     {
         // [3.128.0] 31〜210s は複合（RSI違反集中→ALNS研磨）に統一（実機指摘: 60s が ALNS 単発だった）。
-        // [3.727.179] 211s〜は同じ複合を短く 3 回つくって選ぶ（MultiStart）。
+        // [3.727.179] 211s〜は同じ複合を短く何回かつくって選ぶ（MultiStart）。
         Assert.Equal("v5", V6FinalPort.GetAlgorithmLabel(10).Tech);
         Assert.Equal("v5", V6FinalPort.GetAlgorithmLabel(30).Tech);
         Assert.Equal("RSI→ALNS", V6FinalPort.GetAlgorithmLabel(60).Tech);
@@ -91,8 +91,8 @@ public class V6FinalBridgePortTest
     {
         Assert.Equal("高速", V6FinalPort.GetAlgorithmLabel(30).Name);
         Assert.Equal("違反集中→組み替え", V6FinalPort.GetAlgorithmLabel(120).Name);
-        Assert.Equal("3回つくって選ぶ", V6FinalPort.GetAlgorithmLabel(240).Name);
-        Assert.Equal("3回つくって選ぶ", V6FinalPort.GetAlgorithmLabel(600).Name);
+        Assert.Equal("何回かつくって選ぶ", V6FinalPort.GetAlgorithmLabel(240).Name);
+        Assert.Equal("何回かつくって選ぶ", V6FinalPort.GetAlgorithmLabel(600).Name);
     }
 
     /// <summary>

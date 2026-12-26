@@ -68,6 +68,17 @@ public class MultiStartTest : IDisposable
         Assert.Equal(good, V6NativeOptimizer.LiveBest!.Select(row => row.ToArray()).ToArray());
     }
 
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(MultiStart.PhaseStallMs)]
+    public async Task RunsThatEndEarlyMakeRoomForAnotherOnlyWhenPhasesMayStop(long stall)
+    {
+        var secs = new List<int>();
+        await MultiStart.Run(_st, 300, null, Label, null, (sec, _, _) => { secs.Add(sec); return Task.FromResult(Result(Good)); }, CancellationToken.None, phaseStallMs: stall);
+        if (stall == 0L) Assert.Equal(3, secs.Count); else Assert.True(secs.Count >= 4, $"{secs.Count} 回");
+        Assert.All(secs, s => Assert.InRange(s, MultiStart.MinExtraSec, MultiStart.SearchSec(300, false)));
+    }
+
     [Fact]
     public async Task StopsWhenAnotherRunCannotHelp()
     {

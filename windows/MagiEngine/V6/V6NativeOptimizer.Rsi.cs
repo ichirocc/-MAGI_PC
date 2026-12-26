@@ -577,9 +577,10 @@ public static partial class V6NativeOptimizer
             var hypothesis = RsiGenerateHypothesis(state, best, bestReport, focus, rng, stop, options.QuantitativeRangeEval);
             // [HF361/528/541移植, Kotlin原本] EarlyChain: Web 内部V5の停滞(reheat)フック(L11705-)に対応する
             //   RSI ラウンド境界で発火。Chain3/4 は常時、Rect/BlkN は optFlags.rectSwap(既定ON)に従う。
+            var watch = new PhaseStall(options.PhaseStallMs, stop);
             var phase = round % 2 == 0
-                ? await RunAlns(state, hypothesis, options with { Restarts = 1 }, per, stop, onProgress, cancellationToken).ConfigureAwait(false)
-                : await RunV5(state, hypothesis, options, per, stop, onProgress, cancellationToken).ConfigureAwait(false);
+                ? await RunAlns(state, hypothesis, options with { Restarts = 1 }, per, watch.Stop, watch.Watch(onProgress), cancellationToken).ConfigureAwait(false)
+                : await RunV5(state, hypothesis, options, per, watch.Stop, watch.Watch(onProgress), cancellationToken).ConfigureAwait(false);
             iters += phase.Iterations;
             var candSched = phase.Schedule;
             var candReport = phase.Report;

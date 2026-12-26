@@ -59,7 +59,9 @@ public sealed record V6OptimizerOptions(
     /// </summary>
     bool Tabu = false,
     /// <summary>[backlog #12(a)・実験段階] c2/c41/c41sを二値でなく不足量/距離量で評価する（既定false=挙動不変）。</summary>
-    bool QuantitativeRangeEval = false)
+    bool QuantitativeRangeEval = false,
+    /// <summary>探索の 1 段で最良がこの長さ（ミリ秒）良くならなければ次の段へ進む（<see cref="PhaseStall"/>）。0＝しない。<see cref="MultiStart"/> の回だけが使う。</summary>
+    long PhaseStallMs = 0L)
 {
     public int EffectiveWorkers => Workers ?? Math.Clamp(Environment.ProcessorCount, 1, 8);
 }
