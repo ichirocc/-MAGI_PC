@@ -14,7 +14,6 @@ namespace MagiApp.WinUI;
 internal sealed class RunDoneNotifier
 {
     private readonly Window _window;
-    private bool _active = true;
     private bool _registered;
     private bool _shown;
 
@@ -23,8 +22,7 @@ internal sealed class RunDoneNotifier
         _window = window;
         window.Activated += (_, e) =>
         {
-            _active = e.WindowActivationState != WindowActivationState.Deactivated;
-            if (_active) Clear();
+            if (e.WindowActivationState != WindowActivationState.Deactivated) Clear();
         };
         window.Closed += (_, _) =>
         {
@@ -35,7 +33,9 @@ internal sealed class RunDoneNotifier
 
     public void Show(RunDoneNotice notice)
     {
-        if (_active) return;
+        var front = IsFront();
+        StartupDiagnostics.Log($"作成の終わり: 前面={front}", null);
+        if (front) return;
         Flash();
         var ok = Try("通知", () =>
         {
@@ -52,6 +52,13 @@ internal sealed class RunDoneNotifier
             _shown = true;
         });
         if (ok) StartupDiagnostics.Log("作成の知らせを出しました", null);
+    }
+
+    /// <summary>このアプリの窓（ファイル選択なども含む）が前面か。Activated は起動時に前面を取れないと届かないので、その場で OS に聞く。</summary>
+    private static bool IsFront()
+    {
+        GetWindowThreadProcessId(GetForegroundWindow(), out var pid);
+        return pid == (uint)Environment.ProcessId;
     }
 
     private void BringToFront()
@@ -93,6 +100,12 @@ internal sealed class RunDoneNotifier
         public uint Count;
         public uint Timeout;
     }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 
     [DllImport("user32.dll")]
     private static extern bool FlashWindowEx(ref FlashInfo info);
