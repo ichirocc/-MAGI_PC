@@ -530,7 +530,7 @@ public static partial class V6FinalPort
         //   本命に優越されない交換の盤面を「他の案」にする（S4）。上限 3 秒・全体の締切まで。
         IReadOnlyList<int[][]> seesawTradeoffs = Array.Empty<int[][]>();
         IReadOnlyList<MirrorLog> seesawLog = Array.Empty<MirrorLog>();
-        // 歩く先＝探索の「他の案」（211 秒以上の並列方式だけが作る）＋どの予算でもある探索・統合の段の盤面（Android 3.727.43）。
+        // 歩く先＝探索の「他の案」（並列の探索が作る。V5 は作らない）＋どの予算でもある探索・統合の段の盤面（Android 3.727.43）。
         //   シーソーの価値は本命の改善より交換の候補（選べる別案）なので、停滞で早く終えたときも走らせる（上限 3 秒）。
         var seesawGuides = chained.Alternatives.Concat(new[] { chained.Schedule, integrated.Schedule })
             .Where(g => !g.ContentDeepEquals(refSched)).DistinctBy(g => new BoardKey(g)).ToList();

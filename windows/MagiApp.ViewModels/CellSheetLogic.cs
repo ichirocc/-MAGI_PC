@@ -1417,7 +1417,6 @@ public static class CellSheetLogic
         IReadOnlyList<FixTarget>? targets = null)
     {
         string Sym(int? x) => x is { } v && v >= 0 && v < shiftSymbols.Count ? shiftSymbols[v] : "—";
-        string NameOf(int x) => x >= 0 && x < staffNames.Count ? staffNames[x] : $"#{x}";
         var name = i >= 0 && i < staffNames.Count ? staffNames[i] : UnknownLabel;
         var cur = s[i][j];
         var trial = s.Select(r => r.ToArray()).ToArray();
