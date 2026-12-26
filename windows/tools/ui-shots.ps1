@@ -150,6 +150,13 @@ function Invoke-Named([string]$name) {
     return $true
 }
 
+# まとめて入れるダイアログ（中身が出ること・閉じられること）。
+foreach ($d in @("希望シフト", "曜日や全職員でまとめて入れる・消す"), @("職員", "職員をまとめて追加する"), @("① シフト", "シフトをまとめて追加する")) {
+    if (-not ((Pick "条件") -and (Pick $d[0]))) { continue }
+    $win = (Get-MainWindow)
+    if (Invoke-Named $d[1]) { Stop-IfDead $d[1]; Dump $d[1]; Shot "70_bulk"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 2; Stop-IfDead "$($d[1]) を閉じた" }
+}
+
 # 下書きを作って勤務表が変わったあとの画面と、セルを選んだときの欄も見る。
 $null = Pick "今月"
 $win = (Get-MainWindow)
@@ -193,13 +200,6 @@ if ($cell) {
     [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2; Dump "勤務表（キーで選んだ）"
     $null = Invoke-Named "一覧へ"
     if (Invoke-Named "開く") { Stop-IfDead "open button"; Dump "勤務表（開くを押した）" }
-}
-
-# まとめて入れるダイアログ（中身が出ること・閉じられること）。
-foreach ($d in @("希望シフト", "曜日や全職員でまとめて入れる・消す"), @("職員", "職員をまとめて追加する"), @("① シフト", "シフトをまとめて追加する")) {
-    if (-not ((Pick "条件") -and (Pick $d[0]))) { continue }
-    $win = (Get-MainWindow)
-    if (Invoke-Named $d[1]) { Stop-IfDead $d[1]; Dump $d[1]; Shot "70_bulk"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 2; Stop-IfDead "$($d[1]) を閉じた" }
 }
 
 $script:treeMayBeEmpty = $true
