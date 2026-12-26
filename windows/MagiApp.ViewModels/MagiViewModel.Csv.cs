@@ -110,6 +110,8 @@ public sealed partial class MagiViewModel
 
     public string? ExportStaffCsv() => _state is null ? null : StaffCsvIO.Build(_state);
     public string? ExportWishesCsv() => _state is null ? null : WishesCsvIO.Build(_state);
+    /// <summary>シフトの色だけ（違反の色は対象外、<see cref="ShiftColorsCsvIO"/>）。</summary>
+    public string? ExportShiftColorsCsv() => _state is null ? null : ShiftColorsCsvIO.Build(_state);
     public string? ExportConstraintsCsv() => _state is null ? null : ConstraintsCsvIO.Build(_state);
 
     /// <summary>[3.697.0] 操作ログの行（Message）と時刻を LogOp と同じロックの中で写し、純関数で数える。</summary>
@@ -720,7 +722,7 @@ public sealed partial class MagiViewModel
         // 未知の氏名を新規追加する経路なので、別形式のCSVは0件を待たずに断る（見出し・集計行・種別タグが職員として入る）。
         var mis = ComponentImportMismatchHint(text, what: "職員一覧", buttons: "『職員一覧CSVを書き出す』");
         if (mis.Length == 0 && StaffCsvIO.OtherKindOf(text) is { } other)
-            mis = $"これは{other}のCSVのようです。" + (other == "シフト色" ? "" : $"『{other}CSVを取り込む』で取り込んでください。");
+            mis = $"これは{other}のCSVのようです。" + $"『{other}CSVを取り込む』で取り込んでください。";
         if (mis.Length > 0)
         {
             Ui.MessageIsError = true;
@@ -842,6 +844,49 @@ public sealed partial class MagiViewModel
         }
         LogOp("I", $"各制約CSV取込: {res.Accepted}件を反映（制約一式を置換）");
         ApplyStructureWithMessage(res.State, $"各制約を取込: {res.Accepted}件を反映（既存の制約・個人の回数の下限・上限は置換）" + MagiConstraintsView.PeriodOverflowNote(res.State));
+    }
+
+    /// <summary>[コンポーネント別取込] シフトの色 CSV（記号,色）。載っている記号だけ上書きし、載っていない記号の色は変えない。</summary>
+    public void ImportShiftColorsCsv(string rawText)
+    {
+        var st = _state;
+        if (st is null)
+        {
+            Ui.MessageIsError = false;
+            Ui.Message = "シフト色を取り込めませんでした（開いているデータがありません）。シフト色は既存データに重ねるので、先に『データを開く』でデータを開いてください";
+            return;
+        }
+        var text = MojibakeRepair.Repair(rawText);
+        ShiftColorsCsvIO.UpsertResult? res;
+        try { res = ShiftColorsCsvIO.ParseUpsert(text, st); } catch { res = null; }
+        if (res is null)
+        {
+            var hint = ComponentImportMismatchHint(text);
+            Ui.MessageIsError = true;
+            Ui.Message = "シフト色を取り込めませんでした。形式を読めません。"
+                + (hint.Length == 0 ? "形式『記号,色』（例: 休,#ced1d5）に直してから、もう一度取り込んでください。" : hint);
+            LogOp("W", "シフト色CSV取込 失敗: 解析不能");
+            return;
+        }
+        static string Rows(IReadOnlyDictionary<string, int> bad) =>
+            string.Join("・", bad.Take(3).Select(kv => $"「{kv.Key}」{kv.Value}件")) + (bad.Count > 3 ? "ほか" : "");
+        var warn = new List<string>();
+        if (res.UnknownKigou.Count > 0) warn.Add($"未知の記号 {Rows(res.UnknownKigou)}");
+        if (res.InvalidHex.Count > 0) warn.Add($"不正な色 {Rows(res.InvalidHex)}");
+        var warnText = string.Join("／", warn);
+        var logTail = warn.Count == 0 ? "" : $" ({warnText})";
+        if (res.Updated == 0)
+        {
+            Ui.MessageIsError = true;
+            Ui.Message = "シフト色の取込失敗（反映0件）。" + (warn.Count == 0
+                ? "形式『記号,色』（例: 休,#ced1d5）をご確認ください。"
+                : $"⚠ {warnText}。記号はシフトの記号と同じに、色は #ced1d5 の形にしてください。");
+            LogOp("W", $"シフト色CSV取込 失敗: 0件{logTail}");
+            return;
+        }
+        LogOp("I", $"シフト色CSV取込: {res.Updated}件を反映{logTail}");
+        ApplyStructureWithMessage(res.State, $"シフト色を取込: {res.Updated}件を反映（掲載されない記号の色は現状維持）"
+            + (warn.Count == 0 ? "" : $"。⚠ {warnText}（該当行は反映せず現状維持）"));
     }
 
     // ===== ファイル入出力の通知ヘルパー =====

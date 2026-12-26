@@ -973,6 +973,34 @@ public sealed partial class MagiViewModel
         ApplyStructure(stNew, notice: done);
     }
 
+    /// <summary>グループの上下限をまとめて外す: <see cref="GroupRangeSummary"/> に出ている、そのグループの全シフトぶんを 1 回で
+    /// （消すのは表示中の値と同じメンバーだけ＝「解除」を 1 つずつ押すのと同じ。1 回の「元に戻す」で戻る）。</summary>
+    public void ClearGroupRangeSection(int g)
+    {
+        var st0 = _state;
+        if (st0 is null) return;
+        var members = Enumerable.Range(0, st0.StaffList.Count).Where(i => st0.StaffList[i].GroupIdx == g).ToList();
+        var targets = GroupRangeSummary().Where(v => v.G == g).ToList();
+        if (members.Count == 0 || targets.Count == 0) return;
+        var m = new Dictionary<string, MagiEngine.Model.Range>(st0.StaffRange);
+        var cleared = 0;
+        var stNew = st0;
+        foreach (var t in targets)
+        {
+            foreach (var i in members)
+            {
+                var key = $"{i},{t.K}";
+                if (!m.TryGetValue(key, out var r)) continue;
+                if (r.Lo.Trim() == t.Lo.Trim() && r.Hi.Trim() == t.Hi.Trim()) { m.Remove(key); cleared++; }
+            }
+            stNew = Ws1Ops.SetGroupApt(stNew, g, t.K, "");
+        }
+        if (cleared == 0) return;
+        var done = $"{st0.Groups[g].Name}の{string.Concat(targets.Select(t => $"「{OpSy(t.K)}」"))}のグループ上下限をまとめて解除しました（{targets.Count}件・{cleared}名ぶん・「元に戻す」で戻せます）";
+        LogOp("I", done);
+        ApplyStructure(stNew with { StaffRange = m }, notice: done);
+    }
+
     public sealed record GroupRangeView(int G, int K, string GroupName, string Kigou, string Lo, string Hi, int Members, int Shared);
 
     /// <summary>「グループ単位の回数」適用済み一覧。グループ全メンバーが同一の非空レンジを持つ (g,k) のみ＝
@@ -1172,6 +1200,23 @@ public sealed partial class MagiViewModel
         if (st is null || list is null || index < 0 || index >= list.Count) return;
         LogOp("I", $"拡張希望削除: {OpNm(list[index].Staff)} {list[index].Days.Count}日");
         ApplyStructure(st with { ExtWishes = list.Where((_, n) => n != index).ToList() });
+    }
+
+    /// <summary>職員 <paramref name="staffIdx"/> の日（0 始まり）を拡張希望から外す。日が無くなった拡張希望は消す。</summary>
+    public void RemoveExtWishDays(int staffIdx, IReadOnlyList<int> days)
+    {
+        var st = _state;
+        if (st?.ExtWishes is null) return;
+        if (!DateOnly.TryParseExact(st.StartDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var start)) return;
+        var drop = days.Select(d => start.AddDays(d).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)).ToHashSet();
+        if (!st.ExtWishes.Any(e => e.Staff == staffIdx && e.Days.Any(drop.Contains))) return;
+        var next = st.ExtWishes
+            .Select(e => e.Staff != staffIdx ? e : e with { Days = e.Days.Where(d => !drop.Contains(d)).ToList() })
+            .Where(e => e.Staff != staffIdx || e.Days.Count > 0)
+            .ToList();
+        LogOp("I", $"拡張希望削除: {OpNm(staffIdx)} {OpDays(days)}");
+        ApplyStructure(st with { ExtWishes = next }, notice: $"{OpNm(staffIdx)}さんの {DaysText(st.StartDate, days)} の拡張希望を消しました");
     }
 
     public void RemoveWish(int i, int j)

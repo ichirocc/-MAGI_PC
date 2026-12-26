@@ -1970,6 +1970,17 @@ public static class CellSheetLogic
 
     /// <summary>[3.707.0 3b-4] 希望の入力パネルのボタン。</summary>
     public static string WishApplyButton(int days, string symbol) => $"{days}日を{symbol}の希望にする";
+    /// <summary>まとめて追加の入力を 1 行 1 件に分ける（WinUI の TextBox は改行を CR で返す）。空の行は数えない。</summary>
+    public static IReadOnlyList<string> BulkLines(string text) =>
+        text.Split('\r', '\n').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+
+    /// <summary>行を from から to へ動かしたあとの、同じものを指す位置。</summary>
+    public static int IndexAfterMove(int index, int from, int to) =>
+        index == from ? to
+        : from < index && index <= to ? index - 1
+        : to <= index && index < from ? index + 1
+        : index;
+
     public static string ExtWishApplyButton(int days) => $"{days}日を選んだシフト以外にする";
     /// <summary>拡張希望で選んだ状態を文字で示す（選んだ＝入れないシフト。Kotlin <c>extWishRemainText</c>、Android 3.727.110）。何も選んでいなければ null。</summary>
     public static string? ExtWishRemainText(IReadOnlyList<string> shifts, IReadOnlyCollection<int> selected)

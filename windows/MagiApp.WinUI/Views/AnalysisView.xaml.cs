@@ -364,7 +364,8 @@ public sealed partial class AnalysisView : UserControl
             .Select(kv => ParseLocation(kv.Key, kv.Value))
             .Where(l => l is not null)
             .Select(l => l!.Value)
-            .OrderBy(l => l.I).ThenBy(l => l.J)
+            .OrderBy(l => MagiEngine.V6.MirrorKeys.Hard.Contains(l.Family) ? 0 : 1)   // 下の職員の必須が「ほか N か所」に隠れない
+            .ThenBy(l => l.I).ThenBy(l => l.J)
             .ToList();
         LocationsSection.Visibility = locations.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (locations.Count == 0) return;

@@ -134,7 +134,7 @@
                         <StackPanel Style="{StaticResource MagiCardStackStyle}">
                             <TextBlock Text="データ（種類別のCSV）" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
                             <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Foreground="{StaticResource MagiOnSurfaceVariantBrush}"
-                                       Text="職員一覧・希望シフト・各制約だけを別々に取込/書出できます（取込は今のデータに重ねます。氏名一致で更新）。" />
+                                       Text="職員一覧・希望シフト・各制約・シフトの色だけを別々に取込/書出できます（取込は今のデータに重ねます。氏名や記号が同じ所を更新）。" />
                             <controls:SettingRow Title="職員一覧CSV">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button x:Name="ImportStaffCsvButton" Content="取り込む" Click="OnImportStaffCsvClick" AutomationProperties.Name="職員一覧CSVを取り込む" MinWidth="112" />
@@ -151,6 +151,12 @@
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button x:Name="ImportConstraintsCsvButton" Content="取り込む" Click="OnImportConstraintsCsvClick" AutomationProperties.Name="各制約CSVを取り込む" MinWidth="112" />
                                 <Button x:Name="ExportConstraintsCsvButton" Content="書き出す" Click="OnExportConstraintsCsvClick" AutomationProperties.Name="各制約CSVを書き出す" MinWidth="112" />
+                                </StackPanel>
+                            </controls:SettingRow>
+                            <controls:SettingRow Title="シフト色CSV">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="ImportShiftColorsCsvButton" Content="取り込む" Click="OnImportShiftColorsCsvClick" AutomationProperties.Name="シフト色CSVを取り込む" MinWidth="112" />
+                                <Button x:Name="ExportShiftColorsCsvButton" Content="書き出す" Click="OnExportShiftColorsCsvClick" AutomationProperties.Name="シフト色CSVを書き出す" MinWidth="112" />
                                 </StackPanel>
                             </controls:SettingRow>
                             <controls:SettingRow Title="名簿CSVを新規データとして取り込む">
