@@ -104,11 +104,11 @@
                     <CornerRadius x:Key="ListViewItemCornerRadius">14</CornerRadius>
                     <ResourceDictionary.ThemeDictionaries>
                         <ResourceDictionary x:Key="Light">
-                            <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="{StaticResource MagiPrimaryColor}" />
+                            <!-- 共有のブラシそのものを指す＝切り替えの直後に前の塗りが残っていても、HighContrast.cs が色を変えれば追う。 -->
+                            <StaticResource x:Key="ListViewItemBackgroundSelected" ResourceKey="MagiPrimaryBrush" />
                             <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="{StaticResource SystemAccentColorDark1}" />
                             <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="{StaticResource SystemAccentColorDark2}" />
                         </ResourceDictionary>
-                        <!-- 無いと、ハイコントラストでも上の Light が使われる。 -->
                         <ResourceDictionary x:Key="HighContrast">
                             <StaticResource x:Key="ListViewItemBackgroundSelected" ResourceKey="MagiPrimaryBrush" />
                             <StaticResource x:Key="ListViewItemBackgroundSelectedPointerOver" ResourceKey="MagiPrimaryBrush" />
