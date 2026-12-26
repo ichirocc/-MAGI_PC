@@ -22,82 +22,103 @@
 // - c3RunMode=true 固定（Evaluator の既定と同じ。非forbidden 単一シフト連は run-deficit）。
 
 // ===== TOC（自動生成: tools/native/gen_toc.py。コード改修時は再実行して更新） =====
-//  L  103  fn     jround
-//  L  105  struct C1r
-//  L  106  struct C2r
-//  L  107  struct C41r
-//  L  108  struct C42r
-//  L  114  fn     c42PairCount
-//  L  117  struct C3r
-//  L  118  struct C3wr
-//  L  121  struct SoftW
-//  L  123  struct MagiProblem
-//  L  220  fn     consIndicesValidN
-//  L  253  fn     weeklyDevOfBucket
-//  L  266  fn     fairDevOfBucket
-//  L  311  fn     rowDeficit
-//  L  328  fn     c3check
-//  L  364  fn     fullEvalParts
-//  L  577  const  SCORE_HARD_UNIT
-//  L  580  const  ACCEPT_REJECT_DELTA
-//  L  582  fn     fullEvalCombined
-//  L  593  struct SaChunk
-//  L  952  fn     wishLockedN
-//  L  959  fn     lockToN
-//  L  965  fn     runSaChunk
-//  L 1101  struct LahcState
-//  L 1120  fn     runLahcChunk
-//  L 1247  fn     collectViolationCells
-//  L 1351  struct GlsPenaltyN
-//  L 1396  fn     glsAcceptN
-//  L 1414  fn     rnInt
-//  L 1422  fn     weeklyMarginalN
-//  L 1440  fn     fairMarginalN
-//  L 1455  fn     reservoirTieN
-//  L 1469  fn     staffCountPenaltyAtN
-//  L 1480  fn     randomAllowedCellN
-//  L 1493  fn     destroyRepairDayAtN
-//  L 1568  fn     destroyRepairStaffAtN
-//  L 1627  fn     destroyRepairViolationsN
-//  L 1673  struct Fix
-//  L 1675  fn     findCovOFixN
-//  L 1702  fn     findC2FixN
-//  L 1719  fn     findRangeLowFixN
-//  L 1743  fn     findRangeHighFixN
-//  L 1774  fn     findC41FamFixN
-//  L 1807  fn     findC3WantFixN
-//  L 1837  fn     findAptFixN
-//  L 1869  fn     findTargetedFixN
-//  L 1894  fn     coverageShortageCostN
-//  L 1902  fn     bestStaffForCoverageN
-//  L 1917  fn     hf67HardRepairN
-//  L 2003  fn     rouletteSelectN
-//  L 2011  fn     thompsonSelectN
-//  L 2025  fn     greatDelugeLevelN
-//  L 2034  struct AlnsState
-//  L 2077  fn     runAlnsChunk
-//  L 2278  struct PolishState
-//  L 2301  fn     polishAcceptN
-//  L 2311  fn     runPolishChunk
-//  L 2426  fn     readIntArray
-//  L 2437  JNI    nativeAbiVersion
-//  L 2444  JNI    nativeAlnsCreate
-//  L 2458  JNI    nativeAlnsDestroy
-//  L 2464  JNI    nativeAlnsChunk
-//  L 2478  JNI    nativeAlnsRead
-//  L 2490  JNI    nativePolishCreate
-//  L 2503  JNI    nativePolishDestroy
-//  L 2509  JNI    nativePolishChunk
-//  L 2522  JNI    nativePolishRead
-//  L 2534  JNI    nativeLahcCreate
-//  L 2547  JNI    nativeLahcDestroy
-//  L 2553  JNI    nativeLahcChunk
-//  L 2566  JNI    nativeLahcRead
-//  L 2580  JNI    nativeSaChunk
-//  L 2610  JNI    nativeCreateProblem
-//  L 2786  JNI    nativeSetSoftWeights
-//  L 2797  JNI    nativeDestroyProblem
-//  L 2803  JNI    nativeFullEval
+//  L  126  fn     jround
+//  L  128  struct C1r
+//  L  129  struct C2r
+//  L  130  struct C41r
+//  L  131  struct C42r
+//  L  137  fn     c42PairCount
+//  L  140  struct C3r
+//  L  141  struct C3wr
+//  L  142  struct GapR
+//  L  144  struct FreeDayR
+//  L  146  struct AllHandsR
+//  L  149  struct SoftW
+//  L  151  struct MagiProblem
+//  L  268  fn     consIndicesValidN
+//  L  301  fn     weeklyDevOfBucket
+//  L  314  fn     fairDevOfBucket
+//  L  374  fn     rowDeficit
+//  L  391  fn     rowDeficitBitsN
+//  L  406  fn     c3MatchAt
+//  L  410  fn     c3Covers
+//  L  411  fn     c3WantFires
+//  L  420  fn     c3CoverMask
+//  L  427  fn     c3check
+//  L  457  struct C1Acc
+//  L  462  fn     c1CostN
+//  L  476  fn     freeDayDeficitN
+//  L  487  fn     allHandsDeficitN
+//  L  502  fn     gapDeficitN
+//  L  517  fn     fullEvalParts
+//  L  743  const  SCORE_HARD_UNIT
+//  L  746  const  ACCEPT_REJECT_DELTA
+//  L  748  fn     fullEvalCombined
+//  L  759  struct SaChunk
+//  L 1179  fn     wishLockedN
+//  L 1186  fn     lockToN
+//  L 1192  fn     runSaChunk
+//  L 1329  struct LahcState
+//  L 1348  fn     runLahcChunk
+//  L 1475  fn     collectRuleCellsScalar
+//  L 1559  fn     collectRuleCellsBits
+//  L 1636  fn     collectViolationCells
+//  L 1662  struct GlsPenaltyN
+//  L 1707  fn     glsAcceptN
+//  L 1725  fn     rnInt
+//  L 1733  fn     weeklyMarginalN
+//  L 1753  fn     fairMarginalN
+//  L 1771  fn     reservoirTieN
+//  L 1785  fn     staffCountPenaltyAtN
+//  L 1796  fn     randomAllowedCellN
+//  L 1809  fn     destroyRepairDayAtN
+//  L 1888  fn     destroyRepairStaffAtN
+//  L 1947  fn     destroyRepairViolationsN
+//  L 1998  struct Fix
+//  L 2000  fn     findCovOFixN
+//  L 2027  fn     findC2FixN
+//  L 2044  fn     findRangeLowFixN
+//  L 2068  fn     findRangeHighFixN
+//  L 2099  fn     findC41FamFixN
+//  L 2132  fn     findC3WantFixN
+//  L 2162  fn     findAptFixN
+//  L 2194  fn     findTargetedFixN
+//  L 2219  fn     coverageShortageCostN
+//  L 2227  fn     bestStaffForCoverageN
+//  L 2242  fn     hf67HardRepairN
+//  L 2328  fn     rouletteSelectN
+//  L 2336  fn     thompsonSelectN
+//  L 2350  fn     greatDelugeLevelN
+//  L 2359  struct AlnsState
+//  L 2402  fn     runAlnsChunk
+//  L 2592  struct PolishState
+//  L 2630  fn     polishAcceptN
+//  L 2640  fn     runPolishChunk
+//  L 2754  struct JavaLcgN
+//  L 2768  struct MembraneCellN
+//  L 2828  fn     readIntArray
+//  L 2839  JNI    nativeAbiVersion
+//  L 2845  JNI    nativeMembraneCreate
+//  L 2858  JNI    nativeMembraneDestroy
+//  L 2864  JNI    nativeMembraneRun
+//  L 2879  JNI    nativeMembraneRead
+//  L 2889  JNI    nativeAlnsCreate
+//  L 2903  JNI    nativeAlnsDestroy
+//  L 2909  JNI    nativeAlnsChunk
+//  L 2923  JNI    nativeAlnsRead
+//  L 2935  JNI    nativePolishCreate
+//  L 2949  JNI    nativePolishDestroy
+//  L 2955  JNI    nativePolishChunk
+//  L 2968  JNI    nativePolishRead
+//  L 2980  JNI    nativeLahcCreate
+//  L 2993  JNI    nativeLahcDestroy
+//  L 2999  JNI    nativeLahcChunk
+//  L 3012  JNI    nativeLahcRead
+//  L 3026  JNI    nativeSaChunk
+//  L 3056  JNI    nativeCreateProblem
+//  L 3285  JNI    nativeSetSoftWeights
+//  L 3300  JNI    nativeDestroyProblem
+//  L 3306  JNI    nativeFullEval
 // ===== TOC end =====
 
 namespace {
@@ -1449,18 +1470,10 @@ void runLahcChunk(LahcState& s, int iters, long long out[5]) {
 // ALNS チャンク(Stage8)の部品。violations セルは GLSキック/destroyRepairViolations の hint 用で
 // スコアには不使用（正しさは番兵が担保・hint はチェッカーの mark 位置へ忠実に移植）。
 
-// UnifiedViolationChecker の violations マップ（セル着色）のキー集合と同じセルを列挙する。
-// 対象8族: c1(違反窓ランの先頭)・c42/c42s(ペア両セル)・c3×4(単一連=run先頭/非forbidden窓=先頭/
-// forbidden=パターン全セル)・pref・groupViol。countViolations/needViolations 系はループ内未使用のため対象外。
-void collectViolationCells(const MagiProblem& p, const int* a, std::vector<int>& out) {
-    const int S = p.S, T = p.T, K = p.K;
-    out.clear();
-    std::vector<uint8_t> seen((size_t)S * T, 0);
-    auto markCell = [&](int i, int j) {
-        if (i < 0 || i >= S || j < 0 || j >= T) return;
-        size_t x = (size_t)i * T + j;
-        if (!seen[x]) { seen[x] = 1; out.push_back((int)x); }
-    };
+// 規則の違反セル（c1・c42/c42s・c3×4）を markCell へ渡す。64 名・64 日を超える盤面用（下のビット版と同じセルを同じ順）。
+template <typename Mark>
+void collectRuleCellsScalar(const MagiProblem& p, const int* a, Mark markCell) {
+    const int S = p.S, T = p.T;
     // c1: canDo ガード＋違反窓ランの先頭セル
     for (const auto& c : p.cons1) {
         for (int i = 0; i < S; i++) {
@@ -1539,6 +1552,98 @@ void collectViolationCells(const MagiProblem& p, const int* a, std::vector<int>&
     c3Cells(p.cons3n, true);
     c3Cells(p.cons3m, false);
     c3Cells(p.cons3mn, true);
+}
+
+// 上のビット版。セルを渡す順も同じ＝GLS の同点の決まり方と修復の抽選が変わらない（host_parity_bench が照合する）。
+template <typename Mark>
+void collectRuleCellsBits(const MagiProblem& p, const int* a, Mark markCell) {
+    const int S = p.S, T = p.T, K = p.K;
+    std::vector<uint64_t> rm((size_t)S * K, 0ULL), dm((size_t)T * K, 0ULL);   // 職員×シフトの日集合／日×シフトの職員集合
+    for (int i = 0; i < S; i++) for (int j = 0; j < T; j++) {
+        const int k = a[(size_t)i * T + j];
+        if (k >= 0 && k < K) { rm[(size_t)i * K + k] |= 1ULL << j; dm[(size_t)j * K + k] |= 1ULL << i; }
+    }
+    auto low = [](int n) { return n >= 64 ? ~0ULL : (1ULL << n) - 1ULL; };
+    auto inK = [&](int k) { return k >= 0 && k < K; };
+    for (const auto& c : p.cons1) {
+        const uint64_t win = low(c.d1);
+        for (int i = 0; i < S; i++) {
+            if (!p.c1On(i, c.si)) continue;
+            const uint64_t m = inK(c.si) ? rm[(size_t)i * K + c.si] : 0ULL;
+            bool prevViol = false;
+            for (int j = 0; j <= T - c.d1; j++) {
+                const bool viol = __builtin_popcountll((m >> j) & win) < c.d2;
+                if (viol && !prevViol) markCell(i, j);
+                prevViol = viol;
+            }
+        }
+    }
+    auto pairCells = [&](const std::vector<C42r>& list, const std::vector<int>& grp) {
+        for (const auto& c : list) {
+            if (!inK(c.s1) || !inK(c.s2)) continue;
+            uint64_t g1 = 0, g2 = 0;
+            for (int i = 0; i < S; i++) { if (grp[i] == c.g1) g1 |= 1ULL << i; if (grp[i] == c.g2) g2 |= 1ULL << i; }
+            const bool sameSet = (c.g1 == c.g2 && c.s1 == c.s2);
+            for (int j = 0; j < T; j++) {
+                const uint64_t l = dm[(size_t)j * K + c.s1] & g1, r = dm[(size_t)j * K + c.s2] & g2;
+                if (!(sameSet ? __builtin_popcountll(l) >= 2 : (l != 0 && r != 0))) continue;
+                for (uint64_t m = l | r; m != 0; m &= m - 1) markCell(__builtin_ctzll(m), j);
+            }
+        }
+    };
+    pairCells(p.cons42, p.sgrp);
+    pairCells(p.cons42s, p.ssk);
+    // 並び seq が日 j から始まって完成する j の集合。盤面に現れないシフトを含む並びは空。
+    auto fullMask = [&](int i, const std::vector<int>& seq) {
+        uint64_t full = low(T);
+        for (size_t l = 0; l < seq.size() && full != 0; l++) full &= inK(seq[l]) ? rm[(size_t)i * K + seq[l]] >> l : 0ULL;
+        return full;
+    };
+    auto c3Cells = [&](const std::vector<C3r>& list, bool forbidden) {
+        for (const auto& c : list) {
+            const int D = (int)c.seq.size();
+            if (D == 0 || D > T || !inK(c.seq[0])) continue;
+            const int first = c.seq[0];
+            for (int i = 0; i < S; i++) {
+                uint64_t m = rm[(size_t)i * K + first];
+                if (m == 0) continue;
+                if (!forbidden && c.singleRun) {
+                    for (uint64_t st = m & ~(m << 1); st != 0; st &= st - 1) {
+                        const int j = __builtin_ctzll(st);
+                        const uint64_t rest = ~(m >> j);
+                        if ((rest == 0 ? 64 - j : __builtin_ctzll(rest)) < D) markCell(i, j);
+                    }
+                    continue;
+                }
+                if (forbidden) {
+                    for (uint64_t f = fullMask(i, c.seq); f != 0; f &= f - 1) for (int l = 0; l < D; l++) markCell(i, __builtin_ctzll(f) + l);
+                    continue;
+                }
+                for (const auto& q : list) if (c3Covers(q, first) && (int)q.seq.size() <= T) m &= ~c3CoverMask(fullMask(i, q.seq), (int)q.seq.size());
+                for (m &= low(T - D + 1); m != 0; m &= m - 1) markCell(i, __builtin_ctzll(m));
+            }
+        }
+    };
+    c3Cells(p.cons3, false);
+    c3Cells(p.cons3n, true);
+    c3Cells(p.cons3m, false);
+    c3Cells(p.cons3mn, true);
+}
+
+// UnifiedViolationChecker の violations マップ（セル着色）のキー集合と同じセルを列挙する。
+// 対象8族: c1(違反窓ランの先頭)・c42/c42s(ペア両セル)・c3×4(単一連=run先頭/非forbidden窓=先頭/
+// forbidden=パターン全セル)・pref・groupViol。countViolations/needViolations 系はループ内未使用のため対象外。
+void collectViolationCells(const MagiProblem& p, const int* a, std::vector<int>& out) {
+    const int S = p.S, T = p.T, K = p.K;
+    out.clear();
+    std::vector<uint8_t> seen((size_t)S * T, 0);
+    auto markCell = [&](int i, int j) {
+        if (i < 0 || i >= S || j < 0 || j >= T) return;
+        size_t x = (size_t)i * T + j;
+        if (!seen[x]) { seen[x] = 1; out.push_back((int)x); }
+    };
+    if (S <= 64 && T <= 64) collectRuleCellsBits(p, a, markCell);
+    else collectRuleCellsScalar(p, a, markCell);
     // pref（実現可能な希望の未充足）と groupViol（担当外割当）
     for (int i = 0; i < S; i++) {
         const int* row = a + (size_t)i * T;
@@ -1838,31 +1943,29 @@ void destroyRepairStaffAtN(const MagiProblem& p, int* a, int i, std::mt19937_64&
 
 // destroyRepairViolations: 違反セル(hint)から最大8セルを marginal soft 最小の担当可シフトへ再割当。
 // [3.409.22] 費用は 個人回数(low/high/apt) + weekly + fair、同点は reservoir 抽選＝Kotlin と同式。
-//   兄弟2関数（Day/Staff）と違い、ここは wd/counts を **repeat ごとに再構築**する
-//   （Kotlin も同じ＝件数が最大8回に限られるため毎回の再走査を許容している）。
+//   counts は最初に 1 回だけ数え、書き換えたセルの分だけ直す。wd は選んだ職員の行だけなので毎回数える。
 void destroyRepairViolationsN(const MagiProblem& p, int* a, const std::vector<int>& cells, std::mt19937_64& rng) {
     const int S = p.S, T = p.T, K = p.K;
     if (cells.empty()) { randomAllowedCellN(p, a, rng); return; }
     int reps = (int)cells.size() < 8 ? (int)cells.size() : 8;
+    std::vector<int> counts((size_t)S * K, 0);
+    for (int s2 = 0; s2 < S; s2++) for (int jj = 0; jj < T; jj++) {
+        int k2 = a[(size_t)s2 * T + jj];
+        if (k2 >= 0 && k2 < K) counts[(size_t)s2 * K + k2]++;
+    }
+    std::vector<int> wd((size_t)K * 7, 0);
     for (int r = 0; r < reps; r++) {
         int flat = cells[rnInt(rng, (int)cells.size())];
         int i = flat / T, j = flat % T;
         if (i < 0 || i >= p.S || j < 0 || j >= T || wishLockedN(p, i, j)) continue;
         const auto& allowed = p.allowed[i];
         if (allowed.empty()) continue;
-        std::vector<int> cntI(K, 0);
-        for (int jj = 0; jj < T; jj++) { int k = a[(size_t)i * T + jj]; if (k >= 0 && k < K) cntI[k]++; }
-        std::vector<int> wd((size_t)K * 7, 0);
+        const int* cntI = &counts[(size_t)i * K];
+        std::fill(wd.begin(), wd.end(), 0);
         for (int jj = 0; jj < T; jj++) {
             int k2 = a[(size_t)i * T + jj];
             if (k2 >= 0 && k2 < K) wd[(size_t)k2 * 7 + (size_t)((p.dow0 + jj) % 7)]++;
         }
-        std::vector<int> counts((size_t)S * K, 0);
-        for (int s2 = 0; s2 < S; s2++)
-            for (int jj = 0; jj < T; jj++) {
-                int k2 = a[(size_t)s2 * T + jj];
-                if (k2 >= 0 && k2 < K) counts[(size_t)s2 * K + k2]++;
-            }
         const int bucket = (p.dow0 + j) % 7;
         int old = a[(size_t)i * T + j];
         int bestK = old;
@@ -1882,7 +1985,11 @@ void destroyRepairViolationsN(const MagiProblem& p, int* a, const std::vector<in
             if (delta < bestDelta) { bestDelta = delta; bestK = k; tied = 1; }
             else if (delta == bestDelta) { tied++; if (reservoirTieN(tied, rng)) bestK = k; }
         }
-        if (bestK != old) a[(size_t)i * T + j] = bestK;
+        if (bestK != old) {
+            a[(size_t)i * T + j] = bestK;
+            if (old >= 0 && old < K) counts[(size_t)i * K + old]--;
+            counts[(size_t)i * K + bestK]++;
+        }
     }
 }
 
