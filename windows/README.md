@@ -332,6 +332,7 @@ SAC を切るしかない: Windows セキュリティ →「アプリとブラ�
 入っておらず、この症状で無言終了していた。同日以降に生成した setup.exe（run 33899674768 以降）を入れ直すこと。
 
 ## レビュー対応の記録
+- 2026-12-26（C++ の照合の検査の写しを Android 3.727.185 に、アプリは不変）: [Issue 86](https://github.com/ichirocc/-MAGI_PC/issues/86)。`app/src/main/cpp/`・`tools/native/`・`app/src/test/resources/` は Android 3.653.0 で止まり、その後の 3 つの違反（シフトの間隔・指定シフト以外の日・全員がそろう日）と、変わった重み・数え方を照合していなかった。CP-SAT の C++（`magi_cpsat.h`・`magi_cpsat_jni.inc`）は `magi_native.cpp` が読み込むので一緒に置いた（この検査では使わない）。写しがまた古くならないよう、C# の検査の `Fixtures` と同じ名前のファイルを突き合わせる段を `native-parity.yml` に足した。手元の検証: 自己テスト 8 件、期待値 5 件一致、約 649 万手で不一致 0、TSAN も不一致 0。
 - 2026-12-26（文書だけ、アプリは不変）: 利用者「次」（[Issue 86](https://github.com/ichirocc/-MAGI_PC/issues/86) の「文書の古い記述」）。リポジトリの表紙を Windows 版の案内に書き直し（Android 版の表紙の写しは `docs/archive/android_readme_snapshot.md`）、この文書の今と違う行を直した。日付つきの記録は消さず、〔2026-12-26 追記〕を足した。
 - 2026-12-26（作成が終わったときの知らせ、計算は不変）: [Issue 86](https://github.com/ichirocc/-MAGI_PC/issues/86) の「決めてから」の 1 つ。作成（前景・バックグラウンド）が終わったとき、ほかの画面を見ていれば、タスクバーのボタンを光らせ、Windows の通知を出す（`RunDoneNotifier`、文は Android の完了通知と同じ `CompletedText.NotifyDoneLines`）。代行が直している間は待ち、最後の件数を言う（`MagiViewModel.RunDone.cs`）。作れなかったときも知らせる。利用者が止めたときは出さない。通知を出せない PC でも光らせるほうは残る。`ui-shots.ps1` は窓を最小化して作成を終わらせ、知らせを出せたかを記録で確かめる（1280x720 だけ）。
 - 2026-12-26（Android 3.727.185 の同期、計算・採点・重み・判定・保存の形は不変）: 利用者「スマホ版の画面とオブジェクトとダイアログと小さい画面の整理整頓と断捨離する」「全部進める（A〜E）」。機能は減らさず、置き場所と重なりだけを直した。
@@ -1704,4 +1705,4 @@ SAC を切るしかない: Windows セキュリティ →「アプリとブラ�
 （Android/ARM上のJNIオーバーヘッド対策であり、Windows デスクトップでは純粋なマネージドC#で
 十分な可能性が高い。ネイティブ層の要否はフェーズ5終盤の粗いタイミング計測後、証拠が出てから
 プロファイラで検討する）。直下の `app/src/main/cpp/magi_native.cpp`・`tools/native/`・`app/src/test/resources/` は native-parity 専用の
-Android の写しで、Android と同日に byte 一致で同期する（2026-09-25 の記録）。〔2026-12-26 追記: 写しは Android 3.653.0（10 月 9 日）で止まっている。C# の検査は新しい期待値を使うので計算には影響しない（Issue 86）〕
+Android の写しで、Android と同日に byte 一致で同期する（2026-09-25 の記録）。〔2026-12-26: Android 3.727.185 まで写した。C# の検査の写しと違えば `native-parity.yml` が止まる〕

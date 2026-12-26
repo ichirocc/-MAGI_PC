@@ -104,6 +104,20 @@ static bool loadFlat(const char* path, MagiProblem& p, std::vector<int>& board) 
     n = rd(); for (int c = 0; c < n; c++) { int g = rd(), s = rd(), l = rd(), u = rd(); p.cons41s.push_back({g, s, l, u}); }
     n = rd(); for (int c = 0; c < n; c++) { int g1 = rd(), s1 = rd(), g2 = rd(), s2 = rd(); p.cons42s.push_back({g1, s1, g2, s2}); }
     n = rd(); for (int c = 0; c < n; c++) { int x = rd(), y = rd(); p.cons3w.push_back({x, y}); }
+    // シフトの間隔 [n,(si,days)*]（3.727.109。古いファイルには無い）。
+    if (ix < cons.size()) { n = rd(); for (int c = 0; c < n; c++) { int si = rd(), d = rd(); p.consGap.push_back({si, d}); } }
+    // 指定シフト以外の日 [n,(g,nx,x*,nw,(a,b,req)*)*]（3.727.146。古いファイルには無い）。
+    if (ix < cons.size()) { n = rd(); for (int c = 0; c < n; c++) {
+        FreeDayR f; f.g = rd(); f.banned.assign((size_t)K, 0);
+        int nx = rd(); for (int q = 0; q < nx; q++) f.banned[(size_t)rd()] = 1;
+        int nw = rd(); for (int q = 0; q < 3 * nw; q++) f.wins.push_back(rd());
+        p.consFreeDay.push_back(std::move(f)); } }
+    // 全員がそろう日 [n,(g,nx,x*,nw,(a,b,req)*)*]（3.727.156。古いファイルには無い）。
+    if (ix < cons.size()) { n = rd(); for (int c = 0; c < n; c++) {
+        AllHandsR f; f.g = rd(); f.banned.assign((size_t)K, 0);
+        int nx = rd(); for (int q = 0; q < nx; q++) f.banned[(size_t)rd()] = 1;
+        int nw = rd(); for (int q = 0; q < 3 * nw; q++) f.wins.push_back(rd());
+        p.consAllHands.push_back(std::move(f)); } }
     size_t cx = 0;
     auto rdc = [&]() { return c3[cx++]; };
     for (std::vector<C3r>* fam : {&p.cons3, &p.cons3n, &p.cons3m, &p.cons3mn}) {
@@ -201,10 +215,25 @@ static MagiProblem buildProblem(int S, int T, int K, int G, uint64_t seed, bool 
     for (int c = 0; c < ri(1, 2); c++) p.cons3mn.push_back(mkC3({ri(1, K - 1), 0}));
     // [3.542.0] 希望の前日に禁止: 希望に多いシフトを起点に 1〜3 行（wish は上で ~10% 埋め済み＝実際に ban セルが生える）。
     for (int c = 0; c < ri(1, 3); c++) p.cons3w.push_back({ri(0, K - 1), ri(0, K - 1)});
+    for (int c = 0; c < ri(0, 2); c++) p.consGap.push_back({ri(0, K - 1), ri(2, 7)});
+    for (int c = 0; c < ri(0, 2); c++) {
+        FreeDayR f; f.g = ri(0, G - 1); f.banned.assign((size_t)K, 0);
+        for (int q = 0; q < ri(1, 3); q++) f.banned[(size_t)ri(0, K - 1)] = 1;
+        for (int a = 0; a < T; a += 7) { const int b = std::min(T - 1, a + 6); f.wins.push_back(a); f.wins.push_back(b); f.wins.push_back(std::min(ri(1, 4), b - a + 1)); }
+        p.consFreeDay.push_back(std::move(f));
+    }
+    for (int c = 0; c < ri(0, 2); c++) {
+        AllHandsR f; f.g = ri(0, G - 1); f.banned.assign((size_t)K, 0);
+        for (int q = 0; q < ri(1, 2); q++) f.banned[(size_t)ri(0, K - 1)] = 1;
+        for (int a = 0; a < T; a += 7) { const int b = std::min(T - 1, a + 6); f.wins.push_back(a); f.wins.push_back(b); f.wins.push_back(std::min(ri(1, 2), b - a + 1)); }
+        p.consAllHands.push_back(std::move(f));
+    }
     // [c3 窓マッチのビット化(3.174.0)を明示的に踏む] 多シフト D>=3 の非forbidden/forbidden を追加。
     //   これらは singleRun=false の窓マッチ経路＝新しい popcount パスの主対象。
     if (K >= 4) {
         p.cons3.push_back(mkC3({ri(1, K - 1), ri(1, K - 1), ri(1, K - 1)}));                       // 非forbidden 多シフト D=3
+        // 同じシフトで始まる長さ違いの推奨の並び（完成した窓の中を互いに数えない）
+        { int x = ri(1, K - 1), y = ri(0, K - 1); p.cons3m.push_back(mkC3({x, x, y})); p.cons3m.push_back(mkC3({x, x, x, y})); p.cons3m.push_back(mkC3({x, y})); }
         p.cons3mn.push_back(mkC3({ri(1, K - 1), ri(1, K - 1), ri(1, K - 1), ri(1, K - 1)}));       // forbidden 多シフト D=4
     }
     finalizeProblem(p);
@@ -456,6 +485,11 @@ static int runExtBanTest() {
             for (int i = 0; i < p.S; i++) for (int j = 0; j < p.T; j++) {
                 size_t x = (size_t)i * p.T + j;
                 if (bd[x] != board[x] && p.extBanned(i, j, bd[x])) {
+                    // 置けるシフトがどれも禁止のセルは逃げ先が無い＝埋めシフトのまま残してよい（Kotlin の「全部禁止なら従来の値」）。
+                    //   置けるシフトから目安 0 を外した（3.727.92）ので、合成データのランダムな目安 0 でこの形が出る。
+                    bool escape = false;
+                    for (int k : p.allowed[i]) if (!p.extBanned(i, j, k)) { escape = true; break; }
+                    if (!escape) continue;
                     printf("EXTBAN-TEST FAIL: %s が禁止を置いた (%d,%d)->%d\n", who, i, j, bd[x]); return false;
                 }
             }
@@ -495,6 +529,90 @@ static int runExtBanTest() {
     }
     if (failures == 0 && moved == 0) { printf("EXTBAN-TEST FAIL: SA が 1 セルも動かさず検証が空振り\n"); failures++; }
     printf("EXTBAN-TEST: %s (moved=%d)\n", failures == 0 ? "OK" : "FAILED", moved);
+    return failures;
+}
+
+// 入口修復の埋めシフト（hf67HardRepairN の hf66 段）が Kotlin HardRepairCore.hf66DataHardening と同じ盤面を返すこと。
+//   期待盤面は Kotlin ZeroCapExclusionTest.entryHardeningMatchesNativeFixture と同じ値（同じフィクスチャを両側で固定）。
+//   0=D, 1=N, 2=休（休が先頭でない）。G0={D,N,休}, G1={D,N}（休を担当しない）。s1 は N の上限 0、(1,1) は N を希望。
+static int runHf66FillTest() {
+    MagiProblem p;
+    p.S = 3; p.T = 4; p.K = 3; p.G = 2; p.restIdx = 2; p.dow0 = 0; p.use2 = false;
+    p.sgrp = {0, 0, 1}; p.ssk.assign(p.S, -1);
+    p.bucket = {{0, 1, 2}, {0, 1}};
+    p.canDo.assign((size_t)p.S * p.K, 0);
+    for (int i = 0; i < p.S; i++) for (int k : p.bucket[p.sgrp[i]]) p.canDo[(size_t)i * p.K + k] = 1;
+    p.wish.assign((size_t)p.S * p.T, -1);
+    p.wish[(size_t)1 * p.T + 1] = 1;
+    p.need1.assign((size_t)p.K * p.T, -1); p.need2.assign((size_t)p.K * p.T, -1);
+    p.rangeLo.assign((size_t)p.S * p.K, INT32_MIN); p.rangeHi.assign((size_t)p.S * p.K, INT32_MAX);
+    p.apt.assign((size_t)p.S * p.K, -1);
+    p.rangeLo[(size_t)1 * p.K + 1] = 0; p.rangeHi[(size_t)1 * p.K + 1] = 0;
+    finalizeProblem(p);
+    std::vector<int> a = {-1, 0, 1, 2,   1, 1, 0, 2,   2, 1, -1, 0};
+    const std::vector<int> want = {2, 0, 1, 2,   2, 1, 0, 2,   0, 1, 0, 0};
+    std::mt19937_64 rng(1);
+    hf67HardRepairN(p, a.data(), rng);
+    int failures = a == want ? 0 : 1;
+    if (failures) {
+        printf("HF66-TEST FAIL: got");
+        for (int x : a) printf(" %d", x);
+        printf("\n");
+    }
+    printf("HF66-TEST: %s\n", failures == 0 ? "OK" : "FAILED");
+    return failures;
+}
+
+// ALNS の copy 系が拡張希望の禁止で捨てた候補は、受理も学習（reward・lamUpdate・curAug）もしない（Kotlin の extBad と同じ）。
+//   1 セルだけの盤面に担当外の値を置き、置けるシフトを全部禁止にする＝入口修復は必ず禁止を置き、候補は必ず捨てられる。
+// 膜の細胞 LNS の乱数 JavaLcgN が java.util.Random と同じ列か（既知の値は Kotlin JavaLcgTest.knownValuesForTheNativePort と同じ）。
+static int runJavaLcgTest() {
+    JavaLcgN r{(12345ULL ^ JavaLcgN::MUL) & JavaLcgN::MASK};
+    const int want100[5] = {51, 80, 41, 28, 55}, want4[5] = {0, 1, 0, 0, 0};
+    int failures = 0;
+    for (int x = 0; x < 5; x++) if (r.nextInt(100) != want100[x]) failures++;
+    for (int x = 0; x < 5; x++) if (r.nextInt(4) != want4[x]) failures++;
+    double d = r.nextDouble(); long long bits; std::memcpy(&bits, &d, sizeof bits);
+    if (bits != 4599960723077926490LL) failures++;
+    if (r.nextInt(1000000007) != 962239390) failures++;
+    printf("JAVA-LCG: %s\n", failures ? "FAIL" : "OK");
+    return failures;
+}
+
+static int runAlnsBanDiscardTest() {
+    MagiProblem p;
+    p.S = 1; p.T = 1; p.K = 3; p.G = 1; p.restIdx = 0; p.dow0 = 0; p.use2 = false;
+    p.sgrp = {0}; p.ssk = {-1};
+    p.bucket = {{0, 1}};
+    p.canDo = {1, 1, 0};
+    p.wish = {-1};
+    p.need1.assign((size_t)p.K * p.T, -1); p.need2.assign((size_t)p.K * p.T, -1);
+    p.rangeLo.assign((size_t)p.S * p.K, INT32_MIN); p.rangeHi.assign((size_t)p.S * p.K, INT32_MAX);
+    p.apt.assign((size_t)p.S * p.K, -1);
+    p.extBan = {1, 1, 0};
+    finalizeProblem(p);
+    const std::vector<int> board = {2};
+    int failures = 0, armed = 0;
+    AlnsState s(p, board.data(), 77, 2, 0, 1.0);
+    for (int k = 3; k < 7; k++) s.opW[k] = 0.0;
+    const double lamAcc0 = s.lamAcc, lamTemp0 = s.lamTemp;
+    for (int t = 0; t < 40; t++) {
+        s.itersRestart = 0;   // 毎回 hf67 を通す
+        long long o6[6];
+        runAlnsChunk(s, 1, 0.5, o6);
+        if (o6[0] != 0) { printf("ALNS-BAN-TEST FAIL: 自己整合 status=%lld\n", o6[0]); failures++; break; }
+    }
+    for (int k = 0; k < 3; k++) {
+        armed += s.opCnt[k];
+        if (std::fabs(s.opScore[k] - 0.2 * s.opCnt[k]) > 1e-9) {
+            printf("ALNS-BAN-TEST FAIL: op%d が捨てた候補に既定外の reward (score=%.2f, cnt=%d)\n", k, s.opScore[k], s.opCnt[k]); failures++;
+        }
+    }
+    if (s.st.a[0] != 2) { printf("ALNS-BAN-TEST FAIL: 捨てた候補が盤面に残った (%d)\n", s.st.a[0]); failures++; }
+    if (s.lamAcc != lamAcc0 || s.lamTemp != lamTemp0) { printf("ALNS-BAN-TEST FAIL: 捨てた候補で lamUpdate した\n"); failures++; }
+    if (s.curAug != 0.0) { printf("ALNS-BAN-TEST FAIL: 捨てた候補で curAug が動いた (%.3f)\n", s.curAug); failures++; }
+    if (armed == 0) { printf("ALNS-BAN-TEST FAIL: copy 系が 1 回も選ばれず空振り\n"); failures++; }
+    printf("ALNS-BAN-TEST: %s (copy=%d)\n", failures == 0 ? "OK" : "FAILED", armed);
     return failures;
 }
 
@@ -636,7 +754,7 @@ static int runMarginalCostTest() {
         std::vector<int> countsCopy = counts;
 
         const int bucket = (p.dow0 + j) % 7;
-        long long mWeekly = weeklyMarginalN(wd.data(), p.K, bucket, oldK, newK);
+        long long mWeekly = weeklyMarginalN(wd.data(), p.K, bucket, oldK, newK, p.w.weekly);
         long long mFair = fairMarginalN(p, i, oldK, -1, counts)
                         + fairMarginalN(p, i, newK, 1, counts);
 
@@ -741,7 +859,9 @@ static int runMarginalCostTest() {
             for (int k = 0; k < q.K; k++) {
                 int sum = counts[k] + counts[(size_t)q.K + k];
                 long long tgt = jround((double)sum / 2.0);
-                d += (std::llabs((long long)counts[k] - tgt) + std::llabs((long long)counts[(size_t)q.K + k] - tgt)) * 5;
+                // [3.727.77] fair＝偏差の和＋最大の偏差（評価器の fairDevOfBucket と同式）。
+                const long long d0 = std::llabs((long long)counts[k] - tgt), d1 = std::llabs((long long)counts[(size_t)q.K + k] - tgt);
+                d += (d0 + d1 + std::max(d0, d1)) * 5;
             }
             return d;
         };
@@ -966,6 +1086,19 @@ int main(int argc, char** argv) {
             runParityLoop(p, noisy, "noisy", seed + 100, seed % 2 == 1, 40000, totalMoves, mismatches);
         }
     }
+    // [#50] 優先順位の方式（T1=200・T2=20・T3=1、Kotlin ObjectiveWeights の PRIORITY と同値）でも Δ と全体が一致すること。
+    for (const Dim& d : dims) {
+        for (uint64_t seed = 1; seed <= 2; seed++) {
+            MagiProblem p = buildProblem(d.S, d.T, d.K, d.G, seed * 7919ULL, d.use2);
+            SoftW& w = p.w;
+            w.low = w.c1 = w.high = w.c3mn = 200;
+            w.c3 = w.c3m = w.c41 = w.c42 = w.c41s = w.c42s = 20;
+            w.apt = w.c2 = w.covO = w.weekly = w.fair = 1;
+            std::mt19937_64 rng(seed * 104729ULL);
+            std::vector<int> board = randomBoard(p, rng);
+            runParityLoop(p, board, "priority weights", seed, seed % 2 == 0, 40000, totalMoves, mismatches);
+        }
+    }
     printf("\nPARITY: %lld moves checked (scalar + bit-op paths), %lld mismatches\n", totalMoves, mismatches);
 
     // ---- benchmark: raw deltaApply throughput (apply only, no full recompute) ----
@@ -990,6 +1123,7 @@ int main(int argc, char** argv) {
     double bits   = benchOne(false);
     printf("BENCH deltaApply (10x31 K6): scalar %.2f M moves/s, bit-op %.2f M moves/s, speedup x%.2f\n",
            scalar / 1e6, bits / 1e6, bits / scalar);
-    int repairFail = runNeed2OnlyRepairTest() + runMarginalCostTest() + runConsIndexGuardTest() + runManualPinTest() + runExtBanTest();
+    int repairFail = runNeed2OnlyRepairTest() + runMarginalCostTest() + runConsIndexGuardTest() + runManualPinTest() + runExtBanTest()
+        + runHf66FillTest() + runAlnsBanDiscardTest() + runJavaLcgTest();
     return (mismatches == 0 && repairFail == 0) ? 0 : 1;
 }

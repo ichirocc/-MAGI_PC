@@ -17,7 +17,77 @@ Problem.kt の構築意味論と NativeEval.createHandle の平坦配列レイ�
 """
 import json
 import sys
-from datetime import date
+from datetime import date, timedelta
+import re
+import unicodedata
+
+
+def free_day_windows(period, start_date, t):
+    """Kotlin FreeDayRule.windows と同じ: 毎週・第N週（月曜始まり、1 週目は 1 日目を含む週）・D / D-D / M/D-M/D。読めなければ None。"""
+    if t <= 0:
+        return None
+    try:
+        start = date.fromisoformat(start_date)
+    except ValueError:
+        start = None
+    mon0 = (start.isoweekday() - 1) if start else 0
+
+    def week_of(j):
+        return (j + mon0) // 7 + 1
+
+    weeks = week_of(t - 1)
+
+    def week(n):
+        if not 1 <= n <= weeks:
+            return None
+        js = [j for j in range(t) if week_of(j) == n]
+        return (js[0], js[-1])
+
+    def day(s):
+        v = s.strip()
+        m = re.fullmatch(r"(\d{1,2})/(\d{1,2})", v)
+        if m:
+            if start is None:
+                return None
+            mo, d = int(m.group(1)), int(m.group(2))
+            for j in range(t):
+                x = start + timedelta(days=j)
+                if x.month == mo and x.day == d:
+                    return j
+            return None
+        if not v.isdigit():
+            return None
+        d = int(v)
+        if start is None:
+            return d - 1 if 0 <= d - 1 < t else None
+        for j in range(t):
+            if (start + timedelta(days=j)).day == d:
+                return j
+        return None
+
+    toks = [x for x in re.split(r"[,、，\s]+", period) if x]
+    if not toks:
+        return None
+    out = []
+    for raw in toks:
+        tok = unicodedata.normalize("NFKC", raw)
+        if tok == "毎週":
+            out += [week(n) for n in range(1, weeks + 1)]
+        elif re.fullmatch(r"第(\d+)週", tok):
+            w = week(int(re.search(r"\d+", tok).group()))
+            if w is None:
+                return None
+            out.append(w)
+        else:
+            parts = re.split(r"[-〜~～]", tok)
+            if len(parts) not in (1, 2):
+                return None
+            a = day(parts[0])
+            b = day(parts[1]) if len(parts) == 2 else a
+            if a is None or b is None or b < a:
+                return None
+            out.append((a, b))
+    return sorted(set(out))
 
 INT32_MIN = -2**31
 INT32_MAX = 2**31 - 1
@@ -273,6 +343,55 @@ def main():
             c3w.append((x, y))
     cons.append(len(c3w))
     for r in c3w:
+        cons.extend(r)
+    # [3.727.109] consGap: [n, (si, days)*]（Problem.consGap: 記号が解決でき日数が正の行だけ）
+    gap = []
+    for c in st.get("consGap", []):
+        si = shift_idx(c.get("shiftKigou", ""))
+        try:
+            d = int(str(c.get("days", "")).strip())
+        except ValueError:
+            d = 0
+        if si >= 0 and d > 0:
+            gap.append((si, d))
+    cons.append(len(gap))
+    for r in gap:
+        cons.extend(r)
+    # [3.727.146] consFreeDay: [n, (g, nx, x*, nw, (a, b, req)*)*]（Problem.consFreeDay: グループ・記号・期間が読め最低日数が正の行だけ）
+    fd = []
+    for c in st.get("consFreeDay", []):
+        g = group_idx(c.get("groupKigou", ""))
+        xs = [shift_idx(k) for k in c.get("shifts", [])]
+        try:
+            n = int(str(c.get("min", "")).strip())
+        except ValueError:
+            n = 0
+        wins = free_day_windows(c.get("period", ""), st["startDate"], T)
+        if g >= 0 and xs and all(x >= 0 for x in xs) and n > 0 and wins:
+            row = [g, len(set(xs))] + sorted(set(xs)) + [len(wins)]
+            for a, b in wins:
+                row += [a, b, min(n, b - a + 1)]
+            fd.append(row)
+    cons.append(len(fd))
+    for r in fd:
+        cons.extend(r)
+    # [3.727.156] consAllHands: 形は consFreeDay と同じ（日数の欄は "days"）
+    ah = []
+    for c in st.get("consAllHands", []):
+        g = group_idx(c.get("groupKigou", ""))
+        xs = [shift_idx(k) for k in c.get("shifts", [])]
+        try:
+            n = int(str(c.get("days", "")).strip())
+        except ValueError:
+            n = 0
+        wins = free_day_windows(c.get("period", ""), st["startDate"], T)
+        if g >= 0 and xs and all(x >= 0 for x in xs) and n > 0 and wins:
+            row = [g, len(set(xs))] + sorted(set(xs)) + [len(wins)]
+            for a, b in wins:
+                row += [a, b, min(n, b - a + 1)]
+            ah.append(row)
+    cons.append(len(ah))
+    for r in ah:
         cons.extend(r)
 
     # c3 blob: 各族 count, (len, seq...)*

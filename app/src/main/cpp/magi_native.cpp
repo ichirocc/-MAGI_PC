@@ -8,6 +8,8 @@
 #include <cstring>
 #include <random>
 #include <vector>
+#include <array>
+#include <climits>
 
 // [ネイティブ加速 Stage2] Evaluator.kt の忠実な C++ 移植（fullEvalParts 相当）。
 // Kotlin 実装が常に「正」: 実行時に Kotlin Evaluator と同一盤面で hard/soft を照合し
@@ -16,7 +18,7 @@
 //
 // 移植規約:
 // - 添字・番兵は Kotlin と同一（rangeLo/Hi の未設定 = INT32_MIN/INT32_MAX、apt/wish 未設定 = -1）。
-// - Java の Math.round(double) は floor(x+0.5)（half-up）。jround() で同一化。
+// - Java の Math.round(double) は最も近い整数（端数がちょうど 0.5 なら +∞ 側）。floor(x+0.5) は x+0.5 の丸めで 0.49999999999999994 を 1 にするので、jround() は端数で比べる。
 // - c3RunMode=true 固定（Evaluator の既定と同じ。非forbidden 単一シフト連は run-deficit）。
 
 // ===== TOC（自動生成: tools/native/gen_toc.py。コード改修時は再実行して更新） =====
@@ -26,81 +28,81 @@
 //  L  107  struct C41r
 //  L  108  struct C42r
 //  L  114  fn     c42PairCount
-//  L  119  fn     c2Amount
-//  L  123  fn     rangeDistance
-//  L  126  struct C3r
-//  L  127  struct C3wr
-//  L  129  struct MagiProblem
-//  L  221  fn     consIndicesValidN
-//  L  254  fn     weeklyDevOfBucket
-//  L  267  fn     fairDevOfBucket
-//  L  309  fn     rowDeficit
-//  L  326  fn     c3check
-//  L  362  fn     fullEvalParts
-//  L  569  const  SCORE_HARD_UNIT
-//  L  572  const  ACCEPT_REJECT_DELTA
-//  L  574  fn     fullEvalCombined
-//  L  585  struct SaChunk
-//  L  879  fn     wishLockedN
-//  L  886  fn     lockToN
-//  L  892  fn     runSaChunk
-//  L 1025  struct LahcState
-//  L 1044  fn     runLahcChunk
-//  L 1169  fn     collectViolationCells
-//  L 1272  struct GlsPenaltyN
-//  L 1317  fn     glsAcceptN
-//  L 1335  fn     rnInt
-//  L 1343  fn     weeklyMarginalN
-//  L 1361  fn     fairMarginalN
-//  L 1376  fn     reservoirTieN
-//  L 1390  fn     staffCountPenaltyAtN
-//  L 1401  fn     randomAllowedCellN
-//  L 1412  fn     destroyRepairDayAtN
-//  L 1487  fn     destroyRepairStaffAtN
-//  L 1546  fn     destroyRepairViolationsN
-//  L 1592  struct Fix
-//  L 1594  fn     findCovOFixN
-//  L 1621  fn     findC2FixN
-//  L 1638  fn     findRangeLowFixN
-//  L 1662  fn     findRangeHighFixN
-//  L 1693  fn     findC41FamFixN
-//  L 1726  fn     findC3WantFixN
-//  L 1756  fn     findAptFixN
-//  L 1788  fn     findTargetedFixN
-//  L 1813  fn     coverageShortageCostN
-//  L 1821  fn     bestStaffForCoverageN
-//  L 1836  fn     hf67HardRepairN
-//  L 1911  fn     rouletteSelectN
-//  L 1919  fn     thompsonSelectN
-//  L 1933  fn     greatDelugeLevelN
-//  L 1942  struct AlnsState
-//  L 1985  fn     runAlnsChunk
-//  L 2182  struct PolishState
-//  L 2205  fn     polishAcceptN
-//  L 2215  fn     runPolishChunk
-//  L 2327  fn     readIntArray
-//  L 2338  JNI    nativeAbiVersion
-//  L 2345  JNI    nativeAlnsCreate
-//  L 2359  JNI    nativeAlnsDestroy
-//  L 2365  JNI    nativeAlnsChunk
-//  L 2379  JNI    nativeAlnsRead
-//  L 2391  JNI    nativePolishCreate
-//  L 2404  JNI    nativePolishDestroy
-//  L 2410  JNI    nativePolishChunk
-//  L 2423  JNI    nativePolishRead
-//  L 2435  JNI    nativeLahcCreate
-//  L 2448  JNI    nativeLahcDestroy
-//  L 2454  JNI    nativeLahcChunk
-//  L 2467  JNI    nativeLahcRead
-//  L 2481  JNI    nativeSaChunk
-//  L 2511  JNI    nativeCreateProblem
-//  L 2672  JNI    nativeDestroyProblem
-//  L 2678  JNI    nativeFullEval
+//  L  117  struct C3r
+//  L  118  struct C3wr
+//  L  121  struct SoftW
+//  L  123  struct MagiProblem
+//  L  220  fn     consIndicesValidN
+//  L  253  fn     weeklyDevOfBucket
+//  L  266  fn     fairDevOfBucket
+//  L  311  fn     rowDeficit
+//  L  328  fn     c3check
+//  L  364  fn     fullEvalParts
+//  L  577  const  SCORE_HARD_UNIT
+//  L  580  const  ACCEPT_REJECT_DELTA
+//  L  582  fn     fullEvalCombined
+//  L  593  struct SaChunk
+//  L  952  fn     wishLockedN
+//  L  959  fn     lockToN
+//  L  965  fn     runSaChunk
+//  L 1101  struct LahcState
+//  L 1120  fn     runLahcChunk
+//  L 1247  fn     collectViolationCells
+//  L 1351  struct GlsPenaltyN
+//  L 1396  fn     glsAcceptN
+//  L 1414  fn     rnInt
+//  L 1422  fn     weeklyMarginalN
+//  L 1440  fn     fairMarginalN
+//  L 1455  fn     reservoirTieN
+//  L 1469  fn     staffCountPenaltyAtN
+//  L 1480  fn     randomAllowedCellN
+//  L 1493  fn     destroyRepairDayAtN
+//  L 1568  fn     destroyRepairStaffAtN
+//  L 1627  fn     destroyRepairViolationsN
+//  L 1673  struct Fix
+//  L 1675  fn     findCovOFixN
+//  L 1702  fn     findC2FixN
+//  L 1719  fn     findRangeLowFixN
+//  L 1743  fn     findRangeHighFixN
+//  L 1774  fn     findC41FamFixN
+//  L 1807  fn     findC3WantFixN
+//  L 1837  fn     findAptFixN
+//  L 1869  fn     findTargetedFixN
+//  L 1894  fn     coverageShortageCostN
+//  L 1902  fn     bestStaffForCoverageN
+//  L 1917  fn     hf67HardRepairN
+//  L 2003  fn     rouletteSelectN
+//  L 2011  fn     thompsonSelectN
+//  L 2025  fn     greatDelugeLevelN
+//  L 2034  struct AlnsState
+//  L 2077  fn     runAlnsChunk
+//  L 2278  struct PolishState
+//  L 2301  fn     polishAcceptN
+//  L 2311  fn     runPolishChunk
+//  L 2426  fn     readIntArray
+//  L 2437  JNI    nativeAbiVersion
+//  L 2444  JNI    nativeAlnsCreate
+//  L 2458  JNI    nativeAlnsDestroy
+//  L 2464  JNI    nativeAlnsChunk
+//  L 2478  JNI    nativeAlnsRead
+//  L 2490  JNI    nativePolishCreate
+//  L 2503  JNI    nativePolishDestroy
+//  L 2509  JNI    nativePolishChunk
+//  L 2522  JNI    nativePolishRead
+//  L 2534  JNI    nativeLahcCreate
+//  L 2547  JNI    nativeLahcDestroy
+//  L 2553  JNI    nativeLahcChunk
+//  L 2566  JNI    nativeLahcRead
+//  L 2580  JNI    nativeSaChunk
+//  L 2610  JNI    nativeCreateProblem
+//  L 2786  JNI    nativeSetSoftWeights
+//  L 2797  JNI    nativeDestroyProblem
+//  L 2803  JNI    nativeFullEval
 // ===== TOC end =====
 
 namespace {
 
-inline long long jround(double x) { return (long long)std::floor(x + 0.5); }
+inline long long jround(double x) { double f = std::floor(x); return (long long)(x - f >= 0.5 ? f + 1 : f); }
 
 struct C1r { int d1, si, d2; };
 struct C2r { int si, c; };
@@ -114,23 +116,21 @@ struct C42r { int g1, s1, g2, s2; };
 static inline long long c42PairCount(bool sameSet, long long n1, long long n2) {
     return sameSet ? n1 * (n1 - 1) / 2 : n1 * n2;
 }
-// [backlog #12(a)・実験段階] Kotlin の c2Amount(Evaluator.kt) と同一の式。quantitativeRangeEval が
-//   true のときだけ、二値(#件)の代わりにこの不足量を使う。既定は呼ばない。
-static inline long long c2Amount(long long z, long long count) {
-    return z < count ? (count - z) : 0;
-}
-// [backlog #12(a)・実験段階] Kotlin の rangeDistance(Evaluator.kt) と同一の式。用途は c2Amount と同じ。
-static inline long long rangeDistance(long long z, long long l, long long u) {
-    return (z < l ? (l - z) : 0) + (z > u ? (z - u) : 0);
-}
 struct C3r { std::vector<int> seq; bool singleRun; };
 struct C3wr { int wishK, prevK; };   // 希望で固定した wishK の前日に prevK を禁止（Kotlin C3w, HARD, 3.542.0）
+struct GapR { int si, days; };       // シフトの間隔（Kotlin Gap / GapRule, SOFT, 3.727.109）
+// 指定シフト以外の日（Kotlin FreeDay / FreeDayRule, SOFT, 3.727.146）。banned は K、wins は (開始日, 終了日, 必要日数) の並び。
+struct FreeDayR { int g; std::vector<uint8_t> banned; std::vector<int> wins; };
+// 全員がそろう日（Kotlin AllHands / AllHandsRule, SOFT, 3.727.156）。形は FreeDayR と同じ（banned 以外に就く日が出勤）。
+struct AllHandsR { int g; std::vector<uint8_t> banned; std::vector<int> wins; };
+
+// [#50] 採点の SOFT の重み（Kotlin ObjectiveWeights.Soft と同じ並び）。既定は今の重み、優先順位の方式は nativeSetSoftWeights で差し替える。
+struct SoftW { long long c1 = 90, c2 = 4, c3 = 15, c3m = 6, c3mn = 25, c41 = 9, c42 = 9, c41s = 10, c42s = 10, covO = 10, low = 120, high = 50, apt = 4, fair = 5, weekly = 2, gap = 15, freeDay = 90, allHands = 50; };
 
 struct MagiProblem {
     int S = 0, T = 0, K = 0, G = 0, restIdx = 0, dow0 = 0;
+    SoftW w;
     bool use2 = false;
-    // [backlog #12(a)・実験段階] Kotlin Problem.quantitativeRangeEval と同義。既定false=挙動不変。
-    bool quantitativeRangeEval = false;
     std::vector<int> sgrp, ssk;              // S
     std::vector<uint8_t> canDo;              // S*K
     std::vector<int> wish;                   // S*T (-1 = none)
@@ -143,8 +143,12 @@ struct MagiProblem {
     std::vector<C42r> cons42, cons42s;
     std::vector<C3r> cons3, cons3n, cons3m, cons3mn;
     std::vector<C3wr> cons3w;
+    std::vector<GapR> consGap;
+    std::vector<FreeDayR> consFreeDay;
+    std::vector<AllHandsR> consAllHands;
     std::vector<uint8_t> c3wBan;             // S*T*K（cons3w が空なら空＝Kotlin Problem.c3wBan の null）。buildC3wBan で導出
     std::vector<uint8_t> extBan;             // S*T*K（拡張希望の禁止。空＝無し。採点（extWish, HARD）と盤面へ書く手の判定が読む）
+    std::vector<uint8_t> capBan;             // S*T*K（日の上限 0 で置かないセル。空＝無し。盤面へ書く手の判定だけが読む＝採点は読まない）
     std::vector<std::vector<int>> bucket;    // G: 群の担当ONシフト
     std::vector<std::vector<int>> members;   // G: 群のメンバー（sgrp から導出）
     std::vector<uint8_t> bucketHas;          // G*K: 群 g がシフト k を担当できるか（fair 用）
@@ -155,10 +159,17 @@ struct MagiProblem {
         if (i < 0 || i >= S || k < 0 || k >= K) return false;
         return canDo[(size_t)i * K + k] != 0;
     }
+    // C1 を掛けるか: 担当可かつ個人上限 0 でない（休は上限 0 でも掛ける）。Kotlin Problem.c1Applies と同値（3.727.105）。
+    inline bool c1On(int i, int k) const {
+        if (!cd(i, k)) return false;
+        const size_t idx = (size_t)i * K + k;
+        return !(idx < rangeHi.size() && rangeHi[idx] == 0 && k != restIdx);
+    }
     // [3.507.0] 候補生成用: 担当可かつ個人上限 0 でない（休は除外しない）。評価は cd のまま（Kotlin Problem.mayPlace と同値）。
     inline bool pl(int i, int k) const {
         if (!cd(i, k)) return false;
         const size_t idx = (size_t)i * K + k;
+        if (idx < apt.size() && apt[idx] == 0 && k != restIdx) return false;   // 実効の目安 0（Kotlin Problem.placeableHas と同値）
         return !(idx < rangeHi.size() && rangeHi[idx] == 0 && k != restIdx);
     }
     // [3.542.0] セル (i,j) にシフト k を置くと「希望の前日に禁止」に当たるか（Kotlin Problem.c3wBanned と同値）。
@@ -166,10 +177,19 @@ struct MagiProblem {
         if (c3wBan.empty() || i < 0 || i >= S || j < 0 || j >= T || k < 0 || k >= K) return false;
         return c3wBan[((size_t)i * T + j) * K + k] != 0;
     }
-    // 拡張希望: セル (i,j) に k を置く手を捨てるか（Kotlin Problem.extBanned と同値）。旧値は問わない。
-    inline bool extBanned(int i, int j, int k) const {
+    // 拡張希望の禁止だけ（Kotlin Problem.extWishBanned と同値）。採点の extWish が読む。
+    inline bool extWishBanned(int i, int j, int k) const {
         if (extBan.empty() || i < 0 || i >= S || j < 0 || j >= T || k < 0 || k >= K) return false;
         return extBan[((size_t)i * T + j) * K + k] != 0;
+    }
+    // 日の上限 0 で置かないセルか（Kotlin Problem.dayCapBanned と同値。表は Kotlin が希望・逃げ先を見て作る）。
+    inline bool capBanned(int i, int j, int k) const {
+        if (capBan.empty() || i < 0 || i >= S || j < 0 || j >= T || k < 0 || k >= K) return false;
+        return capBan[((size_t)i * T + j) * K + k] != 0;
+    }
+    // セル (i,j) に k を置く手を捨てるか（拡張希望の禁止・日の上限 0。Kotlin Problem.extBanned と同値）。旧値は問わない。
+    inline bool extBanned(int i, int j, int k) const {
+        return extWishBanned(i, j, k) || capBanned(i, j, k);
     }
     // 翌日が希望固定（実現可能な希望＝wishLockedN と同義）の X で、cons3w に (X→k) があれば ban。wish 確定後に呼ぶ。
     void buildC3wBan() {
@@ -217,7 +237,7 @@ struct MagiProblem {
 
 // [3.409.23/監査G3] 群/日レンジ・ペア禁止の index 健全性。**ここで拒否しないと SaChunk のビット経路が
 //   `grpMask[(size_t)c.g]`（負値→巨大 size_t）と `dayShiftMask[j*K + c.s]`（c.s>=K は隣日の行・j=T-1 で
-//   末尾越え）を無検査で引く**。兄弟の `contribC3RowFam` は seq を [0,K) 検査してスカラーへ退避するのに、
+//   末尾越え）を無検査で引く**。兄弟の `contribC3` は seq を [0,K) 検査してスカラーへ退避するのに、
 //   c41/c42/c41s/c42s のビット経路だけ非対称だった。帰結はスコアのドリフト（番兵が status=1 で捕まえて
 //   Kotlin 退化＝正しいが遅い）か SIGSEGV（番兵では捕捉不能・3.171.0 の監査#7 と同クラス）。
 //   **群の上限は課さない**: buildGroupMasks が cons の参照群 id からもベクタ長を決めるので非負なら安全。
@@ -239,7 +259,7 @@ static bool consIndicesValidN(const MagiProblem& p) {
     //   ＝正規経路では到達しないが、入口で一括拒否すればホットパスに分岐を足さずに閉じられる
     //   （3.409.23 と同じ理由・同じ契約＝0 返却で「native 不可 → Kotlin へ安全退化」）。
     //   cons3 系は seq を **比較にしか使わない**（`c3check` の `row[j]==first`・`rowDeficit`）ので対象外。
-    //   bit 経路の `contribC3RowFam` は 3.174.0 が seq を範囲検査して scalar へ退避する。
+    //   bit 経路の `contribC3` は 3.174.0 が seq を範囲検査して scalar へ退避する。
     for (const auto& c : p.cons1)
         if (c.si < 0 || c.si >= K || c.d1 <= 0 || c.d2 <= 0) return false;
     for (const auto& c : p.cons2)
@@ -276,6 +296,7 @@ inline long long fairDevOfBucket(const MagiProblem& p, int g, int k, CountFn cou
     for (int x : all) if (n < 64 && (p.pl(x, k) || count(x) > 0)) mem[n++] = x;
     if (n < 2) return 0;
     double ach[64], scale[64];
+    long long num[64], den[64]; bool half[64];   // 達成率の分数（偏差の丸めを浮動小数の誤差なしに、Kotlin FairScratch と同じ）
     for (int idx = 0; idx < n; idx++) {
         int x = mem[idx];
         int lo = p.rangeLo[(size_t)x * p.K + k];
@@ -285,17 +306,21 @@ inline long long fairDevOfBucket(const MagiProblem& p, int g, int k, CountFn cou
             int e = c < lo ? lo : (c > hi ? hi : c);
             double s = hi > lo ? (hi - lo) / 2.0 : 0.0;
             scale[idx] = s; ach[idx] = s > 0.0 ? (e - (lo + hi) / 2.0) / s : 0.0;
+            if (hi > lo) { num[idx] = 2LL * e - lo - hi; den[idx] = (long long)hi - lo; } else { num[idx] = 0; den[idx] = 1; }
+            half[idx] = true;
         } else {
             int t = p.apt[(size_t)x * p.K + k];
             if (t < 0) {
                 int sum = 0;
                 for (int i2 = 0; i2 < n; i2++) sum += count(mem[i2]);
                 long long tgt = jround((double)sum / n);
-                long long d = 0;
-                for (int i2 = 0; i2 < n; i2++) d += std::llabs((long long)count(mem[i2]) - tgt);
-                return d;
+                long long d = 0, worst = 0;
+                for (int i2 = 0; i2 < n; i2++) { const long long dx = std::llabs((long long)count(mem[i2]) - tgt); d += dx; if (dx > worst) worst = dx; }
+                return d + worst;
             }
             scale[idx] = (double)t; ach[idx] = t > 0 ? (double)(c - t) / t : 0.0;
+            if (t > 0) { num[idx] = (long long)c - t; den[idx] = t; } else { num[idx] = 0; den[idx] = 1; }
+            half[idx] = false;
         }
     }
     double w = 0.0;
@@ -303,12 +328,25 @@ inline long long fairDevOfBucket(const MagiProblem& p, int g, int k, CountFn cou
     if (w <= 0.0) return 0;
     int order[64];
     for (int idx = 0; idx < n; idx++) order[idx] = idx;
-    std::stable_sort(order, order + n, [&](int a, int b) { return ach[a] < ach[b]; });
-    double acc = 0.0; double tgt = ach[order[n - 1]];
-    for (int oi = 0; oi < n; oi++) { int idx = order[oi]; acc += scale[idx]; if (acc * 2 >= w) { tgt = ach[idx]; break; } }
-    long long total = 0;
-    for (int idx = 0; idx < n; idx++) total += jround(std::fabs(ach[idx] - tgt) * scale[idx]);
-    return total;
+    // 昇順・同値は添字順（stable_sort と同じ並び。n は群の人数なので挿入整列で一時領域を取らない＝Kotlin と同じ手順）。
+    for (int x = 1; x < n; x++) { int v = order[x]; int y = x - 1;
+        while (y >= 0 && ach[order[y]] > ach[v]) { order[y + 1] = order[y]; y--; }
+        order[y + 1] = v; }
+    double acc = 0.0; int t = order[n - 1];
+    for (int oi = 0; oi < n; oi++) { int idx = order[oi]; acc += scale[idx]; if (acc * 2 >= w) { t = idx; break; } }
+    long long total = 0, worst = 0;
+    for (int idx = 0; idx < n; idx++) {
+        // round(|達成率−基準|×幅) を分数で（Kotlin fairDevCore と同式、3.727.107）。
+        long long dx = 0;
+        if (scale[idx] > 0.0) {
+            const long long a = std::llabs(num[idx] * den[t] - num[t] * den[idx]);
+            const long long b = half[idx] ? 2 * den[t] : den[t];
+            dx = (2 * a + b) / (2 * b);
+        }
+        total += dx; if (dx > worst) worst = dx;
+    }
+    // [3.727.77] 偏差の和＋最大の偏差（Kotlin fairDevCore と同式）。
+    return total + worst;
 }
 
 // C3Run.rowDeficit と同式（行走査で run の不足 L-r を加算）。
@@ -328,6 +366,42 @@ inline long long rowDeficit(const int* row, int T, int k, int L) {
     return sub;
 }
 
+// rowDeficit のビット版（Kotlin DeltaEvaluator.rowDeficitBits と同じ）: 日のビット集合 m の連（続く 1）ごとに長さ r<L なら L−r。
+inline long long rowDeficitBitsN(uint64_t m, int L) {
+    long long sub = 0;
+    while (m != 0) {
+        const int start = __builtin_ctzll(m);
+        const uint64_t rest = ~(m >> start);
+        const int len = rest == 0 ? 64 - start : __builtin_ctzll(rest);
+        if (len < L) sub += L - len;
+        const int end = start + len;
+        m = end >= 64 ? 0 : (m & ~((1ULL << end) - 1ULL));
+    }
+    return sub;
+}
+
+// C3Run.matchAt / wantFires / coverMask と同式。推奨の並び（非forbidden 多シフト）は先頭が一致して全体が一致しない窓を数え、
+//   同じ族で同じシフトから始まる並び（自分を含む）が完成した窓の中は数えない（3.727.102 / 3.727.177）。
+static inline bool c3MatchAt(const int* row, int js, const std::vector<int>& seq) {
+    for (size_t l = 0; l < seq.size(); l++) if (row[js + (int)l] != seq[l]) return false;
+    return true;
+}
+static inline bool c3Covers(const C3r& q, int first) { return !q.seq.empty() && !q.singleRun && q.seq[0] == first; }
+static inline bool c3WantFires(const int* row, int T, int js, int first, const std::vector<C3r>& list) {
+    if (row[js] != first) return false;
+    for (const auto& q : list) {
+        if (!c3Covers(q, first)) continue;
+        const int D = (int)q.seq.size();
+        for (int l = 0; l < D; l++) { const int st = js - l; if (st >= 0 && st + D <= T && c3MatchAt(row, st, q.seq)) return false; }
+    }
+    return true;
+}
+static inline uint64_t c3CoverMask(uint64_t full, int D) {
+    uint64_t covered = 0;
+    for (int l = 0; l < D; l++) covered |= full << l;
+    return covered;
+}
+
 // Evaluator.c3check と同式（forbidden=窓マッチ#fire / 非forbidden単一連=run-deficit）。
 long long c3check(const MagiProblem& p, const int* a, const std::vector<C3r>& list, bool forbidden) {
     long long sub = 0;
@@ -342,12 +416,8 @@ long long c3check(const MagiProblem& p, const int* a, const std::vector<C3r>& li
         for (int i = 0; i < p.S; i++) {
             const int* row = a + (size_t)i * p.T;
             for (int j = 0; j <= p.T - D; j++) {
-                if (row[j] == first) {
-                    int z = 0;
-                    for (int l = 1; l < D; l++) if (row[j + l] == c.seq[l]) z++;
-                    bool fire = forbidden ? (z == D - 1) : (z < D - 1);
-                    if (fire) sub += 1;
-                }
+                const bool fire = forbidden ? c3MatchAt(row, j, c.seq) : c3WantFires(row, p.T, j, first, list);
+                if (fire) sub += 1;
             }
         }
     }
@@ -355,12 +425,70 @@ long long c3check(const MagiProblem& p, const int* a, const std::vector<C3r>& li
 }
 
 // [3.524.0/backlog#6] fullEvalParts の breakdown 引数のスロット順。Kotlin MirrorKeys.all と
-//   同じ21族・同じ並びにすること（native-parity host harness がこの並びで名前付き比較する）。
-static const char* const kBreakdownNames[21] = {
+//   同じ族・同じ並びにすること（native-parity host harness がこの並びで名前付き比較する）。
+static const char* const kBreakdownNames[24] = {
     "c1", "c2", "c3", "c3n", "c3m", "c3mn", "c41", "c42", "c41s", "c42s",
-    "covU", "covO", "pref", "low", "high", "groupViol", "apt", "fair", "weekly", "c3w", "extWish",
+    "covU", "covO", "pref", "low", "high", "groupViol", "apt", "fair", "weekly", "c3w", "extWish", "gap", "freeDay", "allHands",
 };
-static constexpr int kBreakdownCount = 21;
+static constexpr int kBreakdownCount = 24;
+
+// 期間の制約（Kotlin C1Cost と同式）: 窓を 1 日ずつ滑らせ、不足している窓が続くまとまりの「不足量の和」を 2 乗して足す。
+struct C1Acc {
+    long long run = 0, tot = 0;
+    inline void add(int d) { if (d > 0) run += d; else { tot += run * run; run = 0; } }
+    inline long long end() { tot += run * run; run = 0; return tot; }
+};
+inline long long c1CostN(const int* row, int T, int x, int d1, int d2) {
+    if (d1 <= 0 || d1 > T) return 0;
+    C1Acc acc;
+    int z = 0;
+    for (int l = 0; l < d1; l++) if (row[l] == x) z++;
+    for (int j = 0; j <= T - d1; j++) {
+        if (j > 0) { if (row[j - 1] == x) z--; if (row[j + d1 - 1] == x) z++; }
+        acc.add(d2 - z);
+    }
+    return acc.end();
+}
+
+// シフトの間隔（Kotlin GapRule.deficit と同式）: かたまりの最後の日から次のかたまりの最初の日までの差が n 未満なら n − 差。
+// 指定シフト以外の日（Kotlin FreeDayRule.deficit と同式）: 窓ごとに指定以外（空きセルも含む）の日が必要日数に足りない日数。
+inline long long freeDayDeficitN(const int* row, int K, const FreeDayR& c) {
+    long long sum = 0;
+    for (size_t t = 0; t + 2 < c.wins.size(); t += 3) {
+        int free = 0;
+        for (int j = c.wins[t]; j <= c.wins[t + 1]; j++) { const int x = row[j]; if (x < 0 || x >= K || !c.banned[(size_t)x]) free++; }
+        if (free < c.wins[t + 2]) sum += c.wins[t + 2] - free;
+    }
+    return sum;
+}
+
+// 全員がそろう日（Kotlin AllHandsRule.deficit と同式）: 窓ごとに、メンバー全員が banned 以外（空きは出勤でない）の日が必要日数に足りない日数。
+inline long long allHandsDeficitN(const int* a, int T, int K, const std::vector<int>& members, const AllHandsR& c) {
+    if (members.empty()) return 0;
+    long long sum = 0;
+    for (size_t t = 0; t + 2 < c.wins.size(); t += 3) {
+        int ok = 0;
+        for (int j = c.wins[t]; j <= c.wins[t + 1]; j++) {
+            bool all = true;
+            for (int i : members) { const int x = a[(size_t)i * T + j]; if (x < 0 || x >= K || c.banned[(size_t)x]) { all = false; break; } }
+            if (all) ok++;
+        }
+        if (ok < c.wins[t + 2]) sum += c.wins[t + 2] - ok;
+    }
+    return sum;
+}
+
+inline long long gapDeficitN(const int* row, int T, int x, int n) {
+    long long sum = 0;
+    int lastEnd = -1, j = 0;
+    while (j < T) {
+        if (row[j] != x) { j++; continue; }
+        if (lastEnd >= 0) { const int g = j - lastEnd; if (g < n) sum += n - g; }
+        while (j < T && row[j] == x) j++;
+        lastEnd = j - 1;
+    }
+    return sum;
+}
 
 // Evaluator.fullEvalParts の忠実移植。a は S*T の平坦配列。out[0]=hard1, out[1]=soft。
 // [3.524.0/backlog#6] bd!=nullptr なら族別の生の違反量（重み適用前、kBreakdownNames順）も書く。
@@ -370,21 +498,16 @@ void fullEvalParts(const MagiProblem& p, const int* a, long long out[2], long lo
     long long hard1 = 0, soft = 0;
     if (bd) for (int i = 0; i < kBreakdownCount; i++) bd[i] = 0;
 
-    // c1（canDo ガード＋#fire×重み50、[3.522.0] 30→50。経緯はdocs/history/3.4xx.md）
+    // c1（canDo ガード＋不足が続くまとまりの不足量の和の 2 乗×重み90、3.727.111。重みの経緯はdocs/history/3.4xx.md）
     {
         long long raw = 0;
         for (const auto& c : p.cons1) {
             for (int i = 0; i < S; i++) {
-                if (!p.cd(i, c.si)) continue;
-                const int* row = a + (size_t)i * T;
-                for (int j = 0; j <= T - c.d1; j++) {
-                    int z = 0;
-                    for (int l = 0; l < c.d1; l++) if (row[j + l] == c.si) z++;
-                    if (z < c.d2) raw++;
-                }
+                if (!p.c1On(i, c.si)) continue;
+                raw += c1CostN(a + (size_t)i * T, T, c.si, c.d1, c.d2);
             }
         }
-        soft += raw * 50; if (bd) bd[0] += raw;
+        soft += raw * p.w.c1; if (bd) bd[0] += raw;
     }
 
     // c2（canDo ガード）
@@ -396,10 +519,10 @@ void fullEvalParts(const MagiProblem& p, const int* a, long long out[2], long lo
                 const int* row = a + (size_t)i * T;
                 int z = 0;
                 for (int j = 0; j < T; j++) if (row[j] == c.si) z++;
-                raw += p.quantitativeRangeEval ? c2Amount(z, c.c) : (z < c.c ? 1 : 0);
+                raw += (z < c.c ? 1 : 0);
             }
         }
-        soft += raw * 4; if (bd) bd[1] += raw;  // [3.522.0] c2 1→4
+        soft += raw * p.w.c2; if (bd) bd[1] += raw;
     }
 
     // c41 / c42（通常群）
@@ -409,10 +532,10 @@ void fullEvalParts(const MagiProblem& p, const int* a, long long out[2], long lo
             for (int j = 0; j < T; j++) {
                 int z = 0;
                 for (int i = 0; i < S; i++) if (p.sgrp[i] == c.g && a[(size_t)i * T + j] == c.s) z++;
-                raw += p.quantitativeRangeEval ? rangeDistance(z, c.l, c.u) : (z < c.l || c.u < z ? 1 : 0);
+                raw += (z < c.l || c.u < z ? 1 : 0);
             }
         }
-        soft += raw * 9; if (bd) bd[6] += raw;
+        soft += raw * p.w.c41; if (bd) bd[6] += raw;
     }
     {
         long long raw = 0;
@@ -427,7 +550,7 @@ void fullEvalParts(const MagiProblem& p, const int* a, long long out[2], long lo
                 raw += c42PairCount(c.g1 == c.g2 && c.s1 == c.s2, n1, n2);
             }
         }
-        soft += raw * 9; if (bd) bd[7] += raw;
+        soft += raw * p.w.c42; if (bd) bd[7] += raw;
     }
 
     // c41s / c42s（スキル群）
@@ -438,10 +561,10 @@ void fullEvalParts(const MagiProblem& p, const int* a, long long out[2], long lo
             for (int j = 0; j < T; j++) {
                 int z = 0;
                 for (int i = 0; i < S; i++) if (p.ssk[i] == c.g && a[(size_t)i * T + j] == c.s) z++;
-                raw += p.quantitativeRangeEval ? rangeDistance(z, c.l, c.u) : (z < c.l || c.u < z ? 1 : 0);
+                raw += (z < c.l || c.u < z ? 1 : 0);
             }
         }
-        soft += raw * 10; if (bd) bd[8] += raw;
+        soft += raw * p.w.c41s; if (bd) bd[8] += raw;
     }
     {
         long long raw = 0;
@@ -456,14 +579,14 @@ void fullEvalParts(const MagiProblem& p, const int* a, long long out[2], long lo
                 raw += c42PairCount(c.g1 == c.g2 && c.s1 == c.s2, n1, n2);
             }
         }
-        soft += raw * 10; if (bd) bd[9] += raw;
+        soft += raw * p.w.c42s; if (bd) bd[9] += raw;
     }
 
-    // c3 族（重み: c3=15 / c3n=HARD / c3m=6 / c3mn=90。[3.522.0] 3/2/30→15/10/90、[3.556.0] c3m 10→6）
-    { long long raw = c3check(p, a, p.cons3, false); soft += raw * 15; if (bd) bd[2] += raw; }
+    // c3 族（重み: c3=15 / c3n=HARD / c3m=6 / c3mn=25（2026-10-26 90→50、2026-10-30 50→25）。[3.522.0] 3/2/30→15/10/90、[3.556.0] c3m 10→6）
+    { long long raw = c3check(p, a, p.cons3, false); soft += raw * p.w.c3; if (bd) bd[2] += raw; }
     { long long raw = c3check(p, a, p.cons3n, true); hard1 += raw; if (bd) bd[3] += raw; }
-    { long long raw = c3check(p, a, p.cons3m, false); soft += raw * 6; if (bd) bd[4] += raw; }
-    { long long raw = c3check(p, a, p.cons3mn, true); soft += raw * 90; if (bd) bd[5] += raw; }
+    { long long raw = c3check(p, a, p.cons3m, false); soft += raw * p.w.c3m; if (bd) bd[4] += raw; }
+    { long long raw = c3check(p, a, p.cons3mn, true); soft += raw * p.w.c3mn; if (bd) bd[5] += raw; }
 
     // pref（実現可能な希望のみ）＋ [3.318.0] groupViol（担当できないシフトに就いているセル）。
     //   MirrorKeys.hard は元から4族（groupViol/c3n/covU/pref）なのに評価器だけ3族で、同じ盤面に
@@ -490,8 +613,26 @@ void fullEvalParts(const MagiProblem& p, const int* a, long long out[2], long lo
     // [3.653.0] extWish（拡張希望の違反, HARD）。Kotlin Evaluator と同じ静的な禁止表 extBan を引く。
     if (!p.extBan.empty()) {
         long long raw = 0;
-        for (int i = 0; i < S; i++) { const int* row = a + (size_t)i * T; for (int j = 0; j < T; j++) if (p.extBanned(i, j, row[j])) raw++; }
+        for (int i = 0; i < S; i++) { const int* row = a + (size_t)i * T; for (int j = 0; j < T; j++) if (p.extWishBanned(i, j, row[j])) raw++; }
         hard1 += raw; if (bd) bd[20] += raw;
+    }
+    // シフトの間隔（SOFT）。Kotlin Evaluator と同じく c1On（担当でき個人上限が 0 でない）の職員だけ。
+    if (!p.consGap.empty()) {
+        long long raw = 0;
+        for (const auto& c : p.consGap) for (int i = 0; i < S; i++) if (p.c1On(i, c.si)) raw += gapDeficitN(a + (size_t)i * T, T, c.si, c.days);
+        soft += raw * p.w.gap; if (bd) bd[21] += raw;
+    }
+    // 指定シフト以外の日（SOFT）。グループの全員。
+    if (!p.consFreeDay.empty()) {
+        long long raw = 0;
+        for (const auto& c : p.consFreeDay) for (int i : p.members[(size_t)c.g]) raw += freeDayDeficitN(a + (size_t)i * T, K, c);
+        soft += raw * p.w.freeDay; if (bd) bd[22] += raw;
+    }
+    // 全員がそろう日（SOFT）。グループの全員を日ごとに見る。
+    if (!p.consAllHands.empty()) {
+        long long raw = 0;
+        for (const auto& c : p.consAllHands) raw += allHandsDeficitN(a, T, K, p.members[(size_t)c.g], c);
+        soft += raw * p.w.allHands; if (bd) bd[23] += raw;
     }
 
     // 回数行列 ssn（range/apt/fair が共有）
@@ -504,7 +645,7 @@ void fullEvalParts(const MagiProblem& p, const int* a, long long out[2], long lo
         }
     }
 
-    // range low(120)/high(25) ＋ apt（L1偏差×4）。[3.522.0] low 90→120, apt 1→4。
+    // range low(120)/high(50) ＋ apt（L1偏差×4）。[3.522.0] low 90→120, apt 1→4。2026-10-30 high 25→50。
     {
         long long rawLow = 0, rawHigh = 0, rawApt = 0;
         for (int i = 0; i < S; i++) {
@@ -518,7 +659,7 @@ void fullEvalParts(const MagiProblem& p, const int* a, long long out[2], long lo
                 if (t >= 0) rawApt += std::llabs((long long)n - t);
             }
         }
-        soft += rawLow * 120 + rawHigh * 25 + rawApt * 4;
+        soft += rawLow * p.w.low + rawHigh * p.w.high + rawApt * p.w.apt;
         if (bd) { bd[13] += rawLow; bd[14] += rawHigh; bd[16] += rawApt; }
     }
 
@@ -529,7 +670,7 @@ void fullEvalParts(const MagiProblem& p, const int* a, long long out[2], long lo
             if (p.members[g].size() < 2) continue;
             for (int k : p.bucket[g]) raw += fairDevOfBucket(p, g, k, [&](int x) { return ssn[(size_t)x * K + k]; });
         }
-        soft += raw * 5; if (bd) bd[17] += raw;   // [3.647.0] fair 2→5
+        soft += raw * p.w.fair; if (bd) bd[17] += raw;
     }
 
     // weekly（職員×シフト×曜日、round(そのシフトの回数/7) からの L1 偏差）。[3.522.0] 重み1→2。
@@ -546,7 +687,7 @@ void fullEvalParts(const MagiProblem& p, const int* a, long long out[2], long lo
             }
             for (int k = 0; k < K; k++) raw += weeklyDevOfBucket(&wdk[(size_t)k * 7]);
         }
-        soft += raw * 2; if (bd) bd[18] += raw;
+        soft += raw * p.w.weekly; if (bd) bd[18] += raw;
     }
 
     // 被覆（covU=HARD / covO=SOFT, per-cell OR/AND）
@@ -566,7 +707,7 @@ void fullEvalParts(const MagiProblem& p, const int* a, long long out[2], long lo
                 rawCovO += p.covOCell(k, j, dsn[k]);
             }
         }
-        hard1 += covU; soft += rawCovO * 10; if (bd) { bd[10] += covU; bd[11] += rawCovO; }
+        hard1 += covU; soft += rawCovO * p.w.covO; if (bd) { bd[10] += covU; bd[11] += rawCovO; }
     }
 
     out[0] = hard1;
@@ -612,12 +753,88 @@ struct SaChunk {
     std::vector<uint64_t> sskMask;       // skill群id -> 職員bit集合（静的）
     long long score = 0;   // hard*M(=1e9)+soft（combined）
     std::mt19937_64 rng;
+    // deltaApply が旧/新シフトを含む規則だけを測るための索引（盤面非依存）。byK[k]＝k を参照する規則の添字、has[e*K+k]＝規則 e が k を参照するか。
+    //   参照しない規則は (i,j) の old→nw 書換えで寄与が変わらない＝差分 0 なので、測らなくてもスコアは同じ。
+    struct ShiftIndex { std::vector<std::vector<int>> byK; std::vector<uint8_t> has; };
+    ShiftIndex ix3[4], ix1, ix41, ix42, ix41s, ix42s, ixGap, ixFree, ixAll;
+    std::vector<std::vector<int>> c3Cov[4];   // 推奨の並びの規則ごと、同じシフトで始まる並びの添字（自分を含む。C3Run.coverRules）
+    std::vector<uint8_t> c3SeqOk[4];   // 規則の並びが全部 [0,K) か（ビット経路の可否。盤面非依存なので 1 回だけ数える）
+    // 規則ごとの現在の寄与（resetBoard が全件、deltaApply が書き換えた行・日の該当規則を更新）。変更前の値を測り直さないため。
+    std::vector<long long> c1Cur, c3Cur[4], gapCur, freeCur;    // S*件数（職員 i・規則 e）
+    std::vector<long long> allCur;   // 件数: 全員がそろう日の規則ごとの寄与（グループで決まる）
+    std::vector<long long> d41Cur, d42Cur, d41sCur, d42sCur;  // T*件数（日 j・規則 e）
+    std::vector<long long> fairCur;   // G*K: contribFair の現在値
+    // 手 1 つぶんの取り消し記録（trail）。[beginMove] から [deltaApply] が書き換えた表の値と盤面のセルを覚え、
+    //   [rollbackMove] は覚えた元の値を書き戻すだけで戻す（旧: 逆向きの deltaApply で全部測り直していた＝採らない手が 2 倍の計算）。
+    //   表の値は盤面の関数なので、書き戻した状態は測り直した状態と同じ。
+    std::vector<std::pair<long long*, long long>> trail;
+    std::vector<std::array<int, 3>> cellTrail;
+    long long scoreMark = 0;
+    bool trailing = false;
+    inline void remember(long long& slot) { if (trailing) trail.emplace_back(&slot, slot); }
+    void beginMove() { trail.clear(); cellTrail.clear(); scoreMark = score; trailing = true; }
+    void commitMove() { trailing = false; }
+    void rollbackMove() {
+        trailing = false;
+        for (size_t x = trail.size(); x-- > 0;) *trail[x].first = trail[x].second;
+        for (size_t x = cellTrail.size(); x-- > 0;) setCellRaw(cellTrail[x][0], cellTrail[x][1], cellTrail[x][2]);
+        score = scoreMark;
+        trail.clear(); cellTrail.clear();
+    }
 
     SaChunk(const MagiProblem& prob, const int* cur, uint64_t seed)
         : p(prob), S(prob.S), T(prob.T), K(prob.K),
           useBits(prob.S <= 64 && prob.T <= 64), rng(seed) {
         if (useBits) buildGroupMasks();
+        buildShiftIndexes();
         resetBoard(cur);
+    }
+
+    void indexAdd(ShiftIndex& x, int e, int k) const {
+        if (k < 0 || k >= K) return;
+        uint8_t& h = x.has[(size_t)e * K + k];
+        if (!h) { h = 1; x.byK[k].push_back(e); }
+    }
+    void indexInit(ShiftIndex& x, size_t n) const { x.byK.assign((size_t)K, {}); x.has.assign(n * K, 0); }
+    void buildShiftIndexes() {
+        const std::vector<C3r>* fams[4] = {&p.cons3, &p.cons3n, &p.cons3m, &p.cons3mn};
+        for (int f = 0; f < 4; f++) {
+            indexInit(ix3[f], fams[f]->size());
+            c3SeqOk[f].assign(fams[f]->size(), 1);
+            c3Cov[f].assign(fams[f]->size(), {});
+            for (size_t e = 0; e < fams[f]->size(); e++) {
+                const C3r& c = (*fams[f])[e];
+                auto add = [&](const C3r& q) { for (int v : q.seq) { indexAdd(ix3[f], (int)e, v); if (v < 0 || v >= K) c3SeqOk[f][e] = 0; } };
+                add(c);
+                // 推奨の並びの件数は、同じシフトで始まる別の並びが完成したかにもよる＝その並びのシフトでも引く。
+                if (!c3Forbidden(f) && !c.seq.empty() && !c.singleRun)
+                    for (size_t q = 0; q < fams[f]->size(); q++) if (c3Covers((*fams[f])[q], c.seq[0])) { c3Cov[f][e].push_back((int)q); add((*fams[f])[q]); }
+            }
+        }
+        indexInit(ix1, p.cons1.size());
+        for (size_t e = 0; e < p.cons1.size(); e++) indexAdd(ix1, (int)e, p.cons1[e].si);
+        indexInit(ixGap, p.consGap.size());
+        for (size_t e = 0; e < p.consGap.size(); e++) indexAdd(ixGap, (int)e, p.consGap[e].si);
+        // 指定シフト以外の日は指定シフトのどれかに出入りする手だけで変わる＝指定シフトごとに索引する。
+        indexInit(ixFree, p.consFreeDay.size());
+        for (size_t e = 0; e < p.consFreeDay.size(); e++) for (int k = 0; k < K; k++) if (p.consFreeDay[e].banned[(size_t)k]) indexAdd(ixFree, (int)e, k);
+        indexInit(ixAll, p.consAllHands.size());
+        for (size_t e = 0; e < p.consAllHands.size(); e++) for (int k = 0; k < K; k++) if (p.consAllHands[e].banned[(size_t)k]) indexAdd(ixAll, (int)e, k);
+        indexInit(ix41, p.cons41.size());
+        for (size_t e = 0; e < p.cons41.size(); e++) indexAdd(ix41, (int)e, p.cons41[e].s);
+        indexInit(ix41s, p.cons41s.size());
+        for (size_t e = 0; e < p.cons41s.size(); e++) indexAdd(ix41s, (int)e, p.cons41s[e].s);
+        indexInit(ix42, p.cons42.size());
+        for (size_t e = 0; e < p.cons42.size(); e++) { indexAdd(ix42, (int)e, p.cons42[e].s1); indexAdd(ix42, (int)e, p.cons42[e].s2); }
+        indexInit(ix42s, p.cons42s.size());
+        for (size_t e = 0; e < p.cons42s.size(); e++) { indexAdd(ix42s, (int)e, p.cons42s[e].s1); indexAdd(ix42s, (int)e, p.cons42s[e].s2); }
+    }
+    // old または nw を参照する規則の寄与の和（old != nw、どちらも [0,K)）。
+    template <typename F> long long sumTouched(const ShiftIndex& x, int old, int nw, F f) const {
+        long long v = 0;
+        for (int e : x.byK[(size_t)old]) v += f(e);
+        for (int e : x.byK[(size_t)nw]) if (!x.has[(size_t)e * K + old]) v += f(e);
+        return v;
     }
 
     // 群→職員bit集合（静的・盤面非依存）。制約が参照する群idまで被覆してサイズ確保。
@@ -651,89 +868,150 @@ struct SaChunk {
                 if (k >= 0 && k < K) wd[((size_t)i * K + k) * 7 + (p.dow0 + j) % 7]++;
             }
         }
+        fairCur.assign((size_t)p.G * K, 0);
+        for (int g = 0; g < p.G; g++) for (int k = 0; k < K; k++) fairCur[(size_t)g * K + k] = contribFair(g, k);
+        c1Cur.assign((size_t)S * p.cons1.size(), 0);
+        gapCur.assign((size_t)S * p.consGap.size(), 0);
+        freeCur.assign((size_t)S * p.consFreeDay.size(), 0);
+        allCur.assign(p.consAllHands.size(), 0);
+        for (int f = 0; f < 4; f++) c3Cur[f].assign((size_t)S * c3Fam(f).size(), 0);
+        d41Cur.assign((size_t)T * p.cons41.size(), 0); d42Cur.assign((size_t)T * p.cons42.size(), 0);
+        d41sCur.assign((size_t)T * p.cons41s.size(), 0); d42sCur.assign((size_t)T * p.cons42s.size(), 0);
+        for (int i = 0; i < S; i++) rowContrib(i, -1, -1, true);
+        for (int j = 0; j < T; j++) dayContrib(j, -1, -1, true);
         score = fullEvalCombined(p, a.data());
+    }
+    const std::vector<C3r>& c3Fam(int f) const { return f == 0 ? p.cons3 : f == 1 ? p.cons3n : f == 2 ? p.cons3m : p.cons3mn; }
+    bool c3Forbidden(int f) const { return f == 1 || f == 3; }
+    long long c3Weight(int f) const { return f == 0 ? p.w.c3 : f == 1 ? (long long)M : f == 2 ? p.w.c3m : p.w.c3mn; }
+    // 行 i（c1・c3 族）／日 j（群規則）の規則の寄与。old<0 は全規則、そうでなければ old か nw を参照する規則だけ。
+    //   fresh=false は表の値の和（変更前）、true は測り直して表へ書く（変更後）。
+    template <typename F> long long visit(const ShiftIndex& x, size_t n, int old, int nw, F f) const {
+        long long v = 0;
+        if (old < 0) { for (size_t e = 0; e < n; e++) v += f((int)e); return v; }
+        return sumTouched(x, old, nw, f);
+    }
+    long long rowContrib(int i, int old, int nw, bool fresh) {
+        const size_t n1 = p.cons1.size();
+        long long v = visit(ix1, n1, old, nw, [&](int e) {
+            long long& c = c1Cur[(size_t)i * n1 + e];
+            if (fresh) { remember(c); c = contribC1(i, p.cons1[(size_t)e]); }
+            return c; });
+        const size_t nGap = p.consGap.size();
+        v += visit(ixGap, nGap, old, nw, [&](int e) {
+            long long& c = gapCur[(size_t)i * nGap + e];
+            if (fresh) { remember(c); const auto& g = p.consGap[(size_t)e];
+                c = p.c1On(i, g.si) ? gapDeficitN(a.data() + (size_t)i * T, T, g.si, g.days) * p.w.gap : 0; }
+            return c; });
+        const size_t nFree = p.consFreeDay.size();
+        v += visit(ixFree, nFree, old, nw, [&](int e) {
+            long long& c = freeCur[(size_t)i * nFree + e];
+            if (fresh) { remember(c); const auto& r = p.consFreeDay[(size_t)e];
+                c = p.sgrp[(size_t)i] == r.g ? freeDayDeficitN(a.data() + (size_t)i * T, K, r) * p.w.freeDay : 0; }
+            return c; });
+        // 全員がそろう日は規則ごとの値（グループで決まる）。そのグループの職員の手のときだけ測り直す。
+        const size_t nAll = p.consAllHands.size();
+        v += visit(ixAll, nAll, old, nw, [&](int e) {
+            long long& c = allCur[(size_t)e];
+            const auto& r = p.consAllHands[(size_t)e];
+            if (fresh && p.sgrp[(size_t)i] == r.g) { remember(c); c = allHandsDeficitN(a.data(), T, K, p.members[(size_t)r.g], r) * p.w.allHands; }
+            return c; });
+        for (int f = 0; f < 4; f++) {
+            const auto& list = c3Fam(f); const size_t n = list.size();
+            const bool fb = c3Forbidden(f); const long long w = c3Weight(f);
+            auto& cache = c3Cur[f];
+            v += visit(ix3[f], n, old, nw, [&](int e) {
+                long long& c = cache[(size_t)i * n + e];
+                if (fresh) { remember(c); c = contribC3(i, f, (size_t)e, fb, w); }
+                return c; });
+        }
+        return v;
+    }
+    long long dayContrib(int j, int old, int nw, bool fresh) {
+        auto fam41 = [&](const ShiftIndex& x, const std::vector<C41r>& list, std::vector<long long>& cache, bool skill) {
+            const size_t n = list.size();
+            return visit(x, n, old, nw, [&](int e) {
+                long long& c = cache[(size_t)j * n + e];
+                if (fresh) { remember(c); c = contribC41(j, list[(size_t)e], skill); }
+                return c; });
+        };
+        auto fam42 = [&](const ShiftIndex& x, const std::vector<C42r>& list, std::vector<long long>& cache, bool skill) {
+            const size_t n = list.size();
+            return visit(x, n, old, nw, [&](int e) {
+                long long& c = cache[(size_t)j * n + e];
+                if (fresh) { remember(c); c = contribC42(j, list[(size_t)e], skill); }
+                return c; });
+        };
+        return fam41(ix41, p.cons41, d41Cur, false) + fam42(ix42, p.cons42, d42Cur, false)
+             + fam41(ix41s, p.cons41s, d41sCur, true) + fam42(ix42s, p.cons42s, d42sCur, true);
+    }
+    long long fairCached(int g, int k) const {
+        return (g < 0 || g >= p.G || k < 0 || k >= K) ? 0 : fairCur[(size_t)g * K + k];
     }
 
     inline int nextInt(int bound) { return (int)(rng() % (uint64_t)bound); }
     inline double nextDouble() { return (double)(rng() >> 11) * 0x1.0p-53; }
 
     // ---- 影響スライスの寄与（combined: HARD族は ×1e6）----
-    // [3.522.0] c1 重み30→50・c3mn重み30→90。経緯はdocs/history/3.4xx.md。
-    long long contribC1Row(int i) const {
-        long long v = 0;
+    // [3.522.0] c1 重み30→50・c3mn重み30→90、2026-10-26 c1 50→90・c3mn 90→50。経緯はdocs/history/3.4xx.md。
+    long long contribC1(int i, const C1r& c) const {
+        if (!p.c1On(i, c.si)) return 0;
         if (useBits) {
-            for (const auto& c : p.cons1) {
-                if (!p.cd(i, c.si)) continue;
-                uint64_t rm = rowMask[(size_t)i * K + c.si];
-                uint64_t wmask = (c.d1 >= 64) ? ~0ULL : ((1ULL << c.d1) - 1ULL);
-                for (int j = 0; j <= T - c.d1; j++)
-                    if (__builtin_popcountll((rm >> j) & wmask) < c.d2) v += 50;
-            }
-            return v;
+            uint64_t rm = rowMask[(size_t)i * K + c.si];
+            uint64_t wmask = (c.d1 >= 64) ? ~0ULL : ((1ULL << c.d1) - 1ULL);
+            C1Acc acc;
+            for (int j = 0; j <= T - c.d1; j++) acc.add(c.d2 - __builtin_popcountll((rm >> j) & wmask));
+            return acc.end() * p.w.c1;
         }
-        for (const auto& c : p.cons1) {
-            if (!p.cd(i, c.si)) continue;
-            const int* row = a.data() + (size_t)i * T;
-            for (int j = 0; j <= T - c.d1; j++) {
-                int z = 0;
-                for (int l = 0; l < c.d1; l++) if (row[j + l] == c.si) z++;
-                if (z < c.d2) v += 50;
-            }
-        }
-        return v;
+        return c1CostN(a.data() + (size_t)i * T, T, c.si, c.d1, c.d2) * p.w.c1;
     }
     long long contribC2Row(int i) const {  // [3.522.0] c2 1→4
         long long v = 0;
         for (const auto& c : p.cons2) {
             if (!p.cd(i, c.si)) continue;
             long long z = ssn[(size_t)i * K + c.si];
-            v += (p.quantitativeRangeEval ? c2Amount(z, c.c) : (z < c.c ? 1 : 0)) * 4;
+            v += ((z < c.c ? 1 : 0)) * p.w.c2;
         }
         return v;
     }
-    long long contribC3RowFam(int i, const std::vector<C3r>& list, bool forbidden, long long w) const {
+    long long contribC3(int i, int f, size_t e, bool forbidden, long long w) const {
+        const std::vector<C3r>& list = c3Fam(f);
+        const C3r& c = list[e];
+        const bool seqOk = c3SeqOk[f][e] != 0;
         long long v = 0;
         const int* row = a.data() + (size_t)i * T;
-        for (const auto& c : list) {
-            const int D = (int)c.seq.size();
-            if (D == 0) continue;
-            const int first = c.seq[0];
-            // 非forbidden単一シフト連は run-deficit（run長ベース＝popcount化困難。3.172.0 の対象外方針を踏襲）。
-            if (!forbidden && c.singleRun) { v += rowDeficit(row, T, first, D) * w; continue; }
-            // [ビット化] 窓マッチ（forbidden 完全一致 / 非forbidden 多シフト部分不一致）を popcount で。
-            //   rowMask[i*K+k]=職員 i がシフト k を持つ日ビット集合（deltaApply が維持済＝新規マスク不要）。
-            //   (rowMask[seq[l]] >> l) の bit j = (row[j+l]==seq[l])。AND で「窓開始 j に完全一致」の集合を得る。
-            //   forbidden: fire=完全一致数（z==D-1）。非forbidden多シフト: fire=先頭一致−完全一致（z<D-1）。
-            //   マスク索引の安全のため seq が全て [0,K) のときのみ（範囲外は理論上到達不能だが scalar へ退避）。
-            if (useBits && D <= T) {
-                bool seqOk = first >= 0 && first < K;
-                for (int l = 1; seqOk && l < D; l++) if (c.seq[l] < 0 || c.seq[l] >= K) seqOk = false;
-                if (seqOk) {
-                    uint64_t full = rowMask[(size_t)i * K + first];
-                    for (int l = 1; l < D; l++) full &= (rowMask[(size_t)i * K + c.seq[l]] >> l);
-                    uint64_t range = (T - D + 1 >= 64) ? ~0ULL : ((1ULL << (T - D + 1)) - 1ULL);
-                    long long fullCnt = __builtin_popcountll(full & range);
-                    if (forbidden) v += fullCnt * w;
-                    else v += (__builtin_popcountll(rowMask[(size_t)i * K + first] & range) - fullCnt) * w;
-                    continue;
-                }
-            }
-            for (int j = 0; j <= T - D; j++) {
-                if (row[j] == first) {
-                    int z = 0;
-                    for (int l = 1; l < D; l++) if (row[j + l] == c.seq[l]) z++;
-                    bool fire = forbidden ? (z == D - 1) : (z < D - 1);
-                    if (fire) v += w;
-                }
+        const int D = (int)c.seq.size();
+        if (D == 0) return 0;
+        const int first = c.seq[0];
+        // 非forbidden単一シフト連は run-deficit（連の長さ。ビット経路は連を ctz で数える＝rowDeficitBitsN）。
+        if (!forbidden && c.singleRun) {
+            if (useBits && seqOk) return rowDeficitBitsN(rowMask[(size_t)i * K + first], D) * w;
+            return rowDeficit(row, T, first, D) * w;
+        }
+        // [ビット化] 窓マッチ（forbidden 完全一致 / 非forbidden 多シフト部分不一致）を popcount で。
+        //   rowMask[i*K+k]=職員 i がシフト k を持つ日ビット集合（deltaApply が維持済＝新規マスク不要）。
+        //   (rowMask[seq[l]] >> l) の bit j = (row[j+l]==seq[l])。AND で「窓開始 j に完全一致」の集合を得る。
+        //   forbidden: fire=完全一致数（z==D-1）。非forbidden多シフト: fire=先頭が一致し c3CoverMask（完成した窓の中）に入らない日。
+        //   マスク索引の安全のため seq が全て [0,K) のときのみ（範囲外は理論上到達不能だが scalar へ退避）。
+        if (useBits && D <= T) {
+            if (seqOk) {
+                auto fullMask = [&](const std::vector<int>& q) {
+                    uint64_t full = rowMask[(size_t)i * K + q[0]];
+                    for (size_t l = 1; l < q.size(); l++) full &= (rowMask[(size_t)i * K + q[l]] >> l);
+                    return full;
+                };
+                uint64_t range = (T - D + 1 >= 64) ? ~0ULL : ((1ULL << (T - D + 1)) - 1ULL);
+                if (forbidden) return (long long)__builtin_popcountll(fullMask(c.seq) & range) * w;
+                uint64_t covered = 0;
+                for (int q : c3Cov[f][e]) covered |= c3CoverMask(fullMask(list[(size_t)q].seq), (int)list[(size_t)q].seq.size());
+                return (long long)__builtin_popcountll(rowMask[(size_t)i * K + first] & ~covered & range) * w;
             }
         }
+        for (int j = 0; j <= T - D; j++) {
+            const bool fire = forbidden ? c3MatchAt(row, j, c.seq) : c3WantFires(row, T, j, first, list);
+            if (fire) v += w;
+        }
         return v;
-    }
-    long long contribC3Row(int i) const {  // [3.522.0] c3/c3m/c3mn 3/2/30→15/10/90
-        return contribC3RowFam(i, p.cons3, false, 15)
-             + contribC3RowFam(i, p.cons3n, true, (long long)M)
-             + contribC3RowFam(i, p.cons3m, false, 6)
-             + contribC3RowFam(i, p.cons3mn, true, 90);
     }
     // [3.318.0] このセルの HARD 寄与＝pref（実現可能な希望の未充足）＋ groupViol（担当できないシフト）。
     //   どちらもセル単位なので deltaApply の before/after で呼べば差分は自動的に正しい。
@@ -745,7 +1023,7 @@ struct SaChunk {
         if (w >= 0 && p.cd(i, w) && cur != w) v += (long long)M;
         if (cur >= 0 && cur < K && !p.cd(i, cur)) v += (long long)M;
         if (p.c3wBanned(i, j, cur)) v += (long long)M;   // [3.542.0] c3w もセル単位の HARD
-        if (p.extBanned(i, j, cur)) v += (long long)M;   // [3.653.0] extWish も同じ
+        if (p.extWishBanned(i, j, cur)) v += (long long)M;   // [3.653.0] extWish も同じ
         return v;
     }
     long long contribRangeApt(int i, int k) const {
@@ -756,83 +1034,76 @@ struct SaChunk {
         int lo = p.rangeLo[(size_t)i * K + k];
         int hi = p.rangeHi[(size_t)i * K + k];
         int n = ssn[(size_t)i * K + k];
-        if (lo != INT32_MIN && lo != 0 && n < lo && p.cd(i, k)) v += (long long)(lo - n) * 120;  // [3.522.0] low 90→120
-        if (hi != INT32_MAX && n > hi) v += (long long)(n - hi) * 25;
+        if (lo != INT32_MIN && lo != 0 && n < lo && p.cd(i, k)) v += (long long)(lo - n) * p.w.low;
+        if (hi != INT32_MAX && n > hi) v += (long long)(n - hi) * p.w.high;
         int t = p.apt[(size_t)i * K + k];
-        if (t >= 0) v += std::llabs((long long)n - t) * 4;  // [3.522.0] apt 1→4
+        if (t >= 0) v += std::llabs((long long)n - t) * p.w.apt;
         return v;
     }
     long long contribFair(int g, int k) const {  // [3.538.0] fairDevOfBucket＝達成率モード or 従来方式
         if (g < 0 || g >= p.G || k < 0 || k >= K) return 0;
         if (!p.bucketHas[(size_t)g * K + k]) return 0;
         if (p.members[g].size() < 2) return 0;
-        return fairDevOfBucket(p, g, k, [&](int x) { return ssn[(size_t)x * K + k]; }) * 5;  // [3.522.0] fair 1→2、[3.647.0] 2→5
+        return fairDevOfBucket(p, g, k, [&](int x) { return ssn[(size_t)x * K + k]; }) * p.w.fair;
     }
     // [3.345.0] weekly は職員×シフト。deltaApply では old/nw の2バケットだけが動くので
     //   contribRangeApt/contribFair と同じく (i,old)+(i,nw) の形で before/after を取る。
     long long contribWeeklyK(int i, int k) const {  // [3.522.0] weekly 1→2
         if (k < 0 || k >= K) return 0;
-        return weeklyDevOfBucket(&wd[((size_t)i * K + k) * 7]) * 2;
+        return weeklyDevOfBucket(&wd[((size_t)i * K + k) * 7]) * p.w.weekly;
     }
-    long long contribDayGroups(int j) const {
-        long long v = 0;
+    // 群/日レンジ（skill=false: c41・sgrp、true: c41s・ssk）の日 j の寄与。
+    long long contribC41(int j, const C41r& c, bool skill) const {
+        int z = 0;
         if (useBits) {
+            z = __builtin_popcountll(dayShiftMask[(size_t)j * K + c.s] & (skill ? sskMask : grpMask)[(size_t)c.g]);
+        } else {
+            const std::vector<int>& grp = skill ? p.ssk : p.sgrp;
+            for (int i = 0; i < S; i++) if (grp[i] == c.g && a[(size_t)i * T + j] == c.s) z++;
+        }
+        return ((z < c.l || c.u < z ? 1 : 0)) * (skill ? p.w.c41s : p.w.c41);
+    }
+    // 群ペア禁止（skill=false: c42、true: c42s）の日 j の寄与。
+    long long contribC42(int j, const C42r& c, bool skill) const {
+        long long n1 = 0, n2 = 0;
+        if (useBits) {
+            const std::vector<uint64_t>& gm = skill ? sskMask : grpMask;
             const uint64_t* dm = &dayShiftMask[(size_t)j * K];
-            for (const auto& c : p.cons41) {
-                int z = __builtin_popcountll(dm[c.s] & grpMask[(size_t)c.g]);
-                v += (p.quantitativeRangeEval ? rangeDistance(z, c.l, c.u) : (z < c.l || c.u < z ? 1 : 0)) * 9;
-            }
-            for (const auto& c : p.cons42) {
-                long long n1 = __builtin_popcountll(dm[c.s1] & grpMask[(size_t)c.g1]);
-                long long n2 = __builtin_popcountll(dm[c.s2] & grpMask[(size_t)c.g2]);
-                v += c42PairCount(c.g1 == c.g2 && c.s1 == c.s2, n1, n2) * 9;
-            }
-            for (const auto& c : p.cons41s) {  // [3.522.0] c41s/c42s 1→6 [3.556.0] 6→10・c41/c42 1→9
-                int z = __builtin_popcountll(dm[c.s] & sskMask[(size_t)c.g]);
-                v += (p.quantitativeRangeEval ? rangeDistance(z, c.l, c.u) : (z < c.l || c.u < z ? 1 : 0)) * 10;
-            }
-            for (const auto& c : p.cons42s) {
-                long long n1 = __builtin_popcountll(dm[c.s1] & sskMask[(size_t)c.g1]);
-                long long n2 = __builtin_popcountll(dm[c.s2] & sskMask[(size_t)c.g2]);
-                v += c42PairCount(c.g1 == c.g2 && c.s1 == c.s2, n1, n2) * 10;
-            }
-            return v;
-        }
-        for (const auto& c : p.cons41) {
-            int z = 0;
-            for (int i = 0; i < S; i++) if (p.sgrp[i] == c.g && a[(size_t)i * T + j] == c.s) z++;
-            v += (p.quantitativeRangeEval ? rangeDistance(z, c.l, c.u) : (z < c.l || c.u < z ? 1 : 0)) * 9;
-        }
-        for (const auto& c : p.cons42) {
-            long long n1 = 0, n2 = 0;
+            n1 = __builtin_popcountll(dm[c.s1] & gm[(size_t)c.g1]);
+            n2 = __builtin_popcountll(dm[c.s2] & gm[(size_t)c.g2]);
+        } else {
+            const std::vector<int>& grp = skill ? p.ssk : p.sgrp;
             for (int i = 0; i < S; i++) {
                 int x = a[(size_t)i * T + j];
-                if (p.sgrp[i] == c.g1 && x == c.s1) n1++;
-                if (p.sgrp[i] == c.g2 && x == c.s2) n2++;
+                if (grp[i] == c.g1 && x == c.s1) n1++;
+                if (grp[i] == c.g2 && x == c.s2) n2++;
             }
-            v += c42PairCount(c.g1 == c.g2 && c.s1 == c.s2, n1, n2) * 9;
         }
-        for (const auto& c : p.cons41s) {  // [3.522.0] c41s/c42s 1→6 [3.556.0] 6→10・c41/c42 1→9
-            int z = 0;
-            for (int i = 0; i < S; i++) if (p.ssk[i] == c.g && a[(size_t)i * T + j] == c.s) z++;
-            v += (p.quantitativeRangeEval ? rangeDistance(z, c.l, c.u) : (z < c.l || c.u < z ? 1 : 0)) * 10;
-        }
-        for (const auto& c : p.cons42s) {
-            long long n1 = 0, n2 = 0;
-            for (int i = 0; i < S; i++) {
-                int x = a[(size_t)i * T + j];
-                if (p.ssk[i] == c.g1 && x == c.s1) n1++;
-                if (p.ssk[i] == c.g2 && x == c.s2) n2++;
-            }
-            v += c42PairCount(c.g1 == c.g2 && c.s1 == c.s2, n1, n2) * 10;
-        }
-        return v;
+        return c42PairCount(c.g1 == c.g2 && c.s1 == c.s2, n1, n2) * (skill ? p.w.c42s : p.w.c42);
     }
     long long contribCov(int k, int j) const {
         if (k < 0 || k >= K) return 0;
         int got = dsn[(size_t)j * K + k];
         // [3.522.0] covO 重み5→10（fullEval と同時に変更）。
-        return (long long)p.covUCell(k, j, got) * M + (long long)p.covOCell(k, j, got) * 10;
+        return (long long)p.covUCell(k, j, got) * M + (long long)p.covOCell(k, j, got) * p.w.covO;
+    }
+
+    // セルの値と回数・ビット・曜日の数だけを書き換える（点数と規則の表は触らない）。deltaApply と rollbackMove が共有する。
+    void setCellRaw(int i, int j, int nw) {
+        const int old = a[(size_t)i * T + j];
+        const bool oldIn = old >= 0 && old < K, newIn = nw >= 0 && nw < K;
+        a[(size_t)i * T + j] = nw;
+        if (oldIn) { ssn[(size_t)i * K + old]--; dsn[(size_t)j * K + old]--; }
+        if (newIn) { ssn[(size_t)i * K + nw]++; dsn[(size_t)j * K + nw]++; }
+        if (useBits) {
+            uint64_t jb = 1ULL << j, ib = 1ULL << i;
+            if (oldIn) { rowMask[(size_t)i * K + old] &= ~jb; dayShiftMask[(size_t)j * K + old] &= ~ib; }
+            if (newIn) { rowMask[(size_t)i * K + nw] |= jb;  dayShiftMask[(size_t)j * K + nw] |= ib; }
+        }
+        // [3.345.0] weekly はシフト別＝old と nw の2バケットが動く（範囲外は該当側を触らない）。
+        const size_t b = (size_t)(p.dow0 + j) % 7;
+        if (oldIn) wd[((size_t)i * K + old) * 7 + b]--;
+        if (newIn) wd[((size_t)i * K + nw) * 7 + b]++;
     }
 
     // セル(i,j)を nw へ差分適用（影響スライスの before/after 再計算で score を維持）。
@@ -851,33 +1122,28 @@ struct SaChunk {
         const bool oldIn = old >= 0 && old < K;
         const bool newIn = nw >= 0 && nw < K;
         int g = p.sgrp[i];
-        long long before = contribC1Row(i) + contribC2Row(i) + contribC3Row(i)
+        // 旧/新とも [0,K) なら、どちらかを参照する規則だけを測る（-1 を含む書換えは行・日の全規則を測る）。
+        const int lo = (oldIn && newIn) ? old : -1;
+        long long before = rowContrib(i, lo, nw, false) + dayContrib(j, lo, nw, false)
+            + contribC2Row(i)
             + contribCellHard(i, j)
             + contribRangeApt(i, old) + contribRangeApt(i, nw)
-            + contribFair(g, old) + contribFair(g, nw)
+            + fairCached(g, old) + fairCached(g, nw)
             + contribWeeklyK(i, old) + contribWeeklyK(i, nw)
-            + contribDayGroups(j)
             + contribCov(old, j) + contribCov(nw, j);
-        a[(size_t)i * T + j] = nw;
-        if (oldIn) { ssn[(size_t)i * K + old]--; dsn[(size_t)j * K + old]--; }
-        if (newIn) { ssn[(size_t)i * K + nw]++; dsn[(size_t)j * K + nw]++; }
-        if (useBits) {
-            uint64_t jb = 1ULL << j, ib = 1ULL << i;
-            if (oldIn) { rowMask[(size_t)i * K + old] &= ~jb; dayShiftMask[(size_t)j * K + old] &= ~ib; }
-            if (newIn) { rowMask[(size_t)i * K + nw] |= jb;  dayShiftMask[(size_t)j * K + nw] |= ib; }
+        if (trailing) cellTrail.push_back({i, j, old});
+        setCellRaw(i, j, nw);
+        const long long fairOld = contribFair(g, old), fairNw = contribFair(g, nw);
+        if (g >= 0 && g < p.G) {
+            if (oldIn) { remember(fairCur[(size_t)g * K + old]); fairCur[(size_t)g * K + old] = fairOld; }
+            if (newIn) { remember(fairCur[(size_t)g * K + nw]); fairCur[(size_t)g * K + nw] = fairNw; }
         }
-        // [3.345.0] weekly はシフト別＝old と nw の2バケットが動く（範囲外は該当側を触らない）。
-        {
-            const size_t b = (size_t)(p.dow0 + j) % 7;
-            if (oldIn) wd[((size_t)i * K + old) * 7 + b]--;
-            if (newIn) wd[((size_t)i * K + nw) * 7 + b]++;
-        }
-        long long after = contribC1Row(i) + contribC2Row(i) + contribC3Row(i)
+        long long after = rowContrib(i, lo, nw, true) + dayContrib(j, lo, nw, true)
+            + contribC2Row(i)
             + contribCellHard(i, j)
             + contribRangeApt(i, old) + contribRangeApt(i, nw)
-            + contribFair(g, old) + contribFair(g, nw)
+            + fairOld + fairNw
             + contribWeeklyK(i, old) + contribWeeklyK(i, nw)
-            + contribDayGroups(j)
             + contribCov(old, j) + contribCov(nw, j);
         score += after - before;
     }
@@ -913,17 +1179,16 @@ void runSaChunk(const MagiProblem& p, int* cur, int* best, long long bestScoreIn
     long long iters = 0, tail = 0;
 
     const int cap = T + S + 16;
-    std::vector<int> bi(cap), bj(cap), bOld(cap);
     int bn = 0;
     bool banHit = false;   // 拡張希望の禁止を 1 セルでも置こうとした手は丸ごと捨てる
     auto applyCell = [&](int i, int j, int nw) {
         if (bn >= cap) return;
         if (p.extBanned(i, j, nw)) { banHit = true; return; }
-        bi[bn] = i; bj[bn] = j; bOld[bn] = st.a[(size_t)i * T + j]; bn++;
+        bn++;
         st.deltaApply(i, j, nw);
     };
     auto revert = [&]() {
-        for (int k = bn - 1; k >= 0; k--) st.deltaApply(bi[k], bj[k], bOld[k]);
+        st.rollbackMove();
         bn = 0;
     };
     auto randShiftFor = [&](int i) -> int {
@@ -994,6 +1259,7 @@ void runSaChunk(const MagiProblem& p, int* cur, int* best, long long bestScoreIn
     for (double t = t0; t >= tf && iters < maxIters; t *= alpha) {
         for (int ls = 0; ls < chain && iters < maxIters; ls++) {
             bn = 0; banHit = false;
+            st.beginMove();
             pickOperator();
             if (banHit) { revert(); tail++; iters++; continue; }
             long long cand = st.score;
@@ -1007,6 +1273,7 @@ void runSaChunk(const MagiProblem& p, int* cur, int* best, long long bestScoreIn
                     tail = 0;
                 } else tail++;
                 bn = 0;
+                st.commitMove();
             } else { revert(); tail++; }
             iters++;
         }
@@ -1066,17 +1333,16 @@ void runLahcChunk(LahcState& s, int iters, long long out[5]) {
 
     // ---- runSaChunk と同一の undo バッファ＋4オペ（PhaseA/B 共通近傍）----
     const int cap = T + S + 16;
-    std::vector<int> bi(cap), bj(cap), bOld(cap);
     int bn = 0;
     bool banHit = false;   // 拡張希望の禁止を 1 セルでも置こうとした手は丸ごと捨てる
     auto applyCell = [&](int i, int j, int nw) {
         if (bn >= cap) return;
         if (p.extBanned(i, j, nw)) { banHit = true; return; }
-        bi[bn] = i; bj[bn] = j; bOld[bn] = st.a[(size_t)i * T + j]; bn++;
+        bn++;
         st.deltaApply(i, j, nw);
     };
     auto revert = [&]() {
-        for (int k = bn - 1; k >= 0; k--) st.deltaApply(bi[k], bj[k], bOld[k]);
+        st.rollbackMove();
         bn = 0;
     };
     auto randShiftFor = [&](int i) -> int {
@@ -1145,6 +1411,7 @@ void runLahcChunk(LahcState& s, int iters, long long out[5]) {
     const long long L = (long long)s.hist.size();
     for (int it = 0; it < iters; it++) {
         bn = 0; banHit = false;
+        st.beginMove();
         pickOperator();
         long long cand = st.score;
         long long candHard = cand / SCORE_HARD_UNIT;
@@ -1158,6 +1425,7 @@ void runLahcChunk(LahcState& s, int iters, long long out[5]) {
                 improved = true;
             }
             bn = 0;
+            st.commitMove();
         } else revert();
         size_t hi = (size_t)(s.bIt % L);
         if (curVal < s.hist[hi]) s.hist[hi] = curVal;
@@ -1196,7 +1464,7 @@ void collectViolationCells(const MagiProblem& p, const int* a, std::vector<int>&
     // c1: canDo ガード＋違反窓ランの先頭セル
     for (const auto& c : p.cons1) {
         for (int i = 0; i < S; i++) {
-            if (!p.cd(i, c.si)) continue;
+            if (!p.c1On(i, c.si)) continue;
             const int* row = a + (size_t)i * T;
             bool prevViol = false;
             for (int j = 0; j <= T - c.d1; j++) {
@@ -1256,10 +1524,8 @@ void collectViolationCells(const MagiProblem& p, const int* a, std::vector<int>&
             for (int i = 0; i < S; i++) {
                 const int* row = a + (size_t)i * T;
                 for (int j = 0; j <= T - D; j++) {
-                    if (row[j] == first) {
-                        int z = 0;
-                        for (int l = 1; l < D; l++) if (row[j + l] == c.seq[l]) z++;
-                        bool fire = forbidden ? (z == D - 1) : (z < D - 1);
+                    {
+                        const bool fire = forbidden ? c3MatchAt(row, j, c.seq) : c3WantFires(row, T, j, first, list);
                         if (fire) {
                             if (forbidden) { for (int l = 0; l < D; l++) markCell(i, j + l); }
                             else markCell(i, j);
@@ -1282,7 +1548,7 @@ void collectViolationCells(const MagiProblem& p, const int* a, std::vector<int>&
             int k = row[j];
             if (k >= 0 && k < K && !p.cd(i, k)) markCell(i, j);
             if (p.c3wBanned(i, j, k)) markCell(i, j);
-            if (p.extBanned(i, j, k)) markCell(i, j);
+            if (p.extWishBanned(i, j, k)) markCell(i, j);
         }
     }
 }
@@ -1359,7 +1625,7 @@ inline int rnInt(std::mt19937_64& rng, int bound) { return (int)(rng() % (uint64
 //   個人回数(low/high/apt)＋群レンジ(c41)だけで weekly/fair を一切見ておらず、
 //   タイブレークも先頭固定だった＝**同じ operator がネイティブ加速の ON/OFF で別物**になっていた。
 //   2層番兵はスコアの一致しか見ないためこの乖離を検出できない（候補生成は番兵の対象外）。
-inline long long weeklyMarginalN(int* wdI, int K, int bucket, int oldK, int newK) {
+inline long long weeklyMarginalN(int* wdI, int K, int bucket, int oldK, int newK, long long weeklyW) {
     if (oldK == newK) return 0;
     long long acc = 0;
     if (oldK >= 0 && oldK < K) {
@@ -1372,12 +1638,15 @@ inline long long weeklyMarginalN(int* wdI, int K, int bucket, int oldK, int newK
         long long before = weeklyDevOfBucket(b);
         b[bucket]++; acc += weeklyDevOfBucket(b) - before; b[bucket]--;
     }
-    return acc * 2;   // Kotlin weeklyMarginalAt と同じく重みを掛ける（weekly 2。旧: 重みなし）
+    return acc * weeklyW;   // Kotlin weeklyMarginalAt と同じく重みを掛ける（旧: 重みなし）
 }
 
 // [3.538.0] counts(S*K) は一時的に書き換えて必ず戻す（Kotlin fairMarginalAt と同じ手）。fairDevOfBucket
 // は合計でなく個々人の回数が要るため、旧実装が使っていたG*K群合計grpTotalは不要になった。
-inline long long fairMarginalN(const MagiProblem& p, int i, int k, int delta, std::vector<int>& counts) {
+// beforeMemo（G*K、未計算は LLONG_MIN）: counts が変わらない間の「変える前の偏差」は (群,シフト) ごとに同じ＝候補を並べる間は
+//   1 回だけ数える。counts を書き換えた呼び出し側は動いた (群,シフト) を LLONG_MIN へ戻す。
+inline long long fairMarginalN(const MagiProblem& p, int i, int k, int delta, std::vector<int>& counts,
+                               long long* beforeMemo = nullptr) {
     const int K = p.K;
     if (delta == 0 || k < 0 || k >= K) return 0;
     int g = p.sgrp[i];
@@ -1385,11 +1654,13 @@ inline long long fairMarginalN(const MagiProblem& p, int i, int k, int delta, st
     if (!p.bucketHas[(size_t)g * K + k]) return 0;
     if (p.members[g].size() < 2) return 0;
     auto countAt = [&](int x) { return counts[(size_t)x * K + k]; };
-    long long before = fairDevOfBucket(p, g, k, countAt);
+    long long before;
+    if (beforeMemo != nullptr && beforeMemo[(size_t)g * K + k] != LLONG_MIN) before = beforeMemo[(size_t)g * K + k];
+    else { before = fairDevOfBucket(p, g, k, countAt); if (beforeMemo != nullptr) beforeMemo[(size_t)g * K + k] = before; }
     counts[(size_t)i * K + k] += delta;
     long long after = fairDevOfBucket(p, g, k, countAt);
     counts[(size_t)i * K + k] -= delta;
-    return (after - before) * 5;   // Kotlin fairMarginalAt と同じく重みを掛ける（[3.647.0] fair 5。旧: 重みなしで候補の順位が Kotlin とずれていた）
+    return (after - before) * p.w.fair;   // Kotlin fairMarginalAt と同じく重みを掛ける（旧: 重みなしで候補の順位が Kotlin とずれていた）
 }
 
 inline bool reservoirTieN(int tieCount, std::mt19937_64& rng) {
@@ -1410,10 +1681,10 @@ inline long long staffCountPenaltyAtN(const MagiProblem& p, int i, int k, int n)
     long long pen = 0;
     int lo = p.rangeLo[(size_t)i * p.K + k], hi = p.rangeHi[(size_t)i * p.K + k];
     // [3.522.0] low 90→120, apt 1→4。
-    if (lo != INT32_MIN && lo != 0 && n < lo && p.cd(i, k)) pen += (long long)(lo - n) * 120;
-    if (hi != INT32_MAX && n > hi) pen += (long long)(n - hi) * 25;
+    if (lo != INT32_MIN && lo != 0 && n < lo && p.cd(i, k)) pen += (long long)(lo - n) * p.w.low;
+    if (hi != INT32_MAX && n > hi) pen += (long long)(n - hi) * p.w.high;
     int t = p.apt[(size_t)i * p.K + k];
-    if (t >= 0) pen += std::llabs((long long)n - t) * 4;
+    if (t >= 0) pen += std::llabs((long long)n - t) * p.w.apt;
     return pen;
 }
 
@@ -1471,6 +1742,7 @@ void destroyRepairDayAtN(const MagiProblem& p, int* a, int j, std::mt19937_64& r
         if (k2 >= 0 && k2 < K) wd[((size_t)i * K + k2) * 7 + (size_t)((p.dow0 + jj) % 7)]++;
     }
     const int bucket = (p.dow0 + j) % 7;
+    std::vector<long long> fairBefore((size_t)(p.G > 0 ? p.G : 0) * K, LLONG_MIN);
     for (int k = 0; k < K; k++) {
         if (k == rest) continue;
         // [3.409.22] 旧: `need1<=0 → continue` で **need2 単独定義の需要を丸ごと素通り**していた
@@ -1485,15 +1757,18 @@ void destroyRepairDayAtN(const MagiProblem& p, int* a, int j, std::mt19937_64& r
                 if (a[(size_t)i * T + j] != rest || wishLockedN(p, i, j) || !p.pl(i, k) || p.extBanned(i, j, k)) continue;
                 long long delta = staffCountPenaltyAtN(p, i, k, cnt[(size_t)i * K + k] + 1)
                     - staffCountPenaltyAtN(p, i, k, cnt[(size_t)i * K + k]) + c41DayMarg(p.sgrp[i], k)
-                    + weeklyMarginalN(&wd[((size_t)i * K) * 7], K, bucket, rest, k)
-                    + fairMarginalN(p, i, rest, -1, cnt)
-                    + fairMarginalN(p, i, k, 1, cnt);
+                    + weeklyMarginalN(&wd[((size_t)i * K) * 7], K, bucket, rest, k, p.w.weekly)
+                    + fairMarginalN(p, i, rest, -1, cnt, fairBefore.data())
+                    + fairMarginalN(p, i, k, 1, cnt, fairBefore.data());
                 if (delta < bestDelta) { bestDelta = delta; bestI = i; tied = 1; }
                 else if (delta == bestDelta) { tied++; if (reservoirTieN(tied, rng)) bestI = i; }
             }
             if (bestI < 0) break;
             a[(size_t)bestI * T + j] = k;
             cnt[(size_t)bestI * K + k]++; cnt[(size_t)bestI * K + rest]--;
+            if (const int gb = p.sgrp[bestI]; gb >= 0 && gb < p.G) {
+                fairBefore[(size_t)gb * K + k] = LLONG_MIN; fairBefore[(size_t)gb * K + rest] = LLONG_MIN;
+            }
             covJ[k]++; miss--;
             if (hasC41) grpCnt[(size_t)p.sgrp[bestI] * K + k]++;
             wd[((size_t)bestI * K + rest) * 7 + (size_t)bucket]--;
@@ -1538,14 +1813,15 @@ void destroyRepairStaffAtN(const MagiProblem& p, int* a, int i, std::mt19937_64&
         const int bucket = (p.dow0 + j) % 7;
         int bestK = -1, tied = 0;
         long long bestDelta = INT64_MAX;
+        long long fairRest = LLONG_MIN;   // 休を 1 つ減らす分は候補のシフトに依らない＝この日の候補で 1 回だけ数える
         for (int k = 0; k < K; k++) {
             if (k == rest || !p.pl(i, k) || p.extBanned(i, j, k)) continue;
             // [3.409.22] 同上（Kotlin destroyRepairStaffAt は 3.379.0 で covUCell へ委譲済み）。
             //   旧2条件（need<=0 / 充足済み）は「残る不足が無い」の1条件に畳まれる。
             if (p.covUCell(k, j, cov[(size_t)j * K + k]) <= 0) continue;
             long long delta = staffCountPenaltyAtN(p, i, k, cntI[k] + 1) - staffCountPenaltyAtN(p, i, k, cntI[k])
-                + weeklyMarginalN(wd.data(), K, bucket, rest, k)
-                + fairMarginalN(p, i, rest, -1, counts)
+                + weeklyMarginalN(wd.data(), K, bucket, rest, k, p.w.weekly)
+                + (fairRest != LLONG_MIN ? fairRest : (fairRest = fairMarginalN(p, i, rest, -1, counts)))
                 + fairMarginalN(p, i, k, 1, counts);
             if (delta < bestDelta) { bestDelta = delta; bestK = k; tied = 1; }
             else if (delta == bestDelta) { tied++; if (reservoirTieN(tied, rng)) bestK = k; }
@@ -1592,14 +1868,16 @@ void destroyRepairViolationsN(const MagiProblem& p, int* a, const std::vector<in
         int bestK = old;
         long long bestDelta = INT64_MAX;
         int tied = 0;
+        // 元のシフトを 1 つ減らす分（個人回数・fair）は候補のシフトに依らない＝ループの外で 1 回だけ数える。
+        const long long dOld = (old >= 0 && old < K)
+            ? staffCountPenaltyAtN(p, i, old, cntI[old] - 1) - staffCountPenaltyAtN(p, i, old, cntI[old]) : 0;
+        const long long fairOld = (old >= 0 && old < K) ? fairMarginalN(p, i, old, -1, counts) : 0;
         for (int k : allowed) {
             if (k == old || p.extBanned(i, j, k)) continue;
-            long long dOld = (old >= 0 && old < K)
-                ? staffCountPenaltyAtN(p, i, old, cntI[old] - 1) - staffCountPenaltyAtN(p, i, old, cntI[old]) : 0;
             long long dK = staffCountPenaltyAtN(p, i, k, cntI[k] + 1) - staffCountPenaltyAtN(p, i, k, cntI[k]);
             long long delta = dOld + dK
-                + weeklyMarginalN(wd.data(), K, bucket, old, k)
-                + ((old >= 0 && old < K) ? fairMarginalN(p, i, old, -1, counts) : 0)
+                + weeklyMarginalN(wd.data(), K, bucket, old, k, p.w.weekly)
+                + fairOld
                 + fairMarginalN(p, i, k, 1, counts);
             if (delta < bestDelta) { bestDelta = delta; bestK = k; tied = 1; }
             else if (delta == bestDelta) { tied++; if (reservoirTieN(tied, rng)) bestK = k; }
@@ -1827,7 +2105,7 @@ Fix findTargetedFixN(const MagiProblem& p, const SaChunk& st, std::mt19937_64& r
 }
 
 // ============ [第2期 Stage7] hf67HardRepair 移植 ============
-// hf66DataHardening（範囲外/担当外→先頭担当可）→ 実現可能希望の適用 → 被覆不足の3周充填 →
+// hf66DataHardening（範囲外/担当外/個人上限0→埋めシフト）→ 実現可能希望の適用 → 被覆不足の3周充填 →
 // range下限充填、の合成（V6NativeOptimizer.hf67HardRepair と同順・同式）。in-place 変異。
 
 // coverageShortageCost: セル(j,k) から1人引き抜くと per-cell 実需要(U)の不足が増えるなら 50。
@@ -1857,17 +2135,23 @@ inline int bestStaffForCoverageN(const MagiProblem& p, const int* a, const std::
 int hf67HardRepairN(const MagiProblem& p, int* a, std::mt19937_64& rng) {
     const int S = p.S, T = p.T, K = p.K;
     int changed = 0;
-    // hf66DataHardening: 範囲外・担当外セルを先頭の担当可シフト（無ければ0）へ。
+    // hf66DataHardening: 範囲外・担当外・個人上限 0 のセルを埋めシフトへ（Kotlin HardRepairCore.hf66DataHardening と同規則）。
+    //   埋めシフト＝fillShiftIndex（休が置けるなら休、無ければ先頭の置けるシフト、空なら休）。
+    const int rest = p.restIdx;
     for (int i = 0; i < S; i++) {
         const auto& allowed = p.allowed[i];
-        int fallback = allowed.empty() ? 0 : allowed[0];
+        int fallback = rest;
+        if (rest < 0 || std::find(allowed.begin(), allowed.end(), rest) == allowed.end())
+            fallback = allowed.empty() ? (rest >= 0 ? rest : 0) : allowed[0];
         for (int j = 0; j < T; j++) {
             if (!p.pin.empty() && p.pin[(size_t)i * T + j] >= 0) { a[(size_t)i * T + j] = p.pin[(size_t)i * T + j]; continue; }   // [#41] 手動固定が勝つ
             int k = a[(size_t)i * T + j];
-            if (k < 0 || k >= K || !p.cd(i, k)) {
-                // 拡張希望でその日に先頭が禁止なら、置けるシフトのうち禁止でない先頭（全部禁止なら先頭のまま）。
+            bool capped = k >= 0 && k < K && !p.pl(i, k) && !(wishLockedN(p, i, j) && lockToN(p, i, j) == k);
+            if (k < 0 || k >= K || !p.cd(i, k) || capped) {
+                // 希望固定セルは希望へ戻す。拡張希望でその日に埋めシフトが禁止なら、置けるシフトのうち禁止でない先頭（全部禁止なら埋めシフトのまま）。
                 int fb = fallback;
-                if (p.extBanned(i, j, fb)) for (int ak : allowed) if (!p.extBanned(i, j, ak)) { fb = ak; break; }
+                if (wishLockedN(p, i, j)) fb = lockToN(p, i, j);
+                else if (p.extBanned(i, j, fb)) for (int ak : allowed) if (!p.extBanned(i, j, ak)) { fb = ak; break; }
                 a[(size_t)i * T + j] = fb;
             }
         }
@@ -2032,11 +2316,11 @@ void runAlnsChunk(AlnsState& s, int iters, double frac, long long out[6]) {
         double reward = 0.2;
         bool armed = false;         // opScore/opCnt を更新するか（Kotlin: op0-2=常時 / op3-6=moved時のみ）
 
+        st.beginMove();
         if (op >= 3 && op <= 6) {
             bool moved = false;
             long long ns = curScore;
             double moveAug = 0.0;
-            int c0i = -1, c0j = -1, c0old = -1, c1i = -1, c1j = -1, c1old = -1;
             if (op == 3 && S > 0 && T >= 2) {           // swapWithinStaff
                 int i = rnInt(rng, S);
                 int ja = rnInt(rng, T), jb = rnInt(rng, T);
@@ -2045,7 +2329,6 @@ void runAlnsChunk(AlnsState& s, int iters, double frac, long long out[6]) {
                     int ka = st.a[(size_t)i * T + ja], kb = st.a[(size_t)i * T + jb];
                     if (ka != kb && !p.extBanned(i, ja, kb) && !p.extBanned(i, jb, ka)) {
                         st.deltaApply(i, ja, kb); st.deltaApply(i, jb, ka);
-                        c0i = i; c0j = ja; c0old = ka; c1i = i; c1j = jb; c1old = kb;
                         moveAug = s.gls.moveAug(i, ja, ka, kb) + s.gls.moveAug(i, jb, kb, ka);
                         ns = st.score; moved = true;
                     }
@@ -2059,7 +2342,6 @@ void runAlnsChunk(AlnsState& s, int iters, double frac, long long out[6]) {
                         int nw = allowed[rnInt(rng, (int)allowed.size())];
                         if (nw != oldK && !p.extBanned(i, j, nw)) {
                             st.deltaApply(i, j, nw);
-                            c0i = i; c0j = j; c0old = oldK;
                             moveAug = s.gls.moveAug(i, j, oldK, nw);
                             ns = st.score; moved = true;
                         }
@@ -2071,7 +2353,6 @@ void runAlnsChunk(AlnsState& s, int iters, double frac, long long out[6]) {
                     int oldK = st.a[(size_t)fix.i * T + fix.j];
                     if (fix.k != oldK && !p.extBanned(fix.i, fix.j, fix.k)) {
                         st.deltaApply(fix.i, fix.j, fix.k);
-                        c0i = fix.i; c0j = fix.j; c0old = oldK;
                         moveAug = s.gls.moveAug(fix.i, fix.j, oldK, fix.k);
                         ns = st.score; moved = true;
                     }
@@ -2084,7 +2365,6 @@ void runAlnsChunk(AlnsState& s, int iters, double frac, long long out[6]) {
                     int k1 = st.a[(size_t)i1 * T + j], k2 = st.a[(size_t)i2 * T + j];
                     if (k1 != k2 && p.pl(i1, k2) && p.pl(i2, k1) && !p.extBanned(i1, j, k2) && !p.extBanned(i2, j, k1)) {
                         st.deltaApply(i1, j, k2); st.deltaApply(i2, j, k1);
-                        c0i = i1; c0j = j; c0old = k1; c1i = i2; c1j = j; c1old = k2;
                         moveAug = s.gls.moveAug(i1, j, k1, k2) + s.gls.moveAug(i2, j, k2, k1);
                         ns = st.score; moved = true;
                     }
@@ -2105,10 +2385,7 @@ void runAlnsChunk(AlnsState& s, int iters, double frac, long long out[6]) {
                         bestImproved = true;
                         reward = 4.0;
                     } else reward = improvedCur ? 2.0 : 1.0;
-                } else {
-                    if (c1i >= 0) st.deltaApply(c1i, c1j, c1old);
-                    st.deltaApply(c0i, c0j, c0old);
-                }
+                } else st.rollbackMove();
                 armed = true;
             }
         } else {
@@ -2121,27 +2398,28 @@ void runAlnsChunk(AlnsState& s, int iters, double frac, long long out[6]) {
             }
             if (s.itersRestart % 7 == 0 && curHard > 0) hf67HardRepairN(p, s.scratch.data(), rng);
             int nDiffs = 0;
-            double moveAug = 0.0;
             bool banHit = false;   // 修復が拡張希望の禁止を置いた候補は丸ごと捨てる（修復器側でも避けている＝多重防御）
             for (int f = 0; f < S * T; f++) {
                 if (st.a[(size_t)f] != s.scratch[(size_t)f]) {
                     s.diffFlat[nDiffs] = f;
                     s.diffOld[nDiffs] = st.a[(size_t)f];
-                    moveAug += s.gls.moveAug(f / T, f % T, st.a[(size_t)f], s.scratch[(size_t)f]);
                     if (p.extBanned(f / T, f % T, s.scratch[(size_t)f])) banHit = true;
                     nDiffs++;
                 }
             }
+            // 捨てた候補は受理も学習（curAug・reward・lamUpdate）もしない（Kotlin の extBad と同じ）。
             if (banHit) nDiffs = 0;
+            double moveAug = 0.0;
             for (int d = 0; d < nDiffs; d++) {
                 int f = s.diffFlat[d];
+                moveAug += s.gls.moveAug(f / T, f % T, s.diffOld[d], s.scratch[(size_t)f]);
                 st.deltaApply(f / T, f % T, s.scratch[(size_t)f]);
             }
             long long ns = st.score;
             bool improvedCur = ns < curScore;
-            bool accepted = improvedCur ||
-                glsAcceptN(ns, curScore, moveAug, s.curAug, s.acceptMode, temp, gdLevel, st.nextDouble());
-            if (s.acceptMode == 2) s.lamUpdate(accepted, frac);
+            bool accepted = !banHit && (improvedCur ||
+                glsAcceptN(ns, curScore, moveAug, s.curAug, s.acceptMode, temp, gdLevel, st.nextDouble()));
+            if (s.acceptMode == 2 && !banHit) s.lamUpdate(accepted, frac);
             if (accepted) {
                 curScore = ns;
                 s.curAug += moveAug;
@@ -2152,14 +2430,10 @@ void runAlnsChunk(AlnsState& s, int iters, double frac, long long out[6]) {
                     bestImproved = true;
                     reward = 4.0;
                 } else reward = improvedCur ? 2.0 : 1.0;
-            } else {
-                for (int d = nDiffs - 1; d >= 0; d--) {
-                    int f = s.diffFlat[d];
-                    st.deltaApply(f / T, f % T, s.diffOld[d]);
-                }
-            }
+            } else st.rollbackMove();
             armed = true;
         }
+        st.commitMove();
         if (armed) { s.opScore[op] += reward; s.opCnt[op]++; }
 
         // GLS キック（停滞 GLS_TRIGGER 超・50反復毎）＋ 256キック毎の減衰。
@@ -2202,7 +2476,7 @@ void runAlnsChunk(AlnsState& s, int iters, double frac, long long out[6]) {
 
 // ============================================================================
 // [Stage10/第3期] hf80PostPolish（最終研磨）の C++ チャンク。
-// Kotlin V6NativeOptimizer.hf80PostPolish と同一のオペ構成(11-way: 0=単一セル/
+// Kotlin SearchPolish.hf80PostPolish と同一のオペ構成(11-way: 0=単一セル/
 // 1=行内2日swap/2=同日2者swap/3..8=targetedFix/9-10=copy系DR+hard時hf67)・
 // 同一受理(best-hard ゲート＋SA temp0.15固定)・keep-best。GLS/適応重みは無し
 // (Kotlin 側に無いため)。番兵1層目=チャンク末尾の自己整合（差分スコア==フル再計算）。
@@ -2215,6 +2489,21 @@ struct PolishState {
     long long bestScore;
     std::vector<int> vioCells;          // 修復 hint（best 盤面の違反セル=Kotlin の bestReport.violations 相当）
     std::vector<int> scratch, diffFlat, diffOld;
+    std::vector<int> pinRoom;           // S*K: 下限＝上限の回数固定が入力の盤面で目標から離れている数（固定でなければ -1）。空＝番なし（Kotlin の PinGuard）
+
+    void keepPins() {
+        pinRoom.assign((size_t)p.S * p.K, -1);
+        for (size_t x = 0; x < pinRoom.size(); x++)
+            if (p.rangeLo[x] == p.rangeHi[x] && p.rangeLo[x] != INT32_MIN && p.rangeHi[x] != INT32_MAX) pinRoom[x] = std::abs(st.ssn[x] - p.rangeLo[x]);
+    }
+    // いまの手（beginMove から）で動いた人の固定が、どれも目標から遠ざかっていないか
+    bool pinsHold() const {
+        if (pinRoom.empty()) return true;
+        for (const auto& c : st.cellTrail)
+            for (size_t x = (size_t)c[0] * p.K, e = x + p.K; x < e; x++)
+                if (pinRoom[x] >= 0 && std::abs(st.ssn[x] - p.rangeLo[x]) > pinRoom[x]) return false;
+        return true;
+    }
 
     PolishState(const MagiProblem& prob, const int* cur, uint64_t seed)
         : p(prob), st(prob, cur, seed),
@@ -2254,9 +2543,9 @@ void runPolishChunk(PolishState& s, int iters, long long out[5]) {
         long long curHard = curScore / SCORE_HARD_UNIT;
         long long bestHard = s.bestScore / SCORE_HARD_UNIT;
         int op = rnInt(rng, 11);
+        st.beginMove();
         if (op <= 8) {
             // ── 単一/2セルの直接評価オペ（3..8 は targetedFix の6スロット＝Kotlin と同比率）──
-            int c0i = -1, c0j = -1, c0old = -1, c1i = -1, c1j = -1, c1old = -1;
             bool moved = false;
             if (op == 0 && S > 0 && T > 0) {            // random allowed single cell
                 int i = rnInt(rng, S), j = rnInt(rng, T);
@@ -2265,7 +2554,7 @@ void runPolishChunk(PolishState& s, int iters, long long out[5]) {
                     if (!allowed.empty()) {
                         int oldK = st.a[(size_t)i * T + j];
                         int nw = allowed[rnInt(rng, (int)allowed.size())];
-                        if (nw != oldK && !p.extBanned(i, j, nw)) { st.deltaApply(i, j, nw); c0i = i; c0j = j; c0old = oldK; moved = true; }
+                        if (nw != oldK && !p.extBanned(i, j, nw)) { st.deltaApply(i, j, nw); moved = true; }
                     }
                 }
             } else if (op == 1 && S > 0 && T >= 2) {    // swap two days within one staff row
@@ -2276,7 +2565,7 @@ void runPolishChunk(PolishState& s, int iters, long long out[5]) {
                     int ka = st.a[(size_t)i * T + ja], kb = st.a[(size_t)i * T + jb];
                     if (ka != kb && !p.extBanned(i, ja, kb) && !p.extBanned(i, jb, ka)) {
                         st.deltaApply(i, ja, kb); st.deltaApply(i, jb, ka);
-                        c0i = i; c0j = ja; c0old = ka; c1i = i; c1j = jb; c1old = kb; moved = true;
+                        moved = true;
                     }
                 }
             } else if (op == 2 && S >= 2 && T > 0) {    // swap two staff on same day (coverage-neutral)
@@ -2287,29 +2576,26 @@ void runPolishChunk(PolishState& s, int iters, long long out[5]) {
                     int k1 = st.a[(size_t)i1 * T + j], k2 = st.a[(size_t)i2 * T + j];
                     if (k1 != k2 && p.pl(i1, k2) && p.pl(i2, k1) && !p.extBanned(i1, j, k2) && !p.extBanned(i2, j, k1)) {
                         st.deltaApply(i1, j, k2); st.deltaApply(i2, j, k1);
-                        c0i = i1; c0j = j; c0old = k1; c1i = i2; c1j = j; c1old = k2; moved = true;
+                        moved = true;
                     }
                 }
             } else if (op >= 3) {                        // targeted single-cell fix
                 Fix fix = findTargetedFixN(p, st, rng);
                 if (fix.ok()) {
                     int oldK = st.a[(size_t)fix.i * T + fix.j];
-                    if (fix.k != oldK && !p.extBanned(fix.i, fix.j, fix.k)) { st.deltaApply(fix.i, fix.j, fix.k); c0i = fix.i; c0j = fix.j; c0old = oldK; moved = true; }
+                    if (fix.k != oldK && !p.extBanned(fix.i, fix.j, fix.k)) { st.deltaApply(fix.i, fix.j, fix.k); moved = true; }
                 }
             }
             if (moved) {
                 long long ns = st.score;
-                if (ns / SCORE_HARD_UNIT <= bestHard && (ns < curScore || polishAcceptN(ns, curScore, st.nextDouble()))) {
+                if (s.pinsHold() && ns / SCORE_HARD_UNIT <= bestHard && (ns < curScore || polishAcceptN(ns, curScore, st.nextDouble()))) {
                     curScore = ns;
                     if (ns < s.bestScore) {
                         std::memcpy(s.bestSol.data(), st.a.data(), sizeof(int) * (size_t)S * T);
                         s.bestScore = ns; bestImproved = true;
                         collectViolationCells(p, st.a.data(), s.vioCells);   // hint を新 best で更新（Kotlin の bestReport 更新と同鮮度）
                     }
-                } else {
-                    if (c1i >= 0) st.deltaApply(c1i, c1j, c1old);
-                    if (c0i >= 0) st.deltaApply(c0i, c0j, c0old);
-                }
+                } else st.rollbackMove();
             }
         } else {
             // ── copy系 op9-10: violations 50% / day 50%、hard>0 なら hf67（Kotlin と同一条件）──
@@ -2328,17 +2614,16 @@ void runPolishChunk(PolishState& s, int iters, long long out[5]) {
             if (banHit) nDiffs = 0;
             for (int d = 0; d < nDiffs; d++) { int f = s.diffFlat[d]; st.deltaApply(f / T, f % T, s.scratch[(size_t)f]); }
             long long ns = st.score;
-            if (ns / SCORE_HARD_UNIT <= bestHard && (ns < curScore || polishAcceptN(ns, curScore, st.nextDouble()))) {
+            if (s.pinsHold() && ns / SCORE_HARD_UNIT <= bestHard && (ns < curScore || polishAcceptN(ns, curScore, st.nextDouble()))) {
                 curScore = ns;
                 if (ns < s.bestScore) {
                     std::memcpy(s.bestSol.data(), st.a.data(), sizeof(int) * (size_t)S * T);
                     s.bestScore = ns; bestImproved = true;
                     collectViolationCells(p, st.a.data(), s.vioCells);
                 }
-            } else {
-                for (int d = nDiffs - 1; d >= 0; d--) { int f = s.diffFlat[d]; st.deltaApply(f / T, f % T, s.diffOld[d]); }
-            }
+            } else st.rollbackMove();
         }
+        st.commitMove();
     }
 
     // ---- 番兵1層目: チャンク末尾の自己整合検査（差分スコア==フル再計算）----
@@ -2353,6 +2638,83 @@ void runPolishChunk(PolishState& s, int iters, long long out[5]) {
     out[3] = bestImproved ? 1 : 0;
     out[4] = iters;
 }
+
+// ============================================================================
+// 膜の細胞 LNS（Kotlin `MembraneCellLns.solveCell` の焼きなましを同じ手順で。docs/delta_cpp_unification.md 付録 C）。
+// 乱数は java.util.Random と同じ 48 ビット線形合同法（Kotlin `JavaLcg` と同じ列）。手・受理・最良の写し方は Kotlin と同じ順で、
+// 同じ種なら同じ盤面を返す（`runner_hash`・`MembraneNativeParityTest` で照合）。外側（細胞の選び方・チェッカーでの採否）は Kotlin。
+// ============================================================================
+struct JavaLcgN {
+    uint64_t s;   // 内部状態（下位 48 ビット）
+    static constexpr uint64_t MUL = 0x5DEECE66DULL, ADD = 0xBULL, MASK = (1ULL << 48) - 1;
+    int next(int bits) { s = (s * MUL + ADD) & MASK; return (int)(uint32_t)(s >> (48 - bits)); }
+    int nextInt(int bound) {
+        int r = next(31);
+        const int m = bound - 1;
+        if ((bound & m) == 0) return (int)(((int64_t)bound * (int64_t)r) >> 31);
+        for (int u = r; (int32_t)((uint32_t)u - (uint32_t)(r = u % bound) + (uint32_t)m) < 0; u = next(31)) {}
+        return r;
+    }
+    double nextDouble() { return (double)(((int64_t)next(26) << 27) + next(27)) * 0x1.0p-53; }
+};
+
+struct MembraneCellN {
+    const MagiProblem& p;
+    SaChunk st;
+    std::vector<int> cell, freeI, freeJ, best;
+    JavaLcgN rng;
+    double temp, cool;
+    long long cur, bestScore;
+    bool hasBest = false;
+    MembraneCellN(const MagiProblem& prob, const int* board, const int* cellIdx, int n, uint64_t rngState, double tempStart, double coolRate)
+        : p(prob), st(prob, board, 1), cell(cellIdx, cellIdx + n), rng{rngState & JavaLcgN::MASK}, temp(tempStart), cool(coolRate) {
+        for (int i : cell) for (int j = 0; j < p.T; j++) if (!wishLockedN(p, i, j)) { freeI.push_back(i); freeJ.push_back(j); }
+        cur = bestScore = st.score;
+    }
+    bool mayPlaceAt(int i, int j, int k) const { return p.pl(i, k) && !p.extBanned(i, j, k); }
+    bool accept(long long delta) {
+        if (delta <= 0) return true;
+        if (delta >= SCORE_HARD_UNIT) return false;   // 必須が増える手は取らない
+        return rng.nextDouble() < std::exp((double)(-delta) / temp);
+    }
+    // iters 反復を回す（Kotlin の 1 反復と同じ順で乱数を引く）。
+    void run(int iters) {
+        const int T = p.T, K = p.K, n = (int)cell.size(), nf = (int)freeI.size();
+        for (int it = 0; it < iters; it++) {
+            temp *= cool;
+            if (rng.nextInt(4) != 0) {
+                const int j = rng.nextInt(T);
+                const int a = cell[(size_t)rng.nextInt(n)], b = cell[(size_t)rng.nextInt(n)];
+                if (a == b || wishLockedN(p, a, j) || wishLockedN(p, b, j)) continue;
+                const int ka = st.a[(size_t)a * T + j], kb = st.a[(size_t)b * T + j];
+                if (ka == kb || !mayPlaceAt(a, j, kb) || !mayPlaceAt(b, j, ka)) continue;
+                st.beginMove();
+                st.deltaApply(a, j, kb); st.deltaApply(b, j, ka);
+                if (accept(st.score - cur)) { st.commitMove(); cur = st.score; }
+                else { st.rollbackMove(); cur = st.score; }
+            } else {
+                const int f = rng.nextInt(nf);
+                const int i = freeI[(size_t)f], j = freeJ[(size_t)f];
+                const int k = rng.nextInt(K), old = st.a[(size_t)i * T + j];
+                if (k == old || !mayPlaceAt(i, j, k)) continue;
+                st.beginMove();
+                st.deltaApply(i, j, k);
+                if (accept(st.score - cur)) { st.commitMove(); cur = st.score; }
+                else { st.rollbackMove(); cur = st.score; }
+            }
+            if (cur < bestScore) {
+                bestScore = cur;
+                if (!hasBest) { best = st.a; hasBest = true; }
+                else for (int i : cell) std::memcpy(&best[(size_t)i * T], &st.a[(size_t)i * T], sizeof(int) * (size_t)T);
+            }
+        }
+    }
+    // 1 段目の番兵: いまの盤面と最良の差分の点数が全体評価と同じか。
+    bool consistent() const {
+        if (fullEvalCombined(p, st.a.data()) != cur || cur != st.score) return false;
+        return !hasBest || fullEvalCombined(p, best.data()) == bestScore;
+    }
+};
 
 // ---- JNI 平坦データの読み取りヘルパ ----
 #ifndef MAGI_HOST_TEST
@@ -2369,7 +2731,50 @@ std::vector<int> readIntArray(JNIEnv* env, jintArray arr) {
 #ifndef MAGI_HOST_TEST
 extern "C" JNIEXPORT jint JNICALL
 Java_com_magi_app_v6_NativeBridge_nativeAbiVersion(JNIEnv*, jclass) {
-    return 8;
+    return 16;   // 16＝局所研磨の回数の固定の番（nativePolishCreate の keepPins）。15＝全員がそろう日（cons 末尾の [nAh,(g,nx,x*,nw,(a,b,req)*)*]・族別の量が 24）。14＝指定シフト以外の日（cons 末尾の [nFd,(g,nx,x*,nw,(a,b,req)*)*]・族別の量が 23）。13＝シフトの間隔（cons 末尾の [nGap,(si,days)*]・族別の量が 22）。12＝日の上限 0 で置かないセル（cons 末尾の [nCap,(i,j,k)*]）。11＝膜の細胞 LNS（nativeMembrane*）。10＝nativeFullEval が族別の量も返す（MAGI-003）
+}
+
+// 膜の細胞 LNS の 1 細胞ぶん（Kotlin MembraneCellLns.solveCell）。cell＝細胞の職員、rngState＝JavaLcg の内部状態。0=失敗。
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_magi_app_v6_NativeBridge_nativeMembraneCreate(
+    JNIEnv* env, jclass, jlong problemHandle, jintArray boardArr, jintArray cellArr, jlong rngState, jdouble tempStart, jdouble cool) {
+    auto* p = reinterpret_cast<MagiProblem*>(problemHandle);
+    if (p == nullptr) return 0;
+    std::vector<int> board = readIntArray(env, boardArr), cell = readIntArray(env, cellArr);
+    if ((int)board.size() != p->S * p->T || cell.empty()) return 0;
+    for (int i : cell) if (i < 0 || i >= p->S) return 0;
+    auto* m = new MembraneCellN(*p, board.data(), cell.data(), (int)cell.size(), (uint64_t)rngState, tempStart, cool);
+    if (m->freeI.size() < 2) { delete m; return 0; }
+    return reinterpret_cast<jlong>(m);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_magi_app_v6_NativeBridge_nativeMembraneDestroy(JNIEnv*, jclass, jlong handle) {
+    delete reinterpret_cast<MembraneCellN*>(handle);
+}
+
+// iters 反復。戻り値 long[5]=[status(0=整合/1=不整合/3=引数), rngState, cur, bestScore, hasBest]。check=1 で末尾に 1 段目の番兵。
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_magi_app_v6_NativeBridge_nativeMembraneRun(JNIEnv* env, jclass, jlong handle, jint iters, jint check) {
+    jlongArray outArr = env->NewLongArray(5);
+    jlong jv[5] = {3, 0, -1, -1, 0};
+    auto* m = reinterpret_cast<MembraneCellN*>(handle);
+    if (m != nullptr && iters >= 0) {
+        m->run((int)iters);
+        jv[0] = (check != 0 && !m->consistent()) ? 1 : 0;
+        jv[1] = (jlong)m->rng.s; jv[2] = (jlong)m->cur; jv[3] = (jlong)m->bestScore; jv[4] = m->hasBest ? 1 : 0;
+    }
+    env->SetLongArrayRegion(outArr, 0, 5, jv);
+    return outArr;
+}
+
+// 最良の盤面（S*T）。最良が無ければ false。
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_magi_app_v6_NativeBridge_nativeMembraneRead(JNIEnv* env, jclass, jlong handle, jintArray outArr) {
+    auto* m = reinterpret_cast<MembraneCellN*>(handle);
+    if (m == nullptr || !m->hasBest || env->GetArrayLength(outArr) != (jsize)m->best.size()) return JNI_FALSE;
+    env->SetIntArrayRegion(outArr, 0, (jsize)m->best.size(), reinterpret_cast<const jint*>(m->best.data()));
+    return JNI_TRUE;
 }
 
 // [Stage8] ALNS チャンク状態の生成。problem ハンドル＋初期盤面 cur から AlnsState を作る。
@@ -2422,7 +2827,7 @@ Java_com_magi_app_v6_NativeBridge_nativeAlnsRead(
 // [Stage10] Polish チャンク状態の生成（problemHandle＋初期盤面）。0=失敗。
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_magi_app_v6_NativeBridge_nativePolishCreate(
-    JNIEnv* env, jclass, jlong problemHandle, jintArray curArr, jlong seed) {
+    JNIEnv* env, jclass, jlong problemHandle, jintArray curArr, jlong seed, jboolean keepPins) {
     auto* p = reinterpret_cast<MagiProblem*>(problemHandle);
     if (p == nullptr) return 0;
     jsize n = env->GetArrayLength(curArr);
@@ -2430,6 +2835,7 @@ Java_com_magi_app_v6_NativeBridge_nativePolishCreate(
     std::vector<int> cur((size_t)n);
     env->GetIntArrayRegion(curArr, 0, n, reinterpret_cast<jint*>(cur.data()));
     auto* s = new PolishState(*p, cur.data(), (uint64_t)seed);
+    if (keepPins) s->keepPins();
     return reinterpret_cast<jlong>(s);
 }
 
@@ -2552,9 +2958,10 @@ Java_com_magi_app_v6_NativeBridge_nativeCreateProblem(
     p->S = meta[0]; p->T = meta[1]; p->K = meta[2]; p->G = meta[3];
     p->restIdx = meta[4]; p->dow0 = meta[5]; p->use2 = meta[6] != 0;
     // [backlog #12(a)・実験段階] 旧レイアウト(7要素)との互換のため、8要素目が無ければ既定false。
-    p->quantitativeRangeEval = meta.size() >= 8 && meta[7] != 0;
+    // meta[7] は旧 quantitativeRangeEval（P2d で撤去）。ABI を保つため受け取って読まない。
     const int S = p->S, T = p->T, K = p->K, G = p->G;
-    if (S <= 0 || T <= 0 || K <= 0 || G < 0) { delete p; return 0; }
+    // dow0 は曜日の添字（wd[...+(dow0+j)%7] へ書く）。Kotlin は常に 0..6 を渡す＝外れたら拒否して Kotlin へ退化。
+    if (S <= 0 || T <= 0 || K <= 0 || G < 0 || p->dow0 < 0 || p->dow0 > 6) { delete p; return 0; }
 
     auto staff = readIntArray(env, staffArr);          // sgrp(S) + ssk(S)
     auto canDo = readIntArray(env, canDoArr);          // S*K (0/1)
@@ -2595,7 +3002,7 @@ Java_com_magi_app_v6_NativeBridge_nativeCreateProblem(
     p->apt.assign(ranges.begin() + 2 * (size_t)S * K, ranges.end());
 
     // cons レイアウト: [n1,(d1,si,d2)*] [n2,(si,c)*] [n41,(g,s,l,u)*] [n42,(g1,s1,g2,s2)*]
-    //                  [n41s,(g,s,l,u)*] [n42s,(g1,s1,g2,s2)*] [n3w,(wishK,prevK)*] [nPin,(i,j,k)*] [nBan,(i,j,k)*]
+    //                  [n41s,(g,s,l,u)*] [n42s,(g1,s1,g2,s2)*] [n3w,(wishK,prevK)*] [nPin,(i,j,k)*] [nBan,(i,j,k)*] [nCap,(i,j,k)*]（nCap は ABI 12、省略可）
     // [3.284.0/外部レビュー=JNI hardening] 可変長領域(cons/c3/bucket)を checked cursor で検証する。
     //   旧: count/len 未検証で、負の len が (size_t) 変換で巨大 reserve → C++例外が JNI 境界を越えて
     //   プロセスクラッシュ、巨大 count が 0 埋めの大量 push で異常確保になり得た（正規の Kotlin
@@ -2644,6 +3051,59 @@ Java_com_magi_app_v6_NativeBridge_nativeCreateProblem(
         if (p->extBan.empty()) p->extBan.assign((size_t)S * T * K, 0);
         p->extBan[((size_t)bi * T + bj) * K + bk] = 1;
     }
+    // 日の上限 0 で置かないセル [nCap,(i,j,k)*]（ABI 12）。無い入力（旧形式のツール）は空のまま。
+    if (parseOk && idx < cons.size()) {
+        int nCap = takeCount(3);
+        for (int r = 0; r < nCap && parseOk; r++) {
+            int ci = next(), cj = next(), ck = next();
+            if (ci < 0 || ci >= S || cj < 0 || cj >= T || ck < 0 || ck >= K) { parseOk = false; break; }
+            if (p->capBan.empty()) p->capBan.assign((size_t)S * T * K, 0);
+            p->capBan[((size_t)ci * T + cj) * K + ck] = 1;
+        }
+    }
+    // シフトの間隔 [nGap,(si,days)*]（ABI 13）。nCap の後ろ。無い入力（旧形式のツール）は空のまま。
+    if (parseOk && idx < cons.size()) {
+        int nGap = takeCount(2);
+        for (int r = 0; r < nGap && parseOk; r++) {
+            GapR g{next(), next()};
+            if (g.si < 0 || g.si >= K || g.days <= 0) { parseOk = false; break; }
+            p->consGap.push_back(g);
+        }
+    }
+    // 指定シフト以外の日 [nFd,(g, nx, x*, nw, (a,b,req)*)*]（ABI 14）。nGap の後ろ。無い入力は空のまま。
+    if (parseOk && idx < cons.size()) {
+        int nFd = takeCount(3);
+        for (int r = 0; r < nFd && parseOk; r++) {
+            FreeDayR f; f.g = next(); f.banned.assign((size_t)K, 0);
+            if (f.g < 0 || f.g >= G) { parseOk = false; break; }
+            int nx = takeCount(1);
+            for (int q = 0; q < nx && parseOk; q++) { int x = next(); if (x < 0 || x >= K) { parseOk = false; break; } f.banned[(size_t)x] = 1; }
+            int nw = takeCount(3);
+            for (int q = 0; q < nw && parseOk; q++) {
+                int wa = next(), wb = next(), req = next();
+                if (wa < 0 || wb < wa || wb >= T || req < 0) { parseOk = false; break; }
+                f.wins.push_back(wa); f.wins.push_back(wb); f.wins.push_back(req);
+            }
+            if (parseOk) p->consFreeDay.push_back(std::move(f));
+        }
+    }
+    // 全員がそろう日 [nAh,(g, nx, x*, nw, (a,b,req)*)*]（ABI 15）。nFd の後ろ。無い入力は空のまま。
+    if (parseOk && idx < cons.size()) {
+        int nAh = takeCount(3);
+        for (int r = 0; r < nAh && parseOk; r++) {
+            AllHandsR f; f.g = next(); f.banned.assign((size_t)K, 0);
+            if (f.g < 0 || f.g >= G) { parseOk = false; break; }
+            int nx = takeCount(1);
+            for (int q = 0; q < nx && parseOk; q++) { int x = next(); if (x < 0 || x >= K) { parseOk = false; break; } f.banned[(size_t)x] = 1; }
+            int nw = takeCount(3);
+            for (int q = 0; q < nw && parseOk; q++) {
+                int wa = next(), wb = next(), req = next();
+                if (wa < 0 || wb < wa || wb >= T || req < 0) { parseOk = false; break; }
+                f.wins.push_back(wa); f.wins.push_back(wb); f.wins.push_back(req);
+            }
+            if (parseOk) p->consAllHands.push_back(std::move(f));
+        }
+    }
     if (!parseOk) { delete p; return 0; }
     // [3.409.23/監査G3] 群 index が負・シフト index が範囲外の制約行はハンドル生成ごと拒否する
     //   （0=native 不可→Kotlin へ安全退化＝sgrp/ssk 検証と同じ確立済みの契約）。判定は
@@ -2691,7 +3151,12 @@ Java_com_magi_app_v6_NativeBridge_nativeCreateProblem(
         int len = bucket[bi++];
         if (len < 0 || (size_t)len > bucket.size() - bi) { bOk = false; break; }
         p->bucket[g].reserve((size_t)len);
-        for (int l = 0; l < len; l++) p->bucket[g].push_back(bnext());
+        for (int l = 0; l < len; l++) {
+            const int k = bnext();
+            if (k < 0 || k >= K) { bOk = false; break; }   // 評価器が k で S*K・K*T の表を引く
+            p->bucket[g].push_back(k);
+        }
+        if (!bOk) break;
     }
     if (!bOk) { delete p; return 0; }
     p->members.resize((size_t)G);
@@ -2709,6 +3174,22 @@ Java_com_magi_app_v6_NativeBridge_nativeCreateProblem(
     return reinterpret_cast<jlong>(p);
 }
 
+// [#50] 採点の SOFT の重みを差し替える（Kotlin ObjectiveWeights.Soft.toLongArray の並び。15 個未満なら何もしない）。
+extern "C" JNIEXPORT void JNICALL
+Java_com_magi_app_v6_NativeBridge_nativeSetSoftWeights(JNIEnv* env, jclass, jlong handle, jlongArray arr) {
+    auto* p = reinterpret_cast<MagiProblem*>(handle);
+    if (p == nullptr || arr == nullptr || env->GetArrayLength(arr) < 15) return;
+    const jsize n = env->GetArrayLength(arr);
+    jlong v[19] = {0};
+    env->GetLongArrayRegion(arr, 0, n < 19 ? n : 19, v);
+    SoftW& w = p->w;
+    w.c1 = v[0]; w.c2 = v[1]; w.c3 = v[2]; w.c3m = v[3]; w.c3mn = v[4]; w.c41 = v[5]; w.c42 = v[6]; w.c41s = v[7]; w.c42s = v[8];
+    w.covO = v[9]; w.low = v[10]; w.high = v[11]; w.apt = v[12]; w.fair = v[13]; w.weekly = v[14];
+    if (n >= 17) w.gap = v[16];   // v[15] は covU（SOFT の重みではないので読まない）
+    if (n >= 18) w.freeDay = v[17];
+    if (n >= 19) w.allHands = v[18];
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_magi_app_v6_NativeBridge_nativeDestroyProblem(JNIEnv*, jclass, jlong handle) {
     delete reinterpret_cast<MagiProblem*>(handle);
@@ -2717,19 +3198,28 @@ Java_com_magi_app_v6_NativeBridge_nativeDestroyProblem(JNIEnv*, jclass, jlong ha
 // フル評価。schedule は S*T の平坦配列。戻り値 long[2] = {hard1, soft}（Evaluator.fullEvalParts と同値）。
 extern "C" JNIEXPORT jlongArray JNICALL
 Java_com_magi_app_v6_NativeBridge_nativeFullEval(JNIEnv* env, jclass, jlong handle, jintArray schedArr) {
+    // [MAGI-003] 戻り値＝[hard1, soft, 族別の生の量 24（kBreakdownNames 順）]。実行時の照合が合計だけでなく族ごとにも比べる（ABI 10）。
     auto* p = reinterpret_cast<MagiProblem*>(handle);
-    jlongArray out = env->NewLongArray(2);
+    jlongArray out = env->NewLongArray(2 + kBreakdownCount);
     long long v[2] = {-1, -1};
+    long long bd[kBreakdownCount] = {0};
     if (p != nullptr) {
         jsize n = env->GetArrayLength(schedArr);
         if (n == p->S * p->T) {
             std::vector<int> a((size_t)n);
             env->GetIntArrayRegion(schedArr, 0, n, reinterpret_cast<jint*>(a.data()));
-            fullEvalParts(*p, a.data(), v);
+            fullEvalParts(*p, a.data(), v, bd);
         }
     }
-    jlong jv[2] = {(jlong)v[0], (jlong)v[1]};
-    env->SetLongArrayRegion(out, 0, 2, jv);
+    jlong jv[2 + kBreakdownCount];
+    jv[0] = (jlong)v[0]; jv[1] = (jlong)v[1];
+    for (int f = 0; f < kBreakdownCount; f++) jv[2 + f] = (jlong)bd[f];
+    env->SetLongArrayRegion(out, 0, 2 + kBreakdownCount, jv);
     return out;
 }
+
+// CP-SAT（OR-Tools）の JNI。ビルドに OR-Tools が渡されたときだけ（CMakeLists の MAGI_ORTOOLS_PREFIX）。
+#ifdef MAGI_WITH_CPSAT
+#include "magi_cpsat_jni.inc"
+#endif
 #endif  // MAGI_HOST_TEST
