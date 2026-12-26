@@ -259,6 +259,14 @@ static void injectRealisticNoise(const MagiProblem& p, std::vector<int>& a, std:
     }
 }
 
+// 規則の違反セルの一覧が、ビット版と素朴な版で順序まで同じか。並びが違うと GLS と修復の選ぶセルが変わる（点数の照合では見えない）。
+static bool sameRuleCells(const MagiProblem& p, const int* a) {
+    std::vector<int> x, y;
+    collectRuleCellsBits(p, a, [&](int i, int j) { x.push_back(i * p.T + j); });
+    collectRuleCellsScalar(p, a, [&](int i, int j) { y.push_back(i * p.T + j); });
+    return x == y;
+}
+
 // 共有パリティループ: 乱択1セル手（bucket からの割当）＋25% リバート（旧値へ戻す＝-1/非canDo の
 // 復元も踏む）。delta==full を1手ごとに照合。
 static void runParityLoop(const MagiProblem& p, const std::vector<int>& board, const char* name,
@@ -284,6 +292,10 @@ static void runParityLoop(const MagiProblem& p, const std::vector<int>& board, c
             mismatches++;
             if (mismatches <= 8) printf("MISMATCH %s seed=%llu move=%d (i=%d j=%d %d->%d) delta=%lld full=%lld\n",
                                         name, (unsigned long long)seed, m, i, j, old, nw, st.score, full);
+        }
+        if (m % 16 == 0 && p.S <= 64 && p.T <= 64 && !sameRuleCells(p, st.a.data())) {
+            mismatches++;
+            if (mismatches <= 8) printf("VIOLATION CELLS MISMATCH %s seed=%llu move=%d\n", name, (unsigned long long)seed, m);
         }
         // 25% chance revert (exercise reversibility incl. restoring -1 / non-canDo)
         if ((rng() & 3) == 0) { st.deltaApply(i, j, old); totalMoves++;
