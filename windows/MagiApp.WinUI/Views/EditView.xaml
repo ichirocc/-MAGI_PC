@@ -57,8 +57,8 @@
             </ListView.Resources>
             <ListViewItem IsEnabled="False" IsHitTestVisible="False" MinHeight="36"><TextBlock Text="月次条件（毎月）" Style="{StaticResource MagiSectionNavHeaderStyle}" /></ListViewItem>
             <ListViewItem Tag="month" Content="対象の月" FontSize="16" MinHeight="44" />
-            <ListViewItem Tag="wish" Content="希望シフト" FontSize="16" MinHeight="44" />
-            <ListViewItem Tag="need" Content="日別の必要人数" FontSize="16" MinHeight="44" />
+            <ListViewItem x:Name="WishNavItem" Tag="wish" FontSize="16" MinHeight="44" AutomationProperties.Name="希望シフト"><TextBlock x:Name="WishNavText" Text="希望シフト" /></ListViewItem>
+            <ListViewItem x:Name="NeedNavItem" Tag="need" FontSize="16" MinHeight="44" AutomationProperties.Name="日別の必要人数"><TextBlock x:Name="NeedNavText" Text="日別の必要人数" /></ListViewItem>
             <ListViewItem IsEnabled="False" IsHitTestVisible="False" MinHeight="36"><TextBlock Text="職員管理（随時）" Style="{StaticResource MagiSectionNavHeaderStyle}" /></ListViewItem>
             <ListViewItem Tag="staff" Content="職員" FontSize="16" MinHeight="44" />
             <ListViewItem Tag="staffRange" Content="個人別の回数" FontSize="16" MinHeight="44" />
@@ -90,10 +90,8 @@
                             <Border x:Name="ChecklistPanel" Visibility="Collapsed" Style="{StaticResource MagiCardStyle}">
                                 <StackPanel Spacing="6">
                                     <TextBlock x:Name="EditHeaderTitle" Text="月次条件" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
-                                    <TextBlock x:Name="EditHeaderSubtitle" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap" />
                                     <StackPanel x:Name="ChecklistHost" Spacing="4" />
                                     <StackPanel x:Name="ChecklistIssuesHost" Spacing="2" Margin="12,0,0,0" Visibility="Collapsed" />
-                                    <Button x:Name="EditHeaderNeedButton" Content="必要人数を編集する" HorizontalAlignment="Stretch" MinHeight="48" Click="OnEditHeaderNeedClick" />
                                     <HyperlinkButton x:Name="EditHeaderConflictsLink" Content="ぶつかっている希望を見る" HorizontalAlignment="Stretch" MinHeight="48" Visibility="Collapsed" Click="OnEditHeaderConflictsClick" />
                                 </StackPanel>
                             </Border>
@@ -121,6 +119,7 @@
                         <controls:ResponsiveColumns MinColumnWidth="340">
                             <StackPanel controls:ResponsiveColumns.Weight="0.7" Style="{StaticResource MagiCardStackStyle}">
                                 <TextBlock x:Name="WishSectionTitle" Text="希望シフト" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                                <TextBlock x:Name="WishEntryText" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap" Visibility="Collapsed" />
                                 <TextBlock Text="職員を選んでカレンダーから複数日をまとめて選択できます" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap" />
                                 <ListView x:Name="WishStaffCombo" SelectionMode="Single" MaxHeight="620" AutomationProperties.Name="希望を入れる職員"
                                           SelectionChanged="OnWishStaffSelectionChanged" />
@@ -224,14 +223,6 @@
                     <!-- ===== 職員管理（随時） ===== -->
                     <StackPanel x:Name="StaffHeadPane" Spacing="20" Visibility="Collapsed">
                         <controls:ResponsiveColumns MinColumnWidth="420">
-                            <!-- [3.720.0 S-1] 見出しカード（題・状態の点）。主「職員を追加する」は下の追加ボタン（塗り）。 -->
-                            <Border Style="{StaticResource MagiCardStyle}">
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="職員管理" Style="{StaticResource MagiTitleMediumTextStyle}" />
-                                    <TextBlock x:Name="StaffHeaderSubtitle" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap" />
-                                    <TextBlock x:Name="StaffSummaryText" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Border>
                             <StackPanel Style="{StaticResource MagiCardStackStyle}">
                                 <TextBlock Text="対象の職員" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
                                 <ComboBox x:Name="StaffCombo" HorizontalAlignment="Stretch"
@@ -243,6 +234,7 @@
                     <StackPanel x:Name="StaffPane" Spacing="20" Visibility="Collapsed">
                         <controls:ResponsiveColumns MinColumnWidth="420">
                             <StackPanel Style="{StaticResource MagiCardStackStyle}">
+                                <TextBlock x:Name="StaffListTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
                                 <TextBlock Text="行を押すと右で変えられます。行をつかんで上下に動かすと、並びが変わります。" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap" />
                                 <ListView x:Name="StaffListView" SelectionMode="Single" AutomationProperties.Name="職員の一覧" IsItemClickEnabled="False"
                                           CanDragItems="True" CanReorderItems="True" AllowDrop="True"
@@ -304,14 +296,13 @@
                     <StackPanel x:Name="MasterPane" Spacing="20" Visibility="Collapsed">
                         <controls:ResponsiveColumns MinColumnWidth="420">
                             <StackPanel Spacing="20">
-                                <!-- [3.720.0 3c-1] 見出しカード（題・副題・状態の点・主「基本設定を開く」）。中身は CellSheetLogic.EditHeaderPlanOf(2)。 -->
+                                <!-- [3.720.0 3c-1] 見出しカード（題・副題・状態の点）。中身は CellSheetLogic.EditHeaderPlanOf(2)。 -->
                                 <Border Style="{StaticResource MagiCardStyle}">
                                     <StackPanel Spacing="4">
                                         <TextBlock Text="年間マスター" Style="{StaticResource MagiTitleMediumTextStyle}" />
                                         <TextBlock x:Name="MasterHeaderSubtitle" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap" />
                                         <StackPanel x:Name="MasterHeaderPoints" Spacing="2" />
                                         <TextBlock x:Name="MasterHeaderNotice" Foreground="{StaticResource MagiErrorBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
-                                        <Button x:Name="MasterHeaderOpenButton" Content="基本設定を開く" HorizontalAlignment="Stretch" MinHeight="48" Click="OnMasterHeaderOpenClick" />
                                     </StackPanel>
                                 </Border>
 

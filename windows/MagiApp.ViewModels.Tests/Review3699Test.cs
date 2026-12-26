@@ -70,6 +70,6 @@ public class Review3699Test
         Assert.Equal(HomePlanKind.Running, CellSheetLogic.HomePlanOf(true, true, false, draft: true).Kind);
         var s = CellSheetLogic.HomeCardSectionsOf(p, new UiState { Loaded = true, HasResult = true, BestHard = 3L, EngineRan = true });
         Assert.Equal(1, s.Count(x => x == HomeSection.Primary));
-        Assert.Equal("下書きができました（必須 3件）。「勤務表をつくる」で仕上げます", CellSheetLogic.HomeDraftStatus("3件", 3L));
+        Assert.Equal("下書きができました。「勤務表をつくる」で仕上げます", CellSheetLogic.HomeDraftStatus);
     }
 }

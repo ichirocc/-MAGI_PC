@@ -126,7 +126,6 @@ public sealed partial class SettingsView : UserControl
             var strengthTag = ui.SearchStrength.ToString();
             SearchStrengthCombo.SelectedItem = SearchStrengthCombo.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string?)i.Tag == strengthTag);
             SearchStrengthCombo.IsEnabled = !ui.Running;
-            BackgroundRunButton.IsEnabled = ui.Loaded && !ui.Running;
             AptFairUnguardedToggle.IsOn = ui.AptFairToleranceUnguarded;
             var aptFairAllowed = MagiEngine.V6.ObjectiveWeights.AllowsAptFairTolerance();
             AptFairUnguardedToggle.IsEnabled = !ui.Running && ui.SearchStrength == SearchStrength.Thorough && aptFairAllowed;
@@ -148,9 +147,9 @@ public sealed partial class SettingsView : UserControl
             SaveStateText.Foreground = (Brush)Application.Current.Resources[ui.SaveState == SaveState.Failed ? "MagiErrorBrush" : "MagiOnSurfaceVariantBrush"];
             RetrySaveButton.Visibility = Visibility.Collapsed;
             OpenDataButton.IsEnabled = !ui.Running;
-            ImportCsvButton.IsEnabled = !ui.Running;
+            ImportCsvMenu.IsEnabled = !ui.Running;
             SaveDataButton.IsEnabled = ui.Loaded && !ui.Running;
-            ExportCsvButton.IsEnabled = ui.Loaded && !ui.Running;
+            ExportCsvMenu.IsEnabled = ui.Loaded && !ui.Running;
             // [2026-09-02, 配線] CheckProblems（Kotlin原本 refreshCheck の直接呼び出し口。
             // 通常はデータ編集の各経路が末尾で自動的にRefreshCheck()するため未配線でも実害は薄いが、
             // Kotlin原本にはCSV取込後の再確認等のため編集を伴わない明示ボタンがある）。
@@ -162,20 +161,7 @@ public sealed partial class SettingsView : UserControl
             RestorePreviousDataButton.IsEnabled = !ui.Running;
             NewBlankDataButton.IsEnabled = !ui.Running;
 
-            // [2026-09-02, 配線] 種類別CSV(職員/希望/各制約)・名簿CSV新規取込・ログ書き出しは
-            // いずれもフェーズ9で移植・テスト済みだったが、この画面から一度も呼べなかった。
-            // 取込系はImportCsvButtonと同じ理由でLoaded不問(!Running)＝Import*Csv自身が
-            // 「先にデータを開いてください」等の自己完結したメッセージを返す。書出系はSaveDataButtonと
-            // 同じ理由でLoaded必須（未読込時はnullを返すだけで押しても意味が無いため）。
-            ImportStaffCsvButton.IsEnabled = !ui.Running;
-            ImportWishesCsvButton.IsEnabled = !ui.Running;
-            ImportConstraintsCsvButton.IsEnabled = !ui.Running;
-            ImportShiftColorsCsvButton.IsEnabled = !ui.Running;
-            ImportRosterButton.IsEnabled = !ui.Running;
-            ExportStaffCsvButton.IsEnabled = ui.Loaded && !ui.Running;
-            ExportWishesCsvButton.IsEnabled = ui.Loaded && !ui.Running;
-            ExportConstraintsCsvButton.IsEnabled = ui.Loaded && !ui.Running;
-            ExportShiftColorsCsvButton.IsEnabled = ui.Loaded && !ui.Running;
+            // 取り込みは読み込み前でも押せる（Import*Csv 自身が「先にデータを開いてください」を返す）。書き出しは読み込み後だけ。
             ExportLogsButton.IsEnabled = ui.Loaded && !ui.Running;
             ExportLogsJsonButton.IsEnabled = ui.Loaded && !ui.Running;
 
@@ -733,7 +719,6 @@ public sealed partial class SettingsView : UserControl
         _vm.SetBudget(chosen);
     }
 
-    private void OnBackgroundRunClick(object sender, RoutedEventArgs e) => _vm.RunInBackground();
 
     private void OnLeftHandToggled(object sender, Microsoft.UI.Xaml.RoutedEventArgs e) => _vm.Ui.LeftHand = LeftHandToggle.IsOn;
 

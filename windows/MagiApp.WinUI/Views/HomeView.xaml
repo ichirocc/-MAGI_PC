@@ -28,9 +28,6 @@
       [phase9 #3] 実行中の進捗行（Kotlin原本 progressSummary＝必須残り／要調整／残り時間）を処方箋カード内に、
       「途中経過を見る」（LiveScheduleCard＝色タイルの盤面、赤枠＝今回変化）を LiveCard として移植。
 
-      [phase9 #4] コパイロット（Kotlin原本 CopilotCard）＝実現できない希望の警告／操作の助言／研磨の限界（要調整をもう少し減らせるか試す、3.683.0）。
-      単独の「仕上げ最適化」ボタンは Android と同じくこのカード内のリンクへ統合。
-
       [phase9 #5] 空状態（Kotlin原本 EmptyStateCard）＝データ未読込のとき「データを開く／サンプルで試す／新規につくる（空から）」。
       通常は起動時にフィクスチャが自動で入るため、読込に失敗した・空にしたときの導線。読込中は補足を 1 文にして 3 つを押せなくする（3.698.0）。
 
@@ -132,7 +129,7 @@
                 </StackPanel>
             </Border>
 
-            <!-- [Android 3.727.1/3.727.3] 作成のあと: 置き換え前の勤務表のほうが良い知らせ・ハイライト（前後）。 -->
+            <!-- [Android 3.727.1/3.727.3] 作成のあと: 置き換え前の勤務表のほうが良い知らせ。 -->
             <StackPanel x:Name="AfterRunHost" Spacing="20" />
 
             <!-- [3.645.0/仕様 5.3] 相談してから決める判断の一覧（Kotlin ConsultCard）。主カードの「未確認事項 N 件」の中身。 -->
@@ -175,62 +172,30 @@
                 <StackPanel x:Name="AlternativesListHost" Spacing="8" />
             </StackPanel>
 
-            <!-- 直らない理由の説明。MonthView が「くわしい診断」の中へ移す。 -->
-            <StackPanel x:Name="DiagPanel" Spacing="16">
-                <StackPanel x:Name="CopilotCard" Spacing="10">
-                    <Border x:Name="ImpossibleWishPanel" Background="{StaticResource MagiErrorContainerBrush}"
-                            CornerRadius="{StaticResource MagiCornerXS}" Padding="12">
-                        <StackPanel Spacing="6">
-                            <TextBlock x:Name="ImpossibleWishText" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}"
-                                       Foreground="{StaticResource MagiOnErrorContainerBrush}" />
-                            <Button Content="希望シフトを編集" Click="OnEditWishesClick" MinHeight="48" />
-                        </StackPanel>
-                    </Border>
-                    <Border x:Name="CopilotHintPanel" Background="{StaticResource MagiSecondaryContainerBrush}"
-                            CornerRadius="{StaticResource MagiCornerXS}" Padding="12">
-                        <StackPanel Spacing="6">
-                            <TextBlock x:Name="CopilotHintText" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}"
-                                       Foreground="{StaticResource MagiOnSecondaryContainerBrush}" />
-                            <Button Content="条件タブで見直す" Click="OnGoEditClick" MinHeight="48" />
-                        </StackPanel>
-                    </Border>
-                    <Border x:Name="PolishPanel" Background="{StaticResource MagiTertiaryContainerBrush}"
-                            CornerRadius="{StaticResource MagiCornerXS}" Padding="12">
-                        <StackPanel Spacing="8">
-                            <HyperlinkButton x:Name="SoftPolishButton" Click="OnSoftPolishClick" MinHeight="48"
-                                             Foreground="{StaticResource MagiOnTertiaryContainerBrush}">
-                                <TextBlock x:Name="SoftPolishLinkText" TextWrapping="Wrap" />
-                            </HyperlinkButton>
-                            <TextBlock x:Name="SoftPolishNoteText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}"
-                                       Foreground="{StaticResource MagiOnTertiaryContainerBrush}" />
+            <!-- 人員の過不足の説明。MonthView が「直せない理由」の中へ移す。 -->
+            <StackPanel x:Name="CoveragePanel" Spacing="12">
+                <StackPanel x:Name="ShortagePanel" Spacing="8">
+                    <TextBlock Text="人員不足" Style="{StaticResource MagiTitleMediumTextStyle}" />
+                    <TextBlock x:Name="ShortageLine" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Opacity="0.8" />
+                    <TextBlock x:Name="ShortageHeadline" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Opacity="0.8" />
+                    <StackPanel x:Name="ShortageListHost" Spacing="8" />
+                    <TextBlock x:Name="ShortageMoreText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
+                    <Border x:Name="RelaxationPanel" Background="{StaticResource MagiTertiaryContainerBrush}" CornerRadius="{StaticResource MagiCornerXS}" Padding="12">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="解けるようにするには（担当追加の案）" Style="{StaticResource MagiTitleSmallTextStyle}" />
+                            <StackPanel x:Name="RelaxationListHost" Spacing="2" />
+                            <TextBlock Text="※ 担当追加の提案です（設定は変えません）。採用するなら年間マスター①で追加してください。"
+                                       TextWrapping="Wrap" Style="{StaticResource MagiLabelMediumTextStyle}" Opacity="0.8" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
-
-                <StackPanel x:Name="CoveragePanel" Style="{StaticResource MagiCardStackStyle}">
-                    <StackPanel x:Name="ShortagePanel" Spacing="8">
-                        <TextBlock Text="人員不足" Style="{StaticResource MagiTitleMediumTextStyle}" />
-                        <TextBlock x:Name="ShortageLine" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Opacity="0.8" />
-                        <TextBlock x:Name="ShortageHeadline" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Opacity="0.8" />
-                        <StackPanel x:Name="ShortageListHost" Spacing="8" />
-                        <TextBlock x:Name="ShortageMoreText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
-                        <Border x:Name="RelaxationPanel" Background="{StaticResource MagiTertiaryContainerBrush}" CornerRadius="{StaticResource MagiCornerXS}" Padding="12">
-                            <StackPanel Spacing="4">
-                                <TextBlock Text="解けるようにするには（担当追加の案）" Style="{StaticResource MagiTitleSmallTextStyle}" />
-                                <StackPanel x:Name="RelaxationListHost" Spacing="2" />
-                                <TextBlock Text="※ 担当追加の提案です（設定は変えません）。採用するなら年間マスター①で追加してください。"
-                                           TextWrapping="Wrap" Style="{StaticResource MagiLabelMediumTextStyle}" Opacity="0.8" />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                    <StackPanel x:Name="SurplusPanel" Spacing="8">
-                        <TextBlock Text="人員過剰がなぜ減らないか" Style="{StaticResource MagiTitleMediumTextStyle}" />
-                        <TextBlock x:Name="SurplusHeadline" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Opacity="0.8" />
-                        <StackPanel x:Name="SurplusListHost" Spacing="8" />
-                        <TextBlock x:Name="SurplusMoreText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
-                    </StackPanel>
-                    <HyperlinkButton x:Name="CoverageDetailsToggle" Click="OnCoverageDetailsClick" MinHeight="48" />
+                <StackPanel x:Name="SurplusPanel" Spacing="8">
+                    <TextBlock Text="人員過剰がなぜ減らないか" Style="{StaticResource MagiTitleMediumTextStyle}" />
+                    <TextBlock x:Name="SurplusHeadline" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Opacity="0.8" />
+                    <StackPanel x:Name="SurplusListHost" Spacing="8" />
+                    <TextBlock x:Name="SurplusMoreText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
                 </StackPanel>
+                <HyperlinkButton x:Name="CoverageDetailsToggle" Click="OnCoverageDetailsClick" MinHeight="48" />
             </StackPanel>
 
             </StackPanel>

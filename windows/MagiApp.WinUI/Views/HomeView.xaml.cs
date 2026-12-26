@@ -71,20 +71,19 @@ public sealed partial class HomeView : UserControl
         RenderNextAction(ui, editable);
         RenderAgent(ui);
         RenderLive(ui);
-        RenderCopilot(ui, editable);
         RenderCoverage(ui, editable);
         RenderAlternatives(ui, editable);
         // [3.696.0] 診断の束は実行中は出さない＝置き換えている前の盤面の説明が途中経過の下に長く並ぶ（Android 端末報告「縦に長すぎる」）。
-        if (ui.Running) { CopilotCard.Visibility = Visibility.Collapsed; CoveragePanel.Visibility = Visibility.Collapsed; AlternativesPanel.Visibility = Visibility.Collapsed; }
+        if (ui.Running) { CoveragePanel.Visibility = Visibility.Collapsed; AlternativesPanel.Visibility = Visibility.Collapsed; }
         RenderAfterRun(ui);
         RenderConsults(ui);
     }
 
-    /// <summary>直らない理由の説明（操作の助言・人員の原因）を渡す。画面では下半分の「くわしい診断」の中に出す。中身は引き続きここが描く。</summary>
+    /// <summary>人員の過不足の説明を渡す。画面では下半分の「直せない理由」の中に出す。中身は引き続きここが描く。</summary>
     internal UIElement DetachDiagnosis()
     {
-        SideColumn.Children.Remove(DiagPanel);   // 画面に載る前は DiagPanel.Parent が null
-        return DiagPanel;
+        SideColumn.Children.Remove(CoveragePanel);   // 画面に載る前は CoveragePanel.Parent が null
+        return CoveragePanel;
     }
 
     /// <summary>作り直しの判定に使う字の色（<see cref="PanelCache"/>）。</summary>
@@ -154,15 +153,14 @@ public sealed partial class HomeView : UserControl
     }
 
     /// <summary>
-    /// [Android 3.727.1/3.727.3] 作成のあとのカード（Kotlin <c>PreDraftNoticeCard</c>・<c>RunDeltaHighlight</c>）。日ごとのようすは <see cref="RenderDayCalendar"/>。
+    /// [Android 3.727.1/3.727.3] 作成のあとのカード（Kotlin <c>PreDraftNoticeCard</c>）。日ごとのようすは <see cref="RenderDayCalendar"/>。
     /// </summary>
     private void RenderAfterRun(UiState ui)
     {
         var show = !ui.Running && ui.Loaded;
         var pre = show ? ui.PreDraftNotice : null;
-        var delta = show && ui.HasResult ? ui.RunDelta : null;
         RenderDayCalendar(ui, show && ui.HasResult);
-        if (PanelCache.Same(AfterRunHost, $"{pre}|{delta}")) return;
+        if (PanelCache.Same(AfterRunHost, pre ?? "")) return;
         AfterRunHost.Children.Clear();
         if (pre is not null)
         {
@@ -171,13 +169,6 @@ public sealed partial class HomeView : UserControl
             var restore = new HyperlinkButton { Content = AnalysisTriage.PreDraftRestoreButton, MinHeight = 48 };
             restore.Click += (_, _) => _vm.RestorePreDraft();
             col.Children.Add(restore);
-            AfterRunHost.Children.Add(AfterRunCard(col));
-        }
-        if (delta is not null)
-        {
-            var col = new StackPanel { Spacing = 2 };
-            col.Children.Add(Heading(AnalysisTriage.RunDeltaTitle));
-            col.Children.Add(new TextBlock { Text = delta, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["MagiBodyMediumTextStyle"] });
             AfterRunHost.Children.Add(AfterRunCard(col));
         }
     }
@@ -380,15 +371,15 @@ public sealed partial class HomeView : UserControl
         }
         else if (kind == HomePlanKind.Draft)
         {
-            sentence = CellSheetLogic.HomeDraftStatus(hardNow, ui.BestHard);
+            sentence = CellSheetLogic.HomeDraftStatus;
             bigLabel = "勤務表をつくる"; bigEnabled = true; helperLabel = CellSheetLogic.HomeScheduleHelper;
             _bigAction = _vm.RunV6FullOptimize; _helperAction = () => _window.SelectTab("schedule");
         }
         else if (kind == HomePlanKind.PreDist)
         {
             sentence = "";
-            // [Android 3.509.4/3.510.3 同期] 前後比較（変更人数・セル数・希望充足・個人回数・族別の増減）の行は主ボタンの下。
-            body = ui.RunSummary is { } rs ? rs.Line() + "\n" + rs.FamilyLine(k => AnalysisTriage.UnitOf(k), AnalysisView.LabelOf) : null;
+            // [Android 3.509.4/3.510.3 同期] 前後比較（変更人数・セル数・希望充足・個人回数）の 1 行は主ボタンの下。族ごとの増減は「くわしい診断」。
+            body = ui.RunSummary is { } rs ? rs.Line() : null;
             note = ui.ImpossibleWishCount > 0 ? $"担当外の希望が {ui.ImpossibleWishCount} 件あります。" : null;
             bigLabel = CellSheetLogic.HomePreDistButton; bigEnabled = true; helperLabel = CellSheetLogic.HomeScheduleHelper;
             _bigAction = () => _ = ShowPreDistributionAsync(); _helperAction = () => _window.SelectTab("schedule");
@@ -623,9 +614,12 @@ public sealed partial class HomeView : UserControl
         Typography.SetNumeralAlignment(satNumber, FontNumeralAlignment.Tabular);
         ResolveText.Inlines.Add(satNumber);
         ResolveText.Inlines.Add(new Run { Text = "%", FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-        ResolveText.Inlines.Add(new LineBreak());
-        ResolveText.Inlines.Add(new Run { Text = $"（{remainingLabel}）" });
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ResolveText, $"でき具合：{ui.Satisfaction}%（{remainingLabel}）");
+        if (remainingLabel.Length > 0)
+        {
+            ResolveText.Inlines.Add(new LineBreak());
+            ResolveText.Inlines.Add(new Run { Text = $"（{remainingLabel}）" });
+        }
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ResolveText, $"でき具合：{ui.Satisfaction}%" + (remainingLabel.Length > 0 ? $"（{remainingLabel}）" : ""));
         ResolveText.Foreground = fgBrush;
         ResolveBar.Value = System.Math.Clamp(ui.Satisfaction, 0, 100);
         ResolveBar.Foreground = BrushOf("MagiPrimaryBrush");
@@ -1184,25 +1178,6 @@ public sealed partial class HomeView : UserControl
 
     private void OnHelperClick(object sender, RoutedEventArgs e) => _helperAction();
 
-    /// <summary>[phase9 #4] コパイロット（Kotlin原本 <c>CopilotCard</c>）。3 つの助言はどれも「あるときだけ」出す。</summary>
-    private void RenderCopilot(UiState ui, bool editable)
-    {
-        var wish = ui.ImpossibleWishCount > 0;
-        var hint = !string.IsNullOrWhiteSpace(ui.CopilotHint);
-        var polish = ui.PolishExhausted && !ui.Running;
-        CopilotCard.Visibility = wish || hint || polish ? Visibility.Visible : Visibility.Collapsed;
-        ImpossibleWishPanel.Visibility = wish ? Visibility.Visible : Visibility.Collapsed;
-        ImpossibleWishText.Text = wish ? $"⚠ 実現できない希望が {ui.ImpossibleWishCount} 件（担当外シフトなど）。配布前に見直しを。" : "";
-        CopilotHintPanel.Visibility = hint ? Visibility.Visible : Visibility.Collapsed;
-        CopilotHintText.Text = hint ? $"💡 {ui.CopilotHint}" : "";
-        PolishPanel.Visibility = polish ? Visibility.Visible : Visibility.Collapsed;
-        SoftPolishButton.IsEnabled = editable;
-        SoftPolishLinkText.Text = CellSheetLogic.SoftPolishLink;
-        SoftPolishNoteText.Text = CellSheetLogic.SoftPolishNote;
-    }
-
-    private void OnGoEditClick(object sender, RoutedEventArgs e) => _window.GoEditLanding(null);
-
     /// <summary>[UX監査 中4] 「データを見直す」の着地。原因が分かるときは対応する入口を開き（0=月次条件／2=年間マスター）、分からない（null）ときは月次条件の先頭。
     /// 呼出元 <paramref name="r"/> を渡すと条件タブの先頭に「元の確認へ戻る」が出る（3.646.0 L03）。</summary>
     private void GoEditLandingFrom(EditLanding? landing, EditReturn? r) => _window.GoEditLandingFrom(landing, r);
@@ -1236,9 +1211,6 @@ public sealed partial class HomeView : UserControl
         row.Children.Add(undo);
         return row;
     }
-
-    // 希望の編集は月次条件＝条件タブの今の入口に任せない。
-    private void OnEditWishesClick(object sender, RoutedEventArgs e) => _window.OpenEditDoor(0, section: "wish");
 
     private async void OnEmptyOpenClick(object sender, RoutedEventArgs e) => await _window.OpenDataAsync();
 
@@ -1424,8 +1396,6 @@ public sealed partial class HomeView : UserControl
     private static Brush BrushOf(string key) => (Brush)Application.Current.Resources[key];
 
     private void OnSmartInitialClick(object sender, RoutedEventArgs e) => _vm.GenerateSmartInitial();
-
-    private void OnSoftPolishClick(object sender, RoutedEventArgs e) => _vm.RunSoftPolish();
 
     /// <summary>「他の案」の一覧＋適用ボタン。Portfolio実行後だけ <see cref="UiState.Alternatives"/> が
     /// 埋まる（それ以外のアルゴリズムでは常に空）ため、0件のときは節ごと隠す。</summary>

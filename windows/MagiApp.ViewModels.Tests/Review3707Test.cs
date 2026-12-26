@@ -6,17 +6,14 @@ namespace MagiApp.ViewModels.Tests;
 /// </summary>
 public class Review3707Test
 {
-    private static readonly EditHeaderCounts Ready = new(Month: "2026年11月", Staff: 5, Shifts: 4, Wish: new WishEntryCounts(3, 1, 2),
-        NeedStdOk: true, NeedExceptions: 2, Issues: 0);
+    private static readonly EditHeaderCounts Ready = new(Month: "2026年11月", Staff: 5, Shifts: 4, Issues: 0);
 
     [Fact]
-    public void MonthlyHeaderHasTitleSubtitleAndThreeOneUnitPoints()
+    public void MonthlyHeaderKeepsOnlyTheInputCheck()
     {
         var p = CellSheetLogic.EditHeaderPlanOf(0, Ready, panelOpen: false, ranBeforeEdit: false, running: false);
         Assert.Equal("月次条件（2026年11月）", p.Title);
-        Assert.Equal(CellSheetLogic.EditScopeMonthlyNote, p.Subtitle);
-        Assert.Equal(new[] { "希望・休暇 入力あり 3人（拡張希望のみ 1人）・未入力 2人", "必要人数 標準あり・例外 2件", "入力診断 問題なし" }, p.Points);
-        Assert.True(p.Points.Count <= 3);
+        Assert.Equal(new[] { "入力診断 問題なし" }, p.Points);
         Assert.Equal(EditHeaderPrimary.EditNeed, p.Primary);
         Assert.Null(p.Secondary);
         Assert.True(CellSheetLogic.EditBarSecondary(p));
@@ -42,11 +39,18 @@ public class Review3707Test
     [Fact]
     public void MonthlyPointsVariants()
     {
-        var p = CellSheetLogic.EditHeaderPlanOf(0, Ready with { Month = "", NeedStdOk = false, NeedExceptions = 0, Issues = 3, WishConflicts = true }, false, false, false);
+        var p = CellSheetLogic.EditHeaderPlanOf(0, Ready with { Month = "", Issues = 3, WishConflicts = true }, false, false, false);
         Assert.Equal("月次条件", p.Title);
-        Assert.Equal("必要人数 標準が未設定・例外 0件", p.Points[1]);
-        Assert.Equal("入力診断 見直し 3件", p.Points[2]);
+        Assert.Equal(new[] { "入力診断 見直し 3件" }, p.Points);
         Assert.Equal(EditHeaderSecondary.WishConflicts, p.Secondary);
+    }
+
+    [Fact]
+    public void CondNavLabelsCarryTheCounts()
+    {
+        Assert.Equal(("希望シフト（3人）", "日別の必要人数（例外2件）"), CellSheetLogic.CondNavLabels(new WishEntryCounts(3, 1, 2), needStdOk: true, needExceptions: 2));
+        Assert.Equal(("希望シフト（0人）", "日別の必要人数"), CellSheetLogic.CondNavLabels(new WishEntryCounts(0, 0, 5), needStdOk: true, needExceptions: 0));
+        Assert.Equal("日別の必要人数（未設定）", CellSheetLogic.CondNavLabels(new WishEntryCounts(0, 0, 5), needStdOk: false, needExceptions: 2).Need);
     }
 
     [Fact]

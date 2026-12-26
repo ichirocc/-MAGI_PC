@@ -20,7 +20,7 @@
       ShowCellEditor/MagiViewModel.SetCell 参照）。違反ハイライト（枠色）・希望バッジ・
       今月タブからの違反箇所ジャンプ（FocusCell）は実装済み（クラスKDoc参照）。
       「元に戻す/やり直す」はシェル（MainWindow）のボタンに一本化（3.702.0 G2-9）。
-      「まとめて割当」は複数セルへの一括代入（ScheduleView.xaml.cs の OnBulkAssignClick/MagiViewModel.SetCells 参照）。
+      「一括操作」は希望・割当の一括操作（BulkDialog.cs。条件の「希望シフト」と同じもの）。
       状態の 1 行（Kotlin ScheduleStateRow、3.702.0 G2-1。旧 phase9 #10 の人員不足サマリーを置き換え）。
       日ヘッダの「▼N」（その日の不足人数、Ui.V6.DayRisks）も同じ「人員」バケツ配下で表示。
       [phase9 #8] 検索・凡例の折りたたみ（Kotlin原本 SearchLegendBar, 既定=閉）＝職員名検索（該当行の名前を青太字、行は隠さない）＋
@@ -43,7 +43,7 @@
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
-        <!-- 1 段目: 週送り・検索（左）、必須違反の一覧・まとめて割当（右）。 -->
+        <!-- 1 段目: 週送り・検索（左）、必須違反の一覧・一括操作（右）。 -->
         <Grid Grid.Row="0" ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -65,7 +65,7 @@
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
                 <Button x:Name="HardListButton" Visibility="Collapsed" Click="OnHardListClick" />
-                <Button x:Name="BulkAssignButton" Content="まとめて割当" Style="{StaticResource MagiOutlinedButtonStyle}" Click="OnBulkAssignClick" />
+                <Button x:Name="BulkAssignButton" Content="一括操作" Style="{StaticResource MagiOutlinedButtonStyle}" Click="OnBulkAssignClick" />
             </StackPanel>
         </Grid>
 

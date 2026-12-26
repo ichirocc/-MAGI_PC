@@ -173,9 +173,7 @@ public class CsvPartialImportTest
         Assert.Equal(3, v.EndLine);
         Assert.Equal(2, v.Matched);
         Assert.False(v.Result.UnclosedQuote, "読めた部分は閉じている");
-        Assert.Equal(
-            "CSV の 3行目までは読めました（2 名分）。その先は引用符が閉じていないため読めません。この部分だけ取り込みますか？",
-            v.Prompt);
+        Assert.Equal("CSV の3行目より後ろは、引用符が閉じていないため読めない", CsvPartialImport.PromptText(v.EndLine));
     }
 
     [Fact]
@@ -236,26 +234,6 @@ public class CsvPartialImportTest
         Assert.Equal("勤務表か設定が変わったため、取込をやめました。もう一度取り込んでください", CsvPartialImport.Stale);
         Assert.Equal("取込をやめました", CsvPartialImport.Cancelled);
         Assert.Equal("この部分だけ取り込む", CsvPartialImport.ConfirmLabel);
-        Assert.Equal("取り込まない", CsvPartialImport.CancelLabel);
         Assert.Equal("｜⚠ 引用符（\"）が閉じていません。ここから後ろの行は読めていません", CsvPartialImport.AppliedWarning);
-    }
-
-    private static CsvPartialImport.Verdict.Ask Ask() =>
-        Assert.IsType<CsvPartialImport.Verdict.Ask>(CsvPartialImport.Judge("山田,日,夜,休\n鈴木,\"日\n", BuildState(), Base()));
-
-    [Fact]
-    public void ResolveAppliesOnlyWhileStateAndBoardAreUnchanged()
-    {
-        var pending = new CsvPartialImport.Pending(Ask(), StateKey: 11L, BoardKey: 22L);
-        var same = Assert.IsType<CsvPartialImport.Resolution.Apply>(CsvPartialImport.Resolve(pending, 11L, 22L));
-        Assert.Same(pending, same.Pending);
-        Assert.IsType<CsvPartialImport.Resolution.Stale>(CsvPartialImport.Resolve(pending, 12L, 22L));
-        Assert.IsType<CsvPartialImport.Resolution.Stale>(CsvPartialImport.Resolve(pending, 11L, 23L));
-    }
-
-    [Fact]
-    public void ResolveWithoutPendingDoesNothing()
-    {
-        Assert.IsType<CsvPartialImport.Resolution.NoPending>(CsvPartialImport.Resolve(null, 1L, 2L));
     }
 }

@@ -45,13 +45,6 @@ public class AgentTextTest
     }
 
     [Fact]
-    public void HomeDiagnosisCountAllCards()
-    {
-        var u = new UiState { CopilotHint = "x", ObservedPinBlockedAttempts = 1 };
-        Assert.Equal(2, CellSheetLogic.HomeDiagnosisCount(u));
-    }
-
-    [Fact]
     public void AgentRunsOnlyWhenTheSettingsAreUnchangedSinceTheLastRun()
     {
         Assert.True(AgentText.AfterRun(42L, 42L));

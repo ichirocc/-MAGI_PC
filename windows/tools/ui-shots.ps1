@@ -202,7 +202,21 @@ if ($draft) {
     $yes = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::NameProperty, "置き換える"))
     if ($yes) { $yes.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
     Start-Sleep 25; Stop-IfDead "draft"; Shot "90_home_after"; Dump "今月（下書きのあと）"
-    if (Invoke-Named "くわしい診断") { Stop-IfDead "detail"; Dump "今月（くわしい診断を開いた）"; Shot "90_detail"; $null = Invoke-Named "くわしい診断" }
+    if (Invoke-Named "くわしい診断") { Stop-IfDead "detail"; Dump "今月（くわしい診断を開いた）"; Shot "90_detail"
+        # 「直せない理由」の行は種類があるときだけ出る。出ている行を 1 つずつ開き、中身が出ることを見る。
+        $opened = 0
+        foreach ($pair in @("CoverageRow", "ShortageLine"), @("ForbiddenRow", "ForbiddenNote"), @("C1Row", "C1Title"), @("PinRow", "PinSummaryText")) {
+            $row = Find-Part "id" $pair[0]
+            if (-not $row) { Write-Host "REASON|$($pair[0])|なし"; continue }
+            $row.SetFocus(); $row.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Stop-IfDead $pair[0]
+            $body = (Get-MainWindow).FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::AutomationIdProperty, $pair[1]))
+            Write-Host "REASON|$($pair[0])|$($row.Current.Name)|$($body.Current.Name)"
+            if (-not $body) { Write-Host "::error::直せない理由の中身が出ません: $($pair[0])"; $script:failed = $true }
+            $opened++
+        }
+        if ($opened -eq 0) { Write-Host "::error::直せない理由の行がありません"; $script:failed = $true }
+        $null = Invoke-Named "くわしい診断"
+    }
     foreach ($key in "^z", "^y") {
         [System.Windows.Forms.SendKeys]::SendWait($key); Start-Sleep 3
         $redo = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::AutomationIdProperty, "RedoButton"))
@@ -270,5 +284,18 @@ if (Invoke-Named "▶ 再作成する") {
     foreach ($page in "今月", "条件", "設定") { $null = Pick $page; Stop-IfDead "running / $page"; Shot "93_running"; Dump "作成中（$page）" }
 }
 Stop-Process -Id $watch.Id -Force -ErrorAction SilentlyContinue
+if (-not $p.HasExited) { Stop-Process -Id $p.Id; $p.WaitForExit() }
+
+# CSV の種類を選ぶ一覧（開くこと・種類がそろっていること）。一覧を閉じたあとは部品の一覧が空になることがあるので、起動し直して最後に見る。
+$p = Start-Process $Exe -PassThru; Start-Sleep 15; Stop-IfDead "restart"
+$p.Refresh(); $mainHandle = $p.MainWindowHandle; $script:treeMayBeEmpty = $false
+$byPid = New-Object System.Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
+if ((Pick "設定") -and (Pick "データ")) {
+    (Find-Part "id" "ExportCsvMenu").GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand(); Start-Sleep 2; Stop-IfDead "ExportCsvMenu"
+    $isMenuItem = New-Object System.Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([System.Windows.Automation.ControlType]::MenuItem)
+    $names = @((Get-MainWindow).FindAll([System.Windows.Automation.TreeScope]::Descendants, $isMenuItem) | ForEach-Object { $_.Current.Name })
+    Write-Host "MENU|ExportCsvMenu|$($names -join '、')"
+    if ($names.Count -ne 5) { Write-Host "::error::CSV の種類の数が違います"; $script:failed = $true }
+}
 if (-not $p.HasExited) { Stop-Process -Id $p.Id }
 if ($failed) { exit 1 }

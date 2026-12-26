@@ -32,7 +32,6 @@ public class Review3702Test
     [Fact]
     public void HardListShape()
     {
-        Assert.Equal("残っている問題 3件・2人", CellSheetLogic.HardListTitle("3件・2人"));
         Assert.Equal("直し方を見る", CellSheetLogic.HardListStartButton);
     }
 

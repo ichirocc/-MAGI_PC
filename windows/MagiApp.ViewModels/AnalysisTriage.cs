@@ -86,16 +86,16 @@ public sealed record AnalysisTriage(
     public static string ReportCountsText(IReadOnlyDictionary<string, int> breakdown) =>
         $"必須違反 {UnitTotals(breakdown, MirrorKeys.Hard) ?? "なし"}・要調整 {UnitTotals(breakdown, MirrorKeys.Soft) ?? "なし"}";
 
-    /// <summary>今月タブのでき具合に添える残り。要調整は単位ごとに（pt の公平化・曜日の偏りは出さない）。
+    /// <summary>今月タブのでき具合に添える残り。必須の件数は札（<see cref="CellSheetLogic.HomeHardPill"/>）が言うのでここでは繰り返さない（空なら何も添えない）。要調整は単位ごとに（pt の公平化・曜日の偏りは出さない）。
     /// pt だけ残ってもでき具合は 100% でないので「解消済み」とは言わない。</summary>
     public static string HomeRemainingLabel(long bestHard, int shortDays, IReadOnlyDictionary<string, int> breakdown, int wishHard = 0)
     {
         var softText = UnitTotals(breakdown, MirrorKeys.Soft, includePt: false);
         var ptN = MirrorKeys.Soft.Where(f => UnitOf(f) == "pt").Sum(f => breakdown.GetValueOrDefault(f, 0));
-        if (bestHard > 0L) return $"必須 残り{UnitTotals(breakdown, MirrorKeys.Hard) ?? $"{bestHard}件"}" + (wishHard > 0 ? $"（うち希望のまま {Math.Min(wishHard, bestHard)}件）" : "");
+        if (bestHard > 0L) return wishHard > 0 ? $"必須のうち希望のまま {Math.Min(wishHard, bestHard)}件" : "";
         if (shortDays > 0) return $"人員不足の日 残り{shortDays}日";
-        if (softText is not null) return $"必須は解消・要調整 {softText}";
-        if (ptN > 0) return "必須は解消・残りは偏りのみ";
+        if (softText is not null) return $"要調整 {softText}";
+        if (ptN > 0) return "残りは偏りのみ";
         return "解消済み";
     }
 

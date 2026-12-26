@@ -16,6 +16,7 @@ public class Review3697Test
         Assert.Equal("巡回 終了: 3/5", UiLine(new UiOp.TourEnd(2), tourTotal: 5));
         Assert.Equal("作成前の確認: 開く", UiLine(new UiOp.PreRunOpen()));
         Assert.Equal("作成前の確認: 条件を確認する", UiLine(new UiOp.PreRunCheckConditions()));
+        Assert.Equal("作成前の確認: バックグラウンドでつくる", UiLine(new UiOp.PreRunBackground()));
         Assert.Equal("作成前の確認: 閉じる", UiLine(new UiOp.PreRunClose()));
         Assert.Equal("配布前の確認: 開く", UiLine(new UiOp.PreDistOpen()));
         Assert.Equal("配布前の確認: 書き出す", UiLine(new UiOp.PreDistExport()));

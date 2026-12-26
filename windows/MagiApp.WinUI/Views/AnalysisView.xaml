@@ -27,6 +27,13 @@
                     <TextBlock x:Name="TriageBlockersTitle" Style="{StaticResource MagiTitleSmallTextStyle}"
                                Foreground="{StaticResource MagiErrorBrush}" />
                     <StackPanel x:Name="TriageBlockersList" Spacing="6" />
+                    <!-- 必須違反の原因（CP-SAT が証明した最小の組、Kotlin原本 HardCauseCard）。求めた盤面と条件のままの間だけ出す。 -->
+                    <StackPanel x:Name="HardCauseSection" Spacing="10" Margin="0,8,0,0">
+                        <TextBlock x:Name="HardCauseTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
+                        <TextBlock x:Name="HardCauseLead" Style="{StaticResource MagiBodyMediumTextStyle}" TextWrapping="Wrap" Opacity="0.8" />
+                        <StackPanel x:Name="HardCauseList" Spacing="8" />
+                        <Button x:Name="HardCauseMoreButton" MinHeight="48" FontSize="14" Click="OnHardCauseMoreClick" />
+                    </StackPanel>
                 </StackPanel>
 
                 <!-- 違反の場所（押すとそのセルのシート） -->
@@ -36,14 +43,6 @@
                 </StackPanel>
             </StackPanel>
             <StackPanel Spacing="16">
-                <!-- 必須違反の原因（CP-SAT が証明した最小の組、Kotlin原本 HardCauseCard）。求めた盤面と条件のままの間だけ出す。 -->
-                <StackPanel x:Name="HardCauseSection" Style="{StaticResource MagiCardStackStyle}">
-                    <TextBlock x:Name="HardCauseTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
-                    <TextBlock x:Name="HardCauseLead" Style="{StaticResource MagiBodyMediumTextStyle}" TextWrapping="Wrap" Opacity="0.8" />
-                    <StackPanel x:Name="HardCauseList" Spacing="8" />
-                    <Button x:Name="HardCauseMoreButton" MinHeight="48" FontSize="14" Click="OnHardCauseMoreClick" />
-                </StackPanel>
-
                 <!-- [phase9 #19] 設定の見直し（Kotlin原本 SettingIssuesCard、3.480.0）: 一括クリア→既定で畳んだ一覧（上位6件）→編集導線。 -->
                 <StackPanel x:Name="IssuesSection" Style="{StaticResource MagiCardStackStyle}">
                     <TextBlock x:Name="IssuesTitle" Text="設定の見直し" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
@@ -59,6 +58,10 @@
                 <Button x:Name="FixSearchButton" Content="直し方を探す" Click="OnFixSearchClick" HorizontalAlignment="Stretch" MinHeight="48" Style="{StaticResource MagiOutlinedButtonStyle}" />
                 <TextBlock x:Name="FixSearchingText" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" Text="探しています…" />
                 <StackPanel x:Name="FixList" Spacing="10" />
+                <TextBlock x:Name="FixHintText" TextWrapping="Wrap" Style="{StaticResource MagiBodyMediumTextStyle}" Visibility="Collapsed" />
+                <Button x:Name="FixHintButton" Content="条件タブで見直す" MinHeight="48" Click="OnFixHintClick" Visibility="Collapsed" />
+                <Button x:Name="SoftPolishButton" MinHeight="48" Click="OnSoftPolishClick" Style="{StaticResource MagiOutlinedButtonStyle}" Visibility="Collapsed" />
+                <TextBlock x:Name="SoftPolishNoteText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" Visibility="Collapsed" />
             </StackPanel>
 
             <!-- 休の上限が 0 人の日を 1 日ずつ試す（Kotlin原本 RestCapCard、Issue 575）。設定は変えず、直すときは必要人数の画面へ送る。 -->
@@ -90,6 +93,11 @@
                         <StackPanel x:Name="TriageSummaryList" Spacing="2" Visibility="Collapsed" />
                     </StackPanel>
 
+                    <StackPanel x:Name="RunDeltaSection" Style="{StaticResource MagiCardStackStyle}" Visibility="Collapsed">
+                        <TextBlock x:Name="RunDeltaTitleText" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
+                        <TextBlock x:Name="RunDeltaText" Style="{StaticResource MagiBodyMediumTextStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+
                     <!-- [Android 3.727.149] 人が見落としやすい点（決まりの外の偏り、OversightCheck・計算だけ）。 -->
                     <StackPanel x:Name="OversightSection" Style="{StaticResource MagiCardStackStyle}">
                         <TextBlock x:Name="OversightTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
@@ -97,11 +105,23 @@
                         <StackPanel x:Name="OversightList" Spacing="2" />
                     </StackPanel>
                 </StackPanel>
-                <!-- 上半分（HomeView）が持つ、操作の助言と人員の原因。MonthView がここへ差し込む。 -->
-                <StackPanel x:Name="DetailExtraHost" Spacing="16" />
-                <StackPanel Spacing="16">
-                    <!-- [phase9 #20] 期間の制約(c1)がなぜ直せなかったか（Kotlin原本 C1PlateauCard）。観測が無ければ「原因未確定」とだけ言う。 -->
-                    <StackPanel x:Name="C1PlateauSection" Style="{StaticResource MagiCardStackStyle}">
+                <!-- 直せない理由（Kotlin原本 UnfixableReasonsCard）。種類ごとの行を押すと、その場で中身が開く。 -->
+                <StackPanel x:Name="UnfixableSection" Style="{StaticResource MagiCardStackStyle}">
+                    <TextBlock x:Name="UnfixableTitleText" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
+                    <HyperlinkButton x:Name="CoverageRow" MinHeight="48" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnUnfixableRowClick" />
+                    <!-- 人員の過不足は上半分（HomeView）が描く。MonthView がここへ差し込む。 -->
+                    <ContentControl x:Name="CoverageHost" HorizontalContentAlignment="Stretch" IsTabStop="False" Visibility="Collapsed" />
+                    <HyperlinkButton x:Name="ForbiddenRow" MinHeight="48" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnUnfixableRowClick" />
+                    <StackPanel x:Name="ForbiddenSection" Spacing="10" Margin="0,0,0,12" Visibility="Collapsed">
+                        <TextBlock Text="禁止の並びで止まっている箇所" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
+                        <TextBlock x:Name="ForbiddenNote" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
+                        <TextBlock x:Name="ForbiddenWallTitle" Style="{StaticResource MagiTitleSmallTextStyle}" />
+                        <TextBlock x:Name="ForbiddenWallText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
+                        <StackPanel x:Name="ForbiddenList" Spacing="4" />
+                    </StackPanel>
+                    <HyperlinkButton x:Name="C1Row" MinHeight="48" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnUnfixableRowClick" />
+                    <!-- 期間の制約(c1)がなぜ直せなかったか（C1PlateauDiagnosis）。観測が無ければ「原因未確定」とだけ言う。 -->
+                    <StackPanel x:Name="C1PlateauSection" Spacing="10" Margin="0,0,0,12" Visibility="Collapsed">
                         <TextBlock x:Name="C1Title" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
                         <TextBlock x:Name="C1UnknownText" Style="{StaticResource MagiBodySmallTextStyle}" TextWrapping="Wrap" Opacity="0.8" />
                         <TextBlock x:Name="C1NoteText" Style="{StaticResource MagiBodySmallTextStyle}" TextWrapping="Wrap" Opacity="0.8"
@@ -111,9 +131,8 @@
                         <HyperlinkButton x:Name="C1DetailToggle" Padding="0" Click="OnC1DetailToggleClick" />
                         <Button x:Name="C1GoEditButton" Content="個人の回数を見直す" HorizontalAlignment="Left" Click="OnGoEditClick" />
                     </StackPanel>
-
-                    <!-- 回数の固定が最適化に与えた影響（Kotlin原本 PinFixedImpactCard、3.325.0 で c1 診断から分離）。 -->
-                    <StackPanel x:Name="PinSection" Style="{StaticResource MagiCardStackStyle}">
+                    <HyperlinkButton x:Name="PinRow" MinHeight="48" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnUnfixableRowClick" />
+                    <StackPanel x:Name="PinSection" Spacing="10" Margin="0,0,0,12" Visibility="Collapsed">
                         <TextBlock Text="回数の固定が最適化に与えた影響" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
                         <TextBlock x:Name="PinSummaryText" Style="{StaticResource MagiBodyMediumTextStyle}" TextWrapping="Wrap" />
                         <HyperlinkButton x:Name="PinDetailToggle" Padding="0" Click="OnPinDetailToggleClick" />
@@ -129,15 +148,6 @@
                         <TextBlock x:Name="PinHintText" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap"
                                    Text="押すと設定が変わります（元に戻せます）。効果は再作成で分かります。" />
                         <Button x:Name="PinGoEditButton" Content="個人の回数を見直す" HorizontalAlignment="Left" Click="OnGoEditClick" />
-                    </StackPanel>
-
-                    <!-- 禁止の並び診断（なぜ崩せないか） -->
-                    <StackPanel x:Name="ForbiddenSection" Style="{StaticResource MagiCardStackStyle}">
-                        <TextBlock Text="禁止の並びで止まっている箇所" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
-                        <TextBlock x:Name="ForbiddenNote" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
-                        <TextBlock x:Name="ForbiddenWallTitle" Style="{StaticResource MagiTitleSmallTextStyle}" />
-                        <TextBlock x:Name="ForbiddenWallText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
-                        <StackPanel x:Name="ForbiddenList" Spacing="4" />
                     </StackPanel>
                 </StackPanel>
             </controls:ResponsiveColumns>

@@ -256,7 +256,7 @@ public sealed partial class MagiViewModel
         var lastNode = _undoStack.Last;
         if (lastNode is null) return;
         if (RestoreDisplayOnly(redo: false)) return;
-        DropCsvPartial();
+        DropCsvImport();
         _pendingGuided = null;   // 案内で入れた結果の行は、戻した盤面には結ばない
         _undoStack.RemoveLast();
         var snap = lastNode.Value;
@@ -296,7 +296,7 @@ public sealed partial class MagiViewModel
         var lastNode = _redoStack.Last;
         if (lastNode is null) return;
         if (RestoreDisplayOnly(redo: true)) return;
-        DropCsvPartial();
+        DropCsvImport();
         _pendingGuided = null;
         _redoStack.RemoveLast();
         var snap = lastNode.Value;
@@ -759,7 +759,7 @@ public sealed partial class MagiViewModel
             if (seq == _checkSeq)
             {
                 Ui.Running = OptimizeInFlight();
-                Ui.Message = $"問題がないか調べられませんでした（{FailureWords.Of(e, FailureKind.Engine)}）。設定タブの「問題がないか調べる」でもう一度調べられます";
+                Ui.Message = $"問題がないか調べられませんでした（{FailureWords.Of(e, FailureKind.Engine)}）。設定タブの「詳細設定」にある「問題がないか調べる」でもう一度調べられます";
                 Ui.MessageIsError = true;
             }
         }
