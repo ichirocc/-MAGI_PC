@@ -8,6 +8,7 @@ on:
     branches: ["claude/**"]
     paths:
       - "windows/MagiApp.WinUI/**"
+      - "windows/MagiApp.ViewModels/**"
       - "windows/tools/ui-shots.ps1"
       - ".github/workflows/windows-ui-shots.yml"
   workflow_dispatch:
