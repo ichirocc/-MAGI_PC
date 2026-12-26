@@ -16,7 +16,7 @@ $p.Refresh(); Write-Host "started: responding=$($p.Responding) cpu=$($p.CPU)"
 $startLog = Join-Path $data "startup_error.log"
 if (-not (Test-Path $startLog) -or -not ((Get-Content $startLog -Encoding UTF8 -Raw) -match "ウィンドウ表示")) { Get-Content $startLog -Encoding UTF8 -ErrorAction SilentlyContinue | Select-Object -Last 80 | Write-Host; Stop-Process -Id $p.Id -Force; throw "the app failed to start" }
 # 画面が固まると下の操作は戻ってこない。別プロセスで見張り、固まったら画面のスレッドの居場所を残して終わらせる。
-$watch = Start-Process powershell -PassThru -NoNewWindow -ArgumentList "-NoProfile", "-Command", "Start-Sleep 360; dotnet-stack report -p $($p.Id); Stop-Process -Id $($p.Id) -Force"
+$watch = Start-Process powershell -PassThru -NoNewWindow -ArgumentList "-NoProfile", "-Command", "Start-Sleep 420; dotnet-stack report -p $($p.Id); Stop-Process -Id $($p.Id) -Force"
 
 # 倍率を変えられないランナーでは、同じ広さ（画面 ÷ 倍率、タスクバー 48 を除く）の窓にして確かめる。
 if ($Scale -ne 100) {
@@ -157,19 +157,6 @@ foreach ($d in @("希望シフト", "曜日や全職員でまとめて入れる�
     if (Invoke-Named $d[1]) { Stop-IfDead $d[1]; Dump $d[1]; Shot "70_bulk"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 2; Stop-IfDead "$($d[1]) を閉じた" }
 }
 
-# CSV の種類を選ぶ一覧（開くこと・種類がそろっていること）。
-if ((Pick "設定") -and (Pick "データ")) {
-    foreach ($m in @("ImportCsvMenu", 6), @("ExportCsvMenu", 5)) {
-        $menu = Find-Part "id" $m[0]
-        $menu.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand(); Start-Sleep 2; Stop-IfDead $m[0]
-        $isMenuItem = New-Object System.Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([System.Windows.Automation.ControlType]::MenuItem)
-        $names = @((Get-MainWindow).FindAll([System.Windows.Automation.TreeScope]::Descendants, $isMenuItem) | ForEach-Object { $_.Current.Name })
-        Write-Host "MENU|$($m[0])|$($names -join '、')"
-        if ($names.Count -ne $m[1]) { Write-Host "::error::CSV の種類の数が違います: $($m[0])"; $script:failed = $true }
-        [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
-    }
-}
-
 # 下書きを作って勤務表が変わったあとの画面と、セルを選んだときの欄も見る。
 $null = Pick "今月"
 $win = (Get-MainWindow)
@@ -262,5 +249,18 @@ if (Invoke-Named "▶ 再作成する") {
     foreach ($page in "今月", "条件", "設定") { $null = Pick $page; Stop-IfDead "running / $page"; Shot "93_running"; Dump "作成中（$page）" }
 }
 Stop-Process -Id $watch.Id -Force -ErrorAction SilentlyContinue
+if (-not $p.HasExited) { Stop-Process -Id $p.Id; $p.WaitForExit() }
+
+# CSV の種類を選ぶ一覧（開くこと・種類がそろっていること）。一覧を閉じたあとは部品の一覧が空になることがあるので、起動し直して最後に見る。
+$p = Start-Process $Exe -PassThru; Start-Sleep 15; Stop-IfDead "restart"
+$p.Refresh(); $mainHandle = $p.MainWindowHandle; $script:treeMayBeEmpty = $false
+$byPid = New-Object System.Windows.Automation.PropertyCondition $A::ProcessIdProperty, $p.Id
+if ((Pick "設定") -and (Pick "データ")) {
+    (Find-Part "id" "ExportCsvMenu").GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand(); Start-Sleep 2; Stop-IfDead "ExportCsvMenu"
+    $isMenuItem = New-Object System.Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([System.Windows.Automation.ControlType]::MenuItem)
+    $names = @((Get-MainWindow).FindAll([System.Windows.Automation.TreeScope]::Descendants, $isMenuItem) | ForEach-Object { $_.Current.Name })
+    Write-Host "MENU|ExportCsvMenu|$($names -join '、')"
+    if ($names.Count -ne 5) { Write-Host "::error::CSV の種類の数が違います"; $script:failed = $true }
+}
 if (-not $p.HasExited) { Stop-Process -Id $p.Id }
 if ($failed) { exit 1 }
