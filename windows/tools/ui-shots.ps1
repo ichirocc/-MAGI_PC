@@ -178,10 +178,10 @@ if ($Width -eq 1280 -and (Pick "勤務表")) {
         $null = [Win.Dpi]::ShowWindow($mainHandle, 6)
         $until = (Get-Date).AddSeconds(500); $said = $null
         while (-not $said -and (Get-Date) -lt $until) { Start-Sleep 5; Stop-IfDead "running (minimized)"; $said = Get-Content $startLog -Encoding UTF8 | Select-String "作成の知らせ" }
-        Get-Content $startLog -Encoding UTF8 | Select-Object -Last 20 | ForEach-Object { Write-Host "NOTICE|$_" }
+        Get-Content $startLog -Encoding UTF8 | Select-Object -Last 90 | ForEach-Object { Write-Host "NOTICE|$_" }
         if (-not $said -or ($asUser -and -not ($said -match "出しました"))) { Write-Host "::error::作成が終わった知らせを出せていません"; $script:failed = $true }
         Shot "71_notice"
-        $null = [Win.Dpi]::ShowWindow($mainHandle, 3); Start-Sleep 3; Stop-IfDead "restore"; Dump "作成のあと（窓を戻した）"
+        $null = [Win.Dpi]::ShowWindow($mainHandle, 3); Start-Sleep 3; Stop-IfDead "restore"; Dump "作成のあと（窓を戻した）"; Get-Content $startLog -Encoding UTF8 | Select-Object -Last 12 | ForEach-Object { Write-Host "AFTER|$_" }
     } else { Write-Host "::error::作成を始められません"; $script:failed = $true }
 }
 

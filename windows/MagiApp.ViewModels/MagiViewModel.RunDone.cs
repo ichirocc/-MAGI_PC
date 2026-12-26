@@ -11,7 +11,13 @@ public partial class MagiViewModel
     internal Task? LastRunDoneTask { get; private set; }
 
     /// <summary><paramref name="failure"/>＝作成できなかった理由（利用者の言葉）、null は完了。</summary>
-    private void AnnounceRunDone(string? failure = null) => LastRunDoneTask = AnnounceRunDoneAsync(failure);
+    private void AnnounceRunDone(string? failure = null) => LastRunDoneTask = AnnounceRunDoneLoggedAsync(failure);
+
+    private async Task AnnounceRunDoneLoggedAsync(string? failure)
+    {
+        try { await AnnounceRunDoneAsync(failure); }
+        catch (Exception e) { LogOp("W", $"作成の知らせに失敗: {e.GetType().Name}: {e.Message}"); }
+    }
 
     private async Task AnnounceRunDoneAsync(string? failure)
     {

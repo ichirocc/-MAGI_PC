@@ -72,6 +72,15 @@ public sealed partial class MainWindow : Window
             if (e.PropertyName is nameof(UiState.Running) or nameof(UiState.EngineRan) or nameof(UiState.BestHard) or nameof(UiState.CheckRev)) _vm.MaybeRunAgent();
         };
         _vm.RunFinished += new RunDoneNotifier(this).Show;
+        // DIAG
+        _vm.Ui.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is "Running" or "AgentRunning" or "FixSearching" or "EngineRan" or "Alternatives" or "AgentRecord" or "MessageIsError")
+                StartupDiagnostics.Log($"DIAG {e.PropertyName} run={_vm.Ui.Running} agent={_vm.Ui.AgentRunning} fix={_vm.Ui.FixSearching} msg={_vm.Ui.Message}", null);
+        };
+        var beat = DispatcherQueue.CreateTimer(); beat.Interval = TimeSpan.FromSeconds(20);
+        beat.Tick += (_, _) => StartupDiagnostics.Log($"DIAG beat run={_vm.Ui.Running} agent={_vm.Ui.AgentRunning} hard={_vm.Ui.BestHard} el={_vm.Ui.ElapsedMs}", null);
+        beat.Start();
         ShowTab("home");
         UpdateMessageBar();
         RenderShell();
