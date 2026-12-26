@@ -157,6 +157,19 @@ foreach ($d in @("希望シフト", "曜日や全職員でまとめて入れる�
     if (Invoke-Named $d[1]) { Stop-IfDead $d[1]; Dump $d[1]; Shot "70_bulk"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 2; Stop-IfDead "$($d[1]) を閉じた" }
 }
 
+# CSV の種類を選ぶ一覧（開くこと・種類がそろっていること）。
+if ((Pick "設定") -and (Pick "データ")) {
+    foreach ($m in @("ImportCsvMenu", 6), @("ExportCsvMenu", 5)) {
+        $menu = Find-Part "id" $m[0]
+        $menu.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand(); Start-Sleep 2; Stop-IfDead $m[0]
+        $isMenuItem = New-Object System.Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([System.Windows.Automation.ControlType]::MenuItem)
+        $names = @((Get-MainWindow).FindAll([System.Windows.Automation.TreeScope]::Descendants, $isMenuItem) | ForEach-Object { $_.Current.Name })
+        Write-Host "MENU|$($m[0])|$($names -join '、')"
+        if ($names.Count -ne $m[1]) { Write-Host "::error::CSV の種類の数が違います: $($m[0])"; $script:failed = $true }
+        [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+    }
+}
+
 # 下書きを作って勤務表が変わったあとの画面と、セルを選んだときの欄も見る。
 $null = Pick "今月"
 $win = (Get-MainWindow)
@@ -167,7 +180,21 @@ if ($draft) {
     $yes = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::NameProperty, "置き換える"))
     if ($yes) { $yes.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
     Start-Sleep 25; Stop-IfDead "draft"; Shot "90_home_after"; Dump "今月（下書きのあと）"
-    if (Invoke-Named "くわしい診断") { Stop-IfDead "detail"; Dump "今月（くわしい診断を開いた）"; Shot "90_detail"; $null = Invoke-Named "くわしい診断" }
+    if (Invoke-Named "くわしい診断") { Stop-IfDead "detail"; Dump "今月（くわしい診断を開いた）"; Shot "90_detail"
+        # 「直せない理由」の行は種類があるときだけ出る。出ている行を 1 つずつ開き、中身が出ることを見る。
+        $opened = 0
+        foreach ($pair in @("CoverageRow", "ShortageHeadline"), @("ForbiddenRow", "ForbiddenNote"), @("C1Row", "C1Title"), @("PinRow", "PinSummaryText")) {
+            $row = Find-Part "id" $pair[0]
+            if (-not $row) { Write-Host "REASON|$($pair[0])|なし"; continue }
+            $row.SetFocus(); $row.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Stop-IfDead $pair[0]
+            $body = (Get-MainWindow).FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::AutomationIdProperty, $pair[1]))
+            Write-Host "REASON|$($pair[0])|$($row.Current.Name)|$($body.Current.Name)"
+            if (-not $body) { Write-Host "::error::直せない理由の中身が出ません: $($pair[0])"; $script:failed = $true }
+            Dump "直せない理由（$($pair[0])）"; $opened++
+        }
+        if ($opened -eq 0) { Write-Host "::error::直せない理由の行がありません"; $script:failed = $true }
+        $null = Invoke-Named "くわしい診断"
+    }
     foreach ($key in "^z", "^y") {
         [System.Windows.Forms.SendKeys]::SendWait($key); Start-Sleep 3
         $redo = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::AutomationIdProperty, "RedoButton"))

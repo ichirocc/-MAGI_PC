@@ -122,7 +122,7 @@
                         <StackPanel Style="{StaticResource MagiCardStackStyle}">
                             <TextBlock Text="CSV" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
                             <controls:SettingRow Title="CSVを取り込む">
-                                <DropDownButton x:Name="ImportCsvMenu" Content="種類を選ぶ" AutomationProperties.Name="CSVを取り込む" MinWidth="112">
+                                <DropDownButton x:Name="ImportCsvMenu" Content="種類を選ぶ" MinHeight="44" AutomationProperties.Name="CSVを取り込む" MinWidth="112">
                                     <DropDownButton.Flyout>
                                         <MenuFlyout Placement="BottomEdgeAlignedRight">
                                             <MenuFlyoutItem x:Name="ImportCsvItem" Text="勤務表" Click="OnImportCsvClick" MinHeight="44" />
@@ -136,7 +136,7 @@
                                 </DropDownButton>
                             </controls:SettingRow>
                             <controls:SettingRow Title="CSVを書き出す">
-                                <DropDownButton x:Name="ExportCsvMenu" Content="種類を選ぶ" AutomationProperties.Name="CSVを書き出す" MinWidth="112">
+                                <DropDownButton x:Name="ExportCsvMenu" Content="種類を選ぶ" MinHeight="44" AutomationProperties.Name="CSVを書き出す" MinWidth="112">
                                     <DropDownButton.Flyout>
                                         <MenuFlyout Placement="BottomEdgeAlignedRight">
                                             <MenuFlyoutItem x:Name="ExportCsvItem" Text="勤務表" Click="OnExportCsvClick" MinHeight="44" />
