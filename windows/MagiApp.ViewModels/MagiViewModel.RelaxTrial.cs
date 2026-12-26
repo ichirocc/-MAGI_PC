@@ -206,6 +206,7 @@ public sealed partial class MagiViewModel
             return RelaxApproval.Verdict.Blocked;
         }
         CancelRelaxTrial();
+        CancelRestCapTrial();
         var before = b.Copy2D();
         var rb = new RelaxRollback<UndoSnap, int[][], AltsBackup>(Ui, _undoStack.ToList(), _redoStack.ToList(), _resultSchedule,
             new AltsBackup(_alternativeScheds, _altBoardKey, _altStateKey));

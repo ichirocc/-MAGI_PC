@@ -180,6 +180,7 @@ public sealed partial class MagiViewModel
         DropCsvPartial();    // 確認待ちの部分取込は、盤面を動かすジョブが始まった時点で古い
         CancelWishTrial();   // [S5 §8] 盤面を差し替えるジョブの前に試算の CPU を返す
         CancelRelaxTrial();  // [S6 §8] 同じ
+        CancelRestCapTrial();
         CancelFixSearch();   // 直し方の探索も同じ（走らせたままだと差し替え前の盤面の提案が完了後に残る）
         _agentCts?.Cancel();  // 代行も同じ（結果は盤面が変わって捨てるだけ）
         Ui.AgentRecord = null;   // [Android 3.727.1] 当てた手の記録は差し替え前の盤面のもの（「代行の分を元に戻す」も意味を失う）
