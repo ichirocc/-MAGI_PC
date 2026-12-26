@@ -91,5 +91,5 @@ PFX はランナーの一時ファイルへ展開し、成否に関わらず `fi
 
 `workflow_dispatch` の `version` 入力（例 `1.2.0`）＞ 空欄なら
 `Package.appxmanifest` の `Identity Version`（4桁）を3桁に丸めて使用。
-`Assets/*.png` は現状プレースホルダ（無地の深緑青）。MSIX 生成にはマニフェストが参照する
-これらのファイルの実在が必須のため、正式アイコンができたら同名で差し替えるだけでよい。
+`Assets/*.png` は勤務表とチェックの図柄（`MagiApp.WinUI/Assets/README.md`）。MSIX 生成にはマニフェストが参照する
+これらのファイルの実在が必須のため、差し替えるときは同名で置く。

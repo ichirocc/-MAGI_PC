@@ -1,7 +1,7 @@
 # overview.md — 機能の目的と主要機能の要約
 
 > **このファイルの役割**：まず全体像を掴むための粗い要約。`design.md` より粒度を粗くする。詳細はそれぞれのリンク先へ。
-> **対象**：MAGI Android（このリポジトリ）。MAGI には Android / Web / VBA の3実装があり、本書とリポジトリは **Android** を扱う。
+> **対象**：MAGI Android。このリポジトリは Windows 版で、本書は移植のころの Android 版の説明の写し。Windows 版は [`windows/README.md`](../windows/README.md) から読む。
 > **最終更新**：2026-06-30
 
 ---
