@@ -514,6 +514,45 @@ public class V6PortAnalyzerCoverageTest
         Assert.Equal(1, V6FinalPort.CovUBlockedAmount(diag));
     }
 
+    // 個人上限 0 でも、この枠に希望で固定された人は席を埋める＝担当できる人数と内訳の両方に数える。
+    [Fact]
+    public void breakdownAddsUpToCapacityWhenWishOverridesUpperZero()
+    {
+        var baseState = DayProofState();
+        var st = baseState with
+        {
+            Shifts = baseState.Shifts.Select(s => s with { Need1 = s.Kigou == "A" ? "2" : "", Need2 = "" }).ToList(),
+            Schedule = new[] { new[] { 0 }, new[] { 0 } },
+            Wishes = new Dictionary<string, int> { ["1,0"] = 1 },
+            StaffRange = new Dictionary<string, Range> { ["1,1"] = new("", "0") },
+        };
+        var sf = Assert.Single(V6PortAnalyzer.DiagnoseCoverage(st).Shortfalls);
+        Assert.Equal(2, sf.Capacity);
+        Assert.Contains("Aを担当できる2人（すでにAに0人）・すぐ移せる2人・入れ替えが要る0人", sf.Reason);
+    }
+
+    [Fact]
+    public void trialRunAndItsContinuationKeepBothPinCounts()
+    {
+        var baseState = DayProofState();
+        var st = baseState with { StaffRange = new Dictionary<string, Range> { ["0,1"] = new("1", "1") } };
+        var p = new Problem(st);
+        var before = new[] { new[] { 1 }, new[] { 0 } };
+        var after = new[] { new[] { 0 }, new[] { 0 } };
+        V6HotfixPasses.CyclicSwapResult Run(int blocked, int applied)
+        {
+            var pins = new PinBlockAttribution();
+            for (var n = 0; n < blocked; n++) pins.Record(p, before, after);
+            return new V6HotfixPasses.CyclicSwapResult(before, 5 - applied, 4 - applied, applied, Array.Empty<MirrorLog>(),
+                ObservedPinBlockedAttempts: pins.Attempts, PinBlocks: pins);
+        }
+        var both = Run(2, 1).After(Run(3, 2));
+        Assert.Equal(3, both.Applied);
+        Assert.Equal(3, both.BeforeTotal);
+        Assert.Equal(5, both.ObservedPinBlockedAttempts);
+        Assert.Equal((0, 1, 5), Assert.Single(both.PinBlocks!.ByTarget()));
+    }
+
     [Fact]
     public void dayProofCovUCountsBoardShortfallUpToDeficit()
     {

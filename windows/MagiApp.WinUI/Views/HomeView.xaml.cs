@@ -896,7 +896,7 @@ public sealed partial class HomeView : UserControl
             content.Children.Add(new TextBlock { Text = row.C3wLine ?? row.Reason, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
             if (row.WishOnly && !keepPrimary) content.Children.Add(TagChip.Create(NextActionGuide.WishOnlyTag, MagiAccent.Orange));
             var open = new Button { Content = content, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 44 };
-            open.Click += (_, _) => { dialog.Hide(); _window.OpenCell(row.Staff, row.Day); };
+            open.Click += (_, _) => { dialog.Hide(); _window.OpenWishSheet(row.Staff, row.Day); };
             panel.Children.Add(open);
             // [3.714.0] 希望の前日の最初の行だけ主「希望のまま」（閉じる＝何も変えない、塗りは 1 つ）。
             if (keepPrimary)

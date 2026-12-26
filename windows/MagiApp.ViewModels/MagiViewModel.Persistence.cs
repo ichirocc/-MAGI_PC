@@ -759,7 +759,7 @@ public sealed partial class MagiViewModel
             if (seq == _checkSeq)
             {
                 Ui.Running = OptimizeInFlight();
-                Ui.Message = $"問題がないか調べられませんでした（{FailureWords.Of(e, FailureKind.Engine)}）。設定タブの「いま診断し直す」でもう一度調べられます";
+                Ui.Message = $"問題がないか調べられませんでした（{FailureWords.Of(e, FailureKind.Engine)}）。設定タブの「問題がないか調べる」でもう一度調べられます";
                 Ui.MessageIsError = true;
             }
         }

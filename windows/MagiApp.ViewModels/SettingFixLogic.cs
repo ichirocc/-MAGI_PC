@@ -89,10 +89,13 @@ public static class SettingFixLogic
             {
                 var key = issue.RangeKey;
                 if (key is null) return null;
-                var cur = s.StaffRange.TryGetValue(key, out var r) ? r : new MagiEngine.Model.Range("", "");
+                // 診断が古いまま押されても、いまの下限が新しい下限より大きいときだけ書く（直したばかりの値を戻さない・空の設定を作らない）。
+                if (!s.StaffRange.TryGetValue(key, out var cur)) return null;
+                if (issue.NewLo is null || KotlinInterop.ToIntOrNull(issue.NewLo.Trim()) is not int newLo) return null;
+                if (KotlinInterop.ToIntOrNull(cur.Lo.Trim()) is not int curLo || curLo <= newLo) return null;
                 var m = new Dictionary<string, MagiEngine.Model.Range>(s.StaffRange)
                 {
-                    [key] = new MagiEngine.Model.Range(issue.NewLo ?? cur.Lo, cur.Hi),
+                    [key] = new MagiEngine.Model.Range(newLo.ToString(), cur.Hi),
                 };
                 return s with { StaffRange = m };
             }

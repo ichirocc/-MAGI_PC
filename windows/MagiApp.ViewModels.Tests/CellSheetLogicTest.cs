@@ -500,6 +500,45 @@ public class CellSheetLogicTest
     }
 
     /// <summary>同じシフトで始まる並びが 2 つあるとき、できている並びでなく、途切れている並びと途切れた日を言う。できている窓の中は言わない。</summary>
+    /// <summary>表の絞り込みで隠した種類の違反だけ、表に印が無い理由を添える。</summary>
+    [Fact]
+    public void HiddenBucketIsExplainedInTheStatusLine()
+    {
+        var soft = new CellStatus(CellSeverity.Soft, "⚠ 要調整：x", "x");
+        var noSeq = VioBuckets.AllKeys.Where(k => k != "seq").ToHashSet();
+        Assert.Equal("x。表では「並び」の印を絞り込みで隠しています", CellSheetLogic.WithHiddenMarkNote(soft, new[] { "c3" }, noSeq).Cause);
+        Assert.Equal(soft, CellSheetLogic.WithHiddenMarkNote(soft, new[] { "c3" }, VioBuckets.AllKeys));
+        Assert.Equal(soft, CellSheetLogic.WithHiddenMarkNote(soft, new[] { "covO", "c3" }, noSeq));
+    }
+
+    /// <summary>人員不足・過剰の文言はチェッカー（CovUCell/CovOCell）と同じ実効の必要数を出す。</summary>
+    [Fact]
+    public void CoverageWordingUsesCheckersEffectiveDemand()
+    {
+        var k = Math.Max(S[0][0], 0);
+        string Detail(string need1, string need2, string fam)
+        {
+            var st2 = St with
+            {
+                Shifts = St.Shifts.Select((x, n) => n == k ? x with { Need1 = need1, Need2 = need2 } : x).ToList(), Use2Patterns = true,
+                NeedDay1 = new Dictionary<string, string>(), NeedDay2 = new Dictionary<string, string>(),
+            };
+            return CellSheetLogic.StatusLine(st2, ScheduleUtil.CachedProblem(st2), S, 0, 0, new[] { fam }, Label).Text;
+        }
+        var sym = St.Shifts[k].Kigou;
+        Assert.StartsWith($"⚠ 必須：{sym}が人員不足（必要3人に", Detail("", "3", "covU"));
+        Assert.Contains("必要3人", Detail("5", "3", "covU"));
+        Assert.StartsWith($"⚠ 要調整：{sym}が人員過剰（適正5人に", Detail("5", "3", "covO"));
+    }
+
+    /// <summary>集計の印: ▼▲ は個人の下限割れ・上限超過だけ、目安の回数との差は ▽△（Kotlin <c>TallyCountMarkTest</c>）。</summary>
+    [Fact]
+    public void LowAndHighKeepFilledMarksAndAptGetsHollowMarks()
+    {
+        Assert.Equal(new[] { "▼", "▲", "▽", "△", "", "" },
+            new[] { "vio-low", "vio-high", "vio-aptLow", "vio-aptHigh", null, "vio-c2" }.Select(CellSheetLogic.TallyCountGlyph));
+    }
+
     [Fact]
     public void WantPatternLineNamesTheBrokenRuleNotTheFirstOne()
     {
