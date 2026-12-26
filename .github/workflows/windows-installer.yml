@@ -65,10 +65,10 @@ jobs:
       # release ジョブの本文（署名済み表記）も同じ変数で判定する（そのジョブは公開時にしか動かない）。
       REQUIRE_SIGNING: ${{ (startsWith(github.ref, 'refs/tags/win-v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.publish_release == 'true')) && vars.REQUIRE_CODE_SIGNING == 'true' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup .NET 8
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: "8.0.x"
 
@@ -130,7 +130,7 @@ jobs:
         # MrtCore.PriGen.targets が要求する Microsoft.Build.Packaging.Pri.Tasks は
         # VS の MSBuild 配下にしかなく、dotnet SDK ディレクトリを探して MSB4062 で失敗する。
         # MSIX ジョブと同じく VS の msbuild を使う。
-        uses: microsoft/setup-msbuild@v2
+        uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
 
       - name: Publish (unpackaged, self-contained win-x64)
         # WindowsPackageType=None … MSIX を使わない「unpackaged」実行形態に切り替える
@@ -232,7 +232,7 @@ jobs:
         run: ./installer/sign-files.ps1 -Paths @("$PWD\installer-out") -RequireSignature:($env:REQUIRE_SIGNING -eq 'true')
 
       - name: Upload artifact (setup.exe)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: magi-windows-setup-exe
           path: windows/installer-out/*.exe
@@ -249,7 +249,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: magi-windows-setup-exe
           path: dist
@@ -313,17 +313,17 @@ jobs:
       run:
         working-directory: windows
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup .NET 8
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: "8.0.x"
 
       - name: Setup MSBuild
         # MSIX パッケージ生成 (GenerateAppxPackageOnBuild) は dotnet CLI では駆動できず
         # Visual Studio の msbuild が必要（makeappx/signtool は Windows SDK 同梱）。
-        uses: microsoft/setup-msbuild@v2
+        uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
 
       - name: Package (MSIX, sideload)
         shell: pwsh
@@ -365,7 +365,7 @@ jobs:
           Get-ChildItem msix-out -Recurse | Select-Object FullName
 
       - name: Upload artifact (msix)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: magi-windows-msix
           path: |

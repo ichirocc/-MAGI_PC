@@ -332,6 +332,7 @@ SAC を切るしかない: Windows セキュリティ →「アプリとブラ�
 入っておらず、この症状で無言終了していた。同日以降に生成した setup.exe（run 33899674768 以降）を入れ直すこと。
 
 ## レビュー対応の記録
+- 2026-12-26（自動の検査の部品の版を固定、アプリは不変）: [Issue 86](https://github.com/ichirocc/-MAGI_PC/issues/86)。ワークフローの `uses:` 23 か所を「v4」のような大まかな版から commit SHA に変えた（Android 3.570.0 と同じ書き方）。SHA は直前の実行の記録にある、いま使っているものそのまま＝動きは変わらない。更新は `.github/dependabot.yml` が同じ大きな版の中だけ週 1 回プルリクエストで知らせる（大きな版の切り上げは挙動が変わりうるので、Android と違い、知らせも止めてある）。あわせて、Android アプリ用で元のコードが無く、一度も動いていない `release-build.yml` を消した。
 - 2026-12-26（Windows のハイコントラスト、画面だけ・計算は不変）: [Issue 86](https://github.com/ichirocc/-MAGI_PC/issues/86)。使っている途中で入り切りや配色の変更をしても、次に描くまで画面が変わらず、カード・シフトの塗り・文字の色は元のままだった。`HighContrast`（`ThemeSettings.Changed`）が、画面全体で共有している `Magi…Brush` の色を OS の色（地・字・選択）へその場で書き換え、各画面を描き直す。シフト・違反・希望の印・曜日のようにその場で作る色も OS の色にする。シフトは記号、必須は太い枠、重い要調整は破線、軽い要調整は角、集計の違反は枠で見分ける。色そのものを見せる 3 か所（設定の色見本・途中経過の小さな盤面・名前の左のグループの帯）は元の色のまま。どのブラシを何の色にするかは `A11y.HighContrastRoleOf`（字と地が必ず OS の決めた組になることを試験で確認）。`ui-shots.ps1` が Windows で実際に切り替え、勤務表・今月・条件の色を数えて確かめる。
 - 2026-12-26（C++ の照合の検査の写しを Android 3.727.186 に、アプリは不変）: Android は C++ の違反セルの一覧と回数の数え直しを軽くした（探索の結果は不変）。Windows 版は C++ を使わないので、写しだけをそろえた。
 - 2026-12-26（C++ の照合の検査の写しを Android 3.727.185 に、アプリは不変）: [Issue 86](https://github.com/ichirocc/-MAGI_PC/issues/86)。`app/src/main/cpp/`・`tools/native/`・`app/src/test/resources/` は Android 3.653.0 で止まり、その後の 3 つの違反（シフトの間隔・指定シフト以外の日・全員がそろう日）と、変わった重み・数え方を照合していなかった。CP-SAT の C++（`magi_cpsat.h`・`magi_cpsat_jni.inc`）は `magi_native.cpp` が読み込むので一緒に置いた（この検査では使わない）。写しがまた古くならないよう、C# の検査の `Fixtures` と同じ名前のファイルを突き合わせる段を `native-parity.yml` に足した。手元の検証: 自己テスト 8 件、期待値 5 件一致、約 649 万手で不一致 0、TSAN も不一致 0。
@@ -725,7 +726,7 @@ SAC を切るしかない: Windows セキュリティ →「アプリとブラ�
   Android と同じく変換の前に変換器の自己テスト（`test_state_to_flat.py`＝restIdx・欠損セル・skillIdx の既定）を回し、fixture を 5 件
   （full_coverage＝20 族すべて非ゼロ、sept2026＝fair の達成率モード）にした。Android との意図的な差は `uses:` の 4 行だけ＝`@v4` のまま
   （Android 3.570.0 の SHA ピン留めはこの repo のほかのワークフローに無い＝repo 内の書式に揃える）。2026-09-24 の「`tools/`・`app/` は触らない」は
-  native-parity が読む範囲について撤回＝Android と同日に同期する（`app/` の Kotlin ソースと `release-build.yml`〈`v*` タグのみ〉は対象外のまま）。
+  native-parity が読む範囲について撤回＝Android と同日に同期する（`app/` の Kotlin ソースと `release-build.yml`〈`v*` タグのみ〉は対象外のまま。〔2026-12-26 追記: `release-build.yml` は消し、`uses:` は SHA に固定した〕）。
   検証（ローカル、ワークフローと同じ手順）: 自己テスト 6/6、変換 5 件、g++ ビルド、`--expect` 5 件 MATCH（族単位 20 族も一致）・約 600 万手で mismatch 0、TSAN `--shared-only` 緑。
 - 2026-09-25（backlog #38 を同期、Kotlin 9764924・60e79d4〈#221、作業ブランチの c03a5ca を squash〉同日＝利用者の決定）: `Staff.SkillIdx` の既定を 0 → **-1（未所属）**＝`MagiState.cs` の
   既定値・`StateJsonSerializer` の `OptInt("skillIdx", -1)`・`tools/native/state_to_flat.py`（native-parity）。職員追加・名簿取込（テンプレ/一覧）・
@@ -1000,7 +1001,7 @@ SAC を切るしかない: Windows セキュリティ →「アプリとブラ�
   は単体実行では常に緑）。あわせて`android-sdk.yml`・`v6-engine-check.yml`を削除
   （リポジトリ直下の`app/`はフォーク時の1コミット2026-09-06から一度も更新されず実質未使用＝
   このコピーをビルドする2ワークフローは常時無関係な赤としてCIダッシュボードを汚すだけだった。
-  `native-parity.yml`・`release-build.yml`も同じ`app/`向けだが今回は対象外＝ユーザー未承認）。
+  `native-parity.yml`・`release-build.yml`も同じ`app/`向けだが今回は対象外＝ユーザー未承認。〔2026-12-26 追記: `release-build.yml` は消した〕）。
 - 2026-09-20（前コミットのCS0246修正が別の赤=CS0103を露呈、Windows CIログで確認して即修正）:
   `ScheduleGridModels.cs`の`FontWeight`修正でビルドが1歩進んだ結果、同ファイルの`Colors.Black`等
   （4箇所）が`using Windows.UI;`では解決できず`CS0103`（名前が存在しない）で落ちることが判明。
