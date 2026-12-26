@@ -212,6 +212,7 @@ public sealed partial class EditView : UserControl
             // 構造編集ができる状態か（表示上の抑止のみ。クラスKDoc参照）。
             var editable = ui.Loaded && !ui.Running;
             RenderSection();
+            RenderNavCounts(ui);
             MaybeShowMonthMovePrompt(ui);
             switch (_section)
             {
@@ -232,6 +233,19 @@ public sealed partial class EditView : UserControl
         }
         // [3.707.0 Q10] 選択を外した・適用したあとの塗りを下部バーへ（パネルが閉じたら見出しか再作成が主に戻る）。
         _window?.RenderShell();
+    }
+
+    /// <summary>入れた人数と例外の件数は、開く前に見えるよう左の一覧に添える（読み上げの名前は節の名のまま、件数は状態として）。</summary>
+    private void RenderNavCounts(UiState ui)
+    {
+        var v = ui.Loaded ? _vm.MonthlyChecklist() : null;
+        var (wish, need) = v is null ? ("希望シフト", "日別の必要人数") : CellSheetLogic.CondNavLabels(v.Entry, v.NeedStdOk, v.NeedExceptions);
+        WishNavText.Text = wish;
+        NeedNavText.Text = need;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(WishNavItem, wish);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(NeedNavItem, need);
+        WishEntryText.Text = v is null || v.Entry.NoInput == 0 ? "" : $"{v.Entry.Text()}。{CellSheetLogic.CondWishUnknown}";
+        WishEntryText.Visibility = WishEntryText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void RenderSection()
@@ -282,35 +296,19 @@ public sealed partial class EditView : UserControl
 
     /// <summary>
     /// [phase9 #15] 「今月の作成条件」（Kotlin原本 <c>MonthlyChecklistCard</c>、3.483.0 E-3 の形）。read-only。
-    /// 希望の行は押すと下の希望シフト欄へ、入力診断の行は押すとその場に上位 6 件を開く（今月タブへ往復させない）。
+    /// 希望と必要人数の件数は左の一覧（<see cref="RenderNavCounts"/>）。入力診断の行は押すとその場に上位 6 件を開く（今月タブへ往復させない）。
     /// 原本の「▶ 勤務表をつくる」は 3.482.0 で撤去済み（フッターに一本化）なので置かない。
     /// </summary>
     private void RenderChecklist(UiState ui)
     {
         ChecklistPanel.Visibility = ui.Loaded ? Visibility.Visible : Visibility.Collapsed;
         if (!ui.Loaded) return;
-        var v = _vm.MonthlyChecklist();
         var plan = HeaderPlanNow(0);
         EditHeaderTitle.Text = plan.Title;
-        EditHeaderSubtitle.Text = plan.Subtitle;
         RenderHeaderButtons(plan);
         static (string Label, string Value) Split(string point) => (point[..point.IndexOf(' ')], point[(point.IndexOf(' ') + 1)..]);
-        var (wishLabel, wishValue) = Split(plan.Points[0]);
-        var (needLabel, needValue) = Split(plan.Points[1]);
-        var (issueLabel, issueValue) = Split(plan.Points[2]);
+        var (issueLabel, issueValue) = Split(plan.Points[0]);
         ChecklistHost.Children.Clear();
-        // [3.643.0] 登録の有無だけを数える（✓ で「集め終わった」と読まれないよう判定は出さない）。拡張希望だけの職員も入力あり。
-        // [3.707.0 3a-4] 希望・必要人数の行は同じ画面のカードへ寄せるだけ（選んだ日は消さない）。
-        ChecklistHost.Children.Add(ChecklistRow(wishLabel, wishValue, ok: null,
-            onClick: () => ShowSection("wish")));
-        if (v.Entry.NoInput > 0)
-            ChecklistHost.Children.Add(new TextBlock
-            {
-                Text = $"未入力の {v.Entry.NoInput}人が「希望なし」か「まだ聞いていない」かは、ここでは分かりません。",
-                FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(24, 0, 0, 0),
-            });
-        ChecklistHost.Children.Add(ChecklistRow(needLabel, needValue, ok: v.NeedStdOk,
-            onClick: () => ShowSection("need")));
         var issues = SettingIssues.FixItems(ui.SettingIssues);
         var issueText = issueValue + (issues.Count == 0 ? "" : _checklistIssuesOpen ? " ▾" : " ▸");
         ChecklistHost.Children.Add(ChecklistRow(issueLabel, issueText, ok: issues.Count == 0,
@@ -352,21 +350,15 @@ public sealed partial class EditView : UserControl
     private EditHeaderCounts HeaderCountsNow()
     {
         var ui = _vm.Ui;
-        var v = _vm.MonthlyChecklist();
         var month = DayText.Month(ui.StartDate);
         var sc = _vm.GetSetupCounts();
         var shortShifts = ui.Loaded ? _vm.StaffingReality().Count(r => r.Q < r.MaxNeed) : 0;
-        return new EditHeaderCounts(month, ui.StaffNames.Count, ui.ShiftSymbols.Count, v.Entry, v.NeedStdOk, v.NeedExceptions,
+        return new EditHeaderCounts(month, ui.StaffNames.Count, ui.ShiftSymbols.Count,
             SettingIssues.FixItems(ui.SettingIssues).Count, !NextActionGuide.WishTrialCandidatesOf(ui).IsEmpty, sc.Constraints, sc.Ranges, shortShifts);
     }
 
-    /// <summary>Q10: 塗りは EditNeed のときだけ。Rerun（下部の再作成）・Panel（入力パネル）の間は外枠＝画面の塗りは 1 つ（INV-09）。</summary>
     private void RenderHeaderButtons(EditHeaderPlan plan)
     {
-        EditHeaderNeedButton.Content = CellSheetLogic.EditNeedButton;
-        EditHeaderNeedButton.Visibility = plan.Primary is null ? Visibility.Collapsed : Visibility.Visible;
-        if (plan.Primary == EditHeaderPrimary.EditNeed) EditHeaderNeedButton.Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"];
-        else EditHeaderNeedButton.ClearValue(StyleProperty);
         EditHeaderConflictsLink.Content = CellSheetLogic.WishConflictsButton;
         EditHeaderConflictsLink.Visibility = plan.Secondary == EditHeaderSecondary.WishConflicts ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -377,8 +369,6 @@ public sealed partial class EditView : UserControl
         if (_vm.Ui.Loaded) RenderHeaderButtons(HeaderPlanNow(0));
         _window?.RenderShell();
     }
-
-    private void OnEditHeaderNeedClick(object sender, RoutedEventArgs e) => ShowSection("need");
 
     private void OnEditCountRowClick(object sender, RoutedEventArgs e) => _window?.GoEditLanding(new EditLanding(2, "yr_count"));
 
@@ -604,54 +594,8 @@ public sealed partial class EditView : UserControl
             _vm.Ws1AddShiftsBulk(r.Lines);
     }
 
-    /// <summary>希望の一括操作（Kotlin <c>WishBulkSheet</c>）: 曜日か期間全体 × 全職員か 1 人へ、希望をまとめて入れる・消す。</summary>
-    private async void OnWishBulkClick(object sender, RoutedEventArgs e)
-    {
-        var ui = _vm.Ui;
-        if (!ui.Loaded || ui.Running) return;
-        var when = new ComboBox { Header = "いつ", ItemsSource = WishBulk.Weekdays.Select(w => $"{w}曜日").Append("期間全体").ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var who = new ComboBox { Header = "誰に", ItemsSource = ui.StaffNames.Prepend("全職員").ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var shift = new ComboBox { Header = "希望シフト", ItemsSource = ui.ShiftSymbols.ToList(), PlaceholderText = "選んでください", HorizontalAlignment = HorizontalAlignment.Stretch };
-        var range = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        var note = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        var panel = new StackPanel { Spacing = 12 };
-        foreach (var part in new UIElement[] { when, range, who, shift, note }) panel.Children.Add(part);
-        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "希望シフトをまとめて入れる・消す", Content = panel, SecondaryButtonText = "希望なしにする", CloseButtonText = "やめる", DefaultButton = ContentDialogButton.None };
-        int? Weekday() => when.SelectedIndex < WishBulk.Weekdays.Count ? when.SelectedIndex : null;
-        int? Staff() => who.SelectedIndex > 0 ? who.SelectedIndex - 1 : null;
-        IReadOnlyList<int> Days() => WishBulk.TargetDays(ui.StartDate, ui.Days, Weekday());
-        void Refresh()
-        {
-            var days = Days();
-            var k = shift.SelectedIndex;
-            var eligible = k < 0 ? 0 : Enumerable.Range(0, ui.StaffNames.Count).Count(i => _vm.AllowedShiftsFor(i).Contains(k));
-            var n = k < 0 ? 0 : days.Count * (Staff() is null ? eligible : 1);
-            range.Text = WishBulk.RangeLine(ui.StartDate, days, Weekday() is null);
-            note.Text = k < 0 ? "" : Staff() is not { } s ? WishBulk.EligibleLine(eligible, ui.StaffNames.Count, days.Count)
-                : _vm.AllowedShiftsFor(s).Contains(k) ? "" : "この職員が担当できないシフトです。";
-            dialog.PrimaryButtonText = $"入れる（{n}件）";
-            dialog.IsPrimaryButtonEnabled = n > 0;
-        }
-        foreach (var c in new[] { when, who, shift }) c.SelectionChanged += (_, _) => Refresh();
-        Refresh();
-        var result = await dialog.ShowAsync();
-        var (target, targetDays) = (Staff(), Days());
-        if (result == ContentDialogResult.Primary)
-        {
-            MarkConditionEdited();
-            _vm.SetWishesForDays(target, targetDays, shift.SelectedIndex);
-        }
-        else if (result == ContentDialogResult.Secondary)
-        {
-            var count = WishBulk.ClearCount(ui.Wishes, target, targetDays, Weekday() is null);
-            if (count > 0 && !await ConfirmAsync($"{count}件の希望を消しますか？",
-                    WishBulk.ClearConfirmText(ui.StartDate, target is { } t ? ui.StaffNames[t] : null, targetDays, Weekday()), "希望を消す", "消さない"))
-                return;
-            MarkConditionEdited();
-            if (count > 0 && target is null && Weekday() is null) _vm.ClearAllWishes();
-            else _vm.ClearWishesForDays(target, targetDays);
-        }
-    }
+    /// <summary>希望・割当の一括操作（<see cref="BulkDialog"/>）。ここからは「希望」を選んだ状態で開く。</summary>
+    private async void OnWishBulkClick(object sender, RoutedEventArgs e) => await BulkDialog.ShowAsync(_vm, XamlRoot, assign: false, MarkConditionEdited);
 
     /// <summary>選んだ日のうち、いまの職員の拡張希望に入っている日（1 始まり）。</summary>
     private List<int> SelectedExtWishDays()
@@ -1448,8 +1392,7 @@ public sealed partial class EditView : UserControl
         var symbols = ui.StaffGroupSymbols;
 
         var staffPlan = ui.Loaded ? CellSheetLogic.EditHeaderPlanOf(1, HeaderCountsNow(), false, ui.HasResult && (ui.RanBeforeEdit || (_window?.CondEdited ?? false)), ui.Running) : null;
-        StaffHeaderSubtitle.Text = CellSheetLogic.EditScopeStaffNote;
-        StaffSummaryText.Text = staffPlan?.Points[0] ?? "（データ読込中）";
+        StaffListTitle.Text = CellSheetLogic.StaffListHeading(names.Count);
         // [3.720.0 S-1] 主「職員を追加する」は塗り。下部の再作成が主の間は外枠（INV-09）。
         if (staffPlan?.Primary == EditHeaderPrimary.AddStaff) AddStaffButton.Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"];
         else AddStaffButton.ClearValue(StyleProperty);
@@ -1689,23 +1632,17 @@ public sealed partial class EditView : UserControl
         }
     }
 
-    /// <summary>[3.720.0 3c-1・3c-2] 年間マスターの見出しカード（Kotlin <c>ScopeHeaderCard</c>）。塗りは主が OpenMaster のときだけ。</summary>
+    /// <summary>[3.720.0 3c-1・3c-2] 年間マスターの見出しカード（Kotlin <c>ScopeHeaderCard</c>）。</summary>
     private void RenderMasterHeader(UiState ui)
     {
         MasterHeaderSubtitle.Text = CellSheetLogic.EditScopeMasterNote;
         MasterHeaderPoints.Children.Clear();
-        if (!ui.Loaded) { MasterHeaderOpenButton.Visibility = Visibility.Collapsed; MasterHeaderNotice.Visibility = Visibility.Collapsed; return; }
+        if (!ui.Loaded) { MasterHeaderNotice.Visibility = Visibility.Collapsed; return; }
         var plan = CellSheetLogic.EditHeaderPlanOf(2, HeaderCountsNow(), false, ui.HasResult && (ui.RanBeforeEdit || (_window?.CondEdited ?? false)), ui.Running);
         foreach (var p in plan.Points) MasterHeaderPoints.Children.Add(new TextBlock { Text = "・" + p, TextWrapping = TextWrapping.Wrap });
         MasterHeaderNotice.Text = plan.Notice ?? "";
         MasterHeaderNotice.Visibility = plan.Notice is null ? Visibility.Collapsed : Visibility.Visible;
-        MasterHeaderOpenButton.Content = CellSheetLogic.OpenMasterButton;
-        MasterHeaderOpenButton.Visibility = plan.Primary is null ? Visibility.Collapsed : Visibility.Visible;
-        if (plan.Primary == EditHeaderPrimary.OpenMaster) MasterHeaderOpenButton.Style = (Style)Application.Current.Resources["MagiFilledButtonStyle"];
-        else MasterHeaderOpenButton.ClearValue(StyleProperty);
     }
-
-    private void OnMasterHeaderOpenClick(object sender, RoutedEventArgs e) => ShowSection("shift");
 
     private bool _reviewMemoInputOpen;
 

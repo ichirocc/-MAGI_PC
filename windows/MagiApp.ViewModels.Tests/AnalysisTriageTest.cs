@@ -147,10 +147,10 @@ public class AnalysisTriageTest
     [Fact]
     public void HomeRemainingLabelCountsOnlyCountFamilies()
     {
-        Assert.Equal("必須 残り2人", AnalysisTriage.HomeRemainingLabel(2L, 0, B(("covU", 2), ("c1", 5))));
+        Assert.Equal("", AnalysisTriage.HomeRemainingLabel(2L, 0, B(("covU", 2), ("c1", 5))));
         Assert.Equal("人員不足の日 残り1日", AnalysisTriage.HomeRemainingLabel(0L, 1, B()));
-        Assert.Equal("必須は解消・要調整 5回", AnalysisTriage.HomeRemainingLabel(0L, 0, B(("apt", 5), ("fair", 80), ("weekly", 60))));
-        Assert.Equal("必須は解消・残りは偏りのみ", AnalysisTriage.HomeRemainingLabel(0L, 0, B(("fair", 3))));   // pt だけなら解消済みとは言わない
+        Assert.Equal("要調整 5回", AnalysisTriage.HomeRemainingLabel(0L, 0, B(("apt", 5), ("fair", 80), ("weekly", 60))));
+        Assert.Equal("残りは偏りのみ", AnalysisTriage.HomeRemainingLabel(0L, 0, B(("fair", 3))));   // pt だけなら解消済みとは言わない
         Assert.Equal("解消済み", AnalysisTriage.HomeRemainingLabel(0L, 0, B(("fair", 0))));
     }
 
@@ -158,9 +158,9 @@ public class AnalysisTriageTest
     [Fact]
     public void HomeRemainingLabelShowsWishShare()
     {
-        Assert.Equal("必須 残り5件（うち希望のまま 2件）", AnalysisTriage.HomeRemainingLabel(5L, 0, B(), 2));
-        Assert.Equal("必須 残り5件", AnalysisTriage.HomeRemainingLabel(5L, 0, B(), 0));
-        Assert.Equal("必須 残り1件（うち希望のまま 1件）", AnalysisTriage.HomeRemainingLabel(1L, 0, B(), 3));
+        Assert.Equal("必須のうち希望のまま 2件", AnalysisTriage.HomeRemainingLabel(5L, 0, B(), 2));
+        Assert.Equal("", AnalysisTriage.HomeRemainingLabel(5L, 0, B(), 0));
+        Assert.Equal("必須のうち希望のまま 1件", AnalysisTriage.HomeRemainingLabel(1L, 0, B(), 3));
     }
 
     /// <summary>主ボタンに最初の対象を前置きする。対象が無いか 1 行に収まらなければ元の文言。</summary>

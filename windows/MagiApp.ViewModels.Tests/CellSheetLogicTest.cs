@@ -485,13 +485,6 @@ public class CellSheetLogicTest
         Assert.False(CellSheetLogic.HomeCardShowsMake(false, fixSearching: true, hasResult: false, draft: false, infeasible: false));
     }
 
-    [Fact]
-    public void HomeDiagnosisCountsOnlyCardsWithContent()
-    {
-        Assert.Equal(0, CellSheetLogic.HomeDiagnosisCount(new UiState()));
-        Assert.Equal(1, CellSheetLogic.HomeDiagnosisCount(new UiState { ObservedPinBlockedAttempts = 3 }));
-    }
-
     private static int[][] WithRow0(params int[] head)
     {
         var b = S.Select(r => (int[])r.Clone()).ToArray();

@@ -48,9 +48,6 @@
                             <controls:SettingRow x:Name="BudgetRow" Title="組む時間">
                                 <Button x:Name="ChangeBudgetButton" Content="組む時間を変える" Click="OnChangeBudgetClick" MinHeight="48" Style="{StaticResource MagiFilledButtonStyle}" />
                             </controls:SettingRow>
-                            <controls:SettingRow Title="バックグラウンドで勤務表をつくる" Note="組んでいる間もほかのタブを見られます（編集は終わってからです）。結果は今の勤務表より良いときだけ置き換えます。ウィンドウを閉じると止まります。">
-                                <Button x:Name="BackgroundRunButton" Content="つくる" Click="OnBackgroundRunClick" AutomationProperties.Name="バックグラウンドで勤務表をつくる" MinWidth="112" />
-                            </controls:SettingRow>
                         </StackPanel>
                         <StackPanel Style="{StaticResource MagiCardStackStyle}">
                             <TextBlock Text="探し方" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
@@ -115,15 +112,6 @@
                                 <Button x:Name="SaveDataButton" Content="保存" Click="OnSaveDataClick" AutomationProperties.Name="データを保存（JSON）" MinWidth="112" />
                                 </StackPanel>
                             </controls:SettingRow>
-                            <controls:SettingRow Title="勤務表CSV">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button x:Name="ImportCsvButton" Content="取り込む" Click="OnImportCsvClick" AutomationProperties.Name="勤務表CSVを取り込む" MinWidth="112" />
-                                <Button x:Name="ExportCsvButton" Content="書き出す" Click="OnExportCsvClick" AutomationProperties.Name="勤務表CSVを書き出す" MinWidth="112" />
-                                </StackPanel>
-                            </controls:SettingRow>
-                            <controls:SettingRow Title="問題がないか調べる">
-                                <Button x:Name="CheckProblemsButton" Content="調べる" Click="OnCheckProblemsClick" AutomationProperties.Name="問題がないか調べる" MinWidth="112" />
-                            </controls:SettingRow>
                             <controls:SettingRow x:Name="RestorePreviousDataRow" Title="「データを開く」前の状態に戻す">
                                 <Button x:Name="RestorePreviousDataButton" Content="戻す" Click="OnRestorePreviousDataClick" AutomationProperties.Name="「データを開く」前の状態に戻す" MinWidth="112" />
                             </controls:SettingRow>
@@ -132,36 +120,36 @@
                             </controls:SettingRow>
                         </StackPanel>
                         <StackPanel Style="{StaticResource MagiCardStackStyle}">
-                            <TextBlock Text="データ（種類別のCSV）" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                            <TextBlock Text="CSV" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                            <controls:SettingRow Title="CSVを取り込む">
+                                <DropDownButton x:Name="ImportCsvMenu" Content="種類を選ぶ" MinHeight="44" AutomationProperties.Name="CSVを取り込む" MinWidth="112">
+                                    <DropDownButton.Flyout>
+                                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                            <MenuFlyoutItem x:Name="ImportCsvItem" Text="勤務表" Click="OnImportCsvClick" MinHeight="44" />
+                                            <MenuFlyoutItem x:Name="ImportStaffCsvItem" Text="職員一覧" Click="OnImportStaffCsvClick" MinHeight="44" />
+                                            <MenuFlyoutItem x:Name="ImportWishesCsvItem" Text="希望シフト" Click="OnImportWishesCsvClick" MinHeight="44" />
+                                            <MenuFlyoutItem x:Name="ImportConstraintsCsvItem" Text="各制約" Click="OnImportConstraintsCsvClick" MinHeight="44" />
+                                            <MenuFlyoutItem x:Name="ImportShiftColorsCsvItem" Text="シフトの色" Click="OnImportShiftColorsCsvClick" MinHeight="44" />
+                                            <MenuFlyoutItem x:Name="ImportRosterItem" Text="名簿（新規データにする）" Click="OnImportRosterClick" MinHeight="44" />
+                                        </MenuFlyout>
+                                    </DropDownButton.Flyout>
+                                </DropDownButton>
+                            </controls:SettingRow>
+                            <controls:SettingRow Title="CSVを書き出す">
+                                <DropDownButton x:Name="ExportCsvMenu" Content="種類を選ぶ" MinHeight="44" AutomationProperties.Name="CSVを書き出す" MinWidth="112">
+                                    <DropDownButton.Flyout>
+                                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                            <MenuFlyoutItem x:Name="ExportCsvItem" Text="勤務表" Click="OnExportCsvClick" MinHeight="44" />
+                                            <MenuFlyoutItem x:Name="ExportStaffCsvItem" Text="職員一覧" Click="OnExportStaffCsvClick" MinHeight="44" />
+                                            <MenuFlyoutItem x:Name="ExportWishesCsvItem" Text="希望シフト" Click="OnExportWishesCsvClick" MinHeight="44" />
+                                            <MenuFlyoutItem x:Name="ExportConstraintsCsvItem" Text="各制約" Click="OnExportConstraintsCsvClick" MinHeight="44" />
+                                            <MenuFlyoutItem x:Name="ExportShiftColorsCsvItem" Text="シフトの色" Click="OnExportShiftColorsCsvClick" MinHeight="44" />
+                                        </MenuFlyout>
+                                    </DropDownButton.Flyout>
+                                </DropDownButton>
+                            </controls:SettingRow>
                             <TextBlock TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Foreground="{StaticResource MagiOnSurfaceVariantBrush}"
-                                       Text="職員一覧・希望シフト・各制約・シフトの色だけを別々に取込/書出できます（取込は今のデータに重ねます。氏名や記号が同じ所を更新）。" />
-                            <controls:SettingRow Title="職員一覧CSV">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button x:Name="ImportStaffCsvButton" Content="取り込む" Click="OnImportStaffCsvClick" AutomationProperties.Name="職員一覧CSVを取り込む" MinWidth="112" />
-                                <Button x:Name="ExportStaffCsvButton" Content="書き出す" Click="OnExportStaffCsvClick" AutomationProperties.Name="職員一覧CSVを書き出す" MinWidth="112" />
-                                </StackPanel>
-                            </controls:SettingRow>
-                            <controls:SettingRow Title="希望シフトCSV">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button x:Name="ImportWishesCsvButton" Content="取り込む" Click="OnImportWishesCsvClick" AutomationProperties.Name="希望シフトCSVを取り込む" MinWidth="112" />
-                                <Button x:Name="ExportWishesCsvButton" Content="書き出す" Click="OnExportWishesCsvClick" AutomationProperties.Name="希望シフトCSVを書き出す" MinWidth="112" />
-                                </StackPanel>
-                            </controls:SettingRow>
-                            <controls:SettingRow Title="各制約CSV">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button x:Name="ImportConstraintsCsvButton" Content="取り込む" Click="OnImportConstraintsCsvClick" AutomationProperties.Name="各制約CSVを取り込む" MinWidth="112" />
-                                <Button x:Name="ExportConstraintsCsvButton" Content="書き出す" Click="OnExportConstraintsCsvClick" AutomationProperties.Name="各制約CSVを書き出す" MinWidth="112" />
-                                </StackPanel>
-                            </controls:SettingRow>
-                            <controls:SettingRow Title="シフト色CSV">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button x:Name="ImportShiftColorsCsvButton" Content="取り込む" Click="OnImportShiftColorsCsvClick" AutomationProperties.Name="シフト色CSVを取り込む" MinWidth="112" />
-                                <Button x:Name="ExportShiftColorsCsvButton" Content="書き出す" Click="OnExportShiftColorsCsvClick" AutomationProperties.Name="シフト色CSVを書き出す" MinWidth="112" />
-                                </StackPanel>
-                            </controls:SettingRow>
-                            <controls:SettingRow Title="名簿CSVを新規データとして取り込む">
-                                <Button x:Name="ImportRosterButton" Content="取り込む" Click="OnImportRosterClick" AutomationProperties.Name="名簿CSVを新規データとして取り込む" MinWidth="112" />
-                            </controls:SettingRow>
+                                       Text="取り込みは今のデータに重ねます（氏名や記号が同じ所を更新）。名簿だけは、新しいデータに置き換えます。" />
                         </StackPanel>
                     </controls:ResponsiveColumns>
                 </StackPanel>
@@ -194,6 +182,9 @@
                                     <ComboBoxItem Content="RSI++（シード→仮説→精製→研磨）" Tag="RsiPlus" />
                                     <ComboBoxItem Content="Portfolio（異種適応アンサンブル）" Tag="Portfolio" />
                                 </ComboBox>
+                            </controls:SettingRow>
+                            <controls:SettingRow Title="問題がないか調べる">
+                                <Button x:Name="CheckProblemsButton" Content="調べる" Click="OnCheckProblemsClick" AutomationProperties.Name="問題がないか調べる" MinWidth="112" />
                             </controls:SettingRow>
                         </StackPanel>
                         <StackPanel Spacing="20">

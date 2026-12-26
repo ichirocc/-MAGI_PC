@@ -240,8 +240,8 @@ public sealed partial class UiState : ObservableObject
 
     /// <summary>[Android 3.727.1] 勤務表CSV（重ね合わせ）を反映する前の確認の行（<see cref="CsvImportPreview.CsvImportPreviewLines"/>）。非 null＝確認待ち。</summary>
     [ObservableProperty] private IReadOnlyList<string>? csvImportPrompt;
-    /// <summary>引用符が閉じていない勤務表CSVの「読めた部分だけ取り込むか」確認。非 null の間ダイアログを出す（保存しない）。</summary>
-    [ObservableProperty] private string? csvPartialPrompt;
+    /// <summary>引用符が閉じておらず、読めた部分だけの取込（確認の題と主ボタンの語を変える）。</summary>
+    [ObservableProperty] private bool csvImportPartial;
 
     /// <summary>[DefragLiveView] 計算中の最良盤面（実行中のみ）。</summary>
     [ObservableProperty] private IReadOnlyList<IReadOnlyList<int>> liveSchedule = Array.Empty<IReadOnlyList<int>>();

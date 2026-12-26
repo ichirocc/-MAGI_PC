@@ -7,16 +7,8 @@ namespace MagiApp.ViewModels.Tests;
 public class Review3718Test
 {
     [Fact]
-    public void PanelModeTransitions()
+    public void PanelModeFromScreenState()
     {
-        // 一覧を開く → 行を押しても一覧のまま → セルを押すと編集（閉じない）→「一覧へ」で一覧 → 閉じる。
-        var m = CellSheetLogic.NextPanelMode(CellSheetLogic.PanelMode.Closed, CellSheetLogic.PanelAction.OpenList); Assert.Equal(CellSheetLogic.PanelMode.List, m);
-        m = CellSheetLogic.NextPanelMode(m, CellSheetLogic.PanelAction.RowTap); Assert.Equal(CellSheetLogic.PanelMode.List, m);
-        m = CellSheetLogic.NextPanelMode(m, CellSheetLogic.PanelAction.CellTap); Assert.Equal(CellSheetLogic.PanelMode.Cell, m);
-        m = CellSheetLogic.NextPanelMode(m, CellSheetLogic.PanelAction.ToList); Assert.Equal(CellSheetLogic.PanelMode.List, m);
-        m = CellSheetLogic.NextPanelMode(m, CellSheetLogic.PanelAction.Close); Assert.Equal(CellSheetLogic.PanelMode.Closed, m);
-        Assert.Equal(CellSheetLogic.PanelMode.Closed, CellSheetLogic.NextPanelMode(CellSheetLogic.PanelMode.Closed, CellSheetLogic.PanelAction.RowTap));
-        Assert.Equal(CellSheetLogic.PanelMode.Cell, CellSheetLogic.NextPanelMode(CellSheetLogic.PanelMode.Closed, CellSheetLogic.PanelAction.CellTap));
         // 画面の状態から: セルを開いていれば編集が優先。
         Assert.Equal(CellSheetLogic.PanelMode.Cell, CellSheetLogic.PanelModeOf(listOpen: true, cellOpen: true));
         Assert.Equal(CellSheetLogic.PanelMode.List, CellSheetLogic.PanelModeOf(listOpen: true, cellOpen: false));
@@ -30,8 +22,6 @@ public class Review3718Test
         Assert.Equal(246, Math.Floor(CellSheetLogic.PanelMaxHeight(740, 480)));
         Assert.Equal(480, CellSheetLogic.PanelMaxHeight(0, 480));   // C# のみ: 測れていないときは従来の値
         Assert.Equal("一覧へ", CellSheetLogic.PanelListButton);
-        Assert.Equal("要調整 3件", CellSheetLogic.SoftRowsHeading(3));
-        Assert.Null(CellSheetLogic.SoftRowsHeading(0));
     }
 
     [Fact]

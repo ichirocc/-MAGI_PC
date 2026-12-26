@@ -138,7 +138,7 @@ public class CountShortageTextTest
     [Fact]
     public void ReadyBadgeDoesNotSayReadyWhileAdjustmentsRemain()
     {
-        Assert.Equal("必須違反 0・配布前の確認", CellSheetLogic.ReadyBadge);
+        Assert.Equal("必須違反 0", CellSheetLogic.ReadyBadge);
         Assert.DoesNotContain("元に戻せます", ChainFixPreview.ApplyChangeButton);
         Assert.Equal("対象期間：10/1〜10/31", CellSheetLogic.PeriodLine("2026-10-01", 31));
     }

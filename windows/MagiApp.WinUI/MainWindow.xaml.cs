@@ -86,11 +86,6 @@ public sealed partial class MainWindow : Window
     {
         if (e.PropertyName == nameof(UiState.PreRunCheck)) { if (_vm.Ui.PreRunCheck is { } sum) _ = ShowPreRunCheckAsync(sum); }
         else if (e.PropertyName == nameof(UiState.ChainPreview)) { if (_vm.Ui.ChainPreview is { } p) _ = ShowChainPreviewAsync(p); }
-        else if (e.PropertyName == nameof(UiState.CsvPartialPrompt))
-        {
-            if (_vm.Ui.CsvPartialPrompt is { } prompt) _ = ShowCsvPartialPromptAsync(prompt);
-            else _csvPartialDialog?.Hide();
-        }
         else if (e.PropertyName == nameof(UiState.CsvImportPrompt))
         {
             if (_vm.Ui.CsvImportPrompt is { } lines) _ = ShowCsvImportPromptAsync(lines);
@@ -682,7 +677,6 @@ public sealed partial class MainWindow : Window
         if (result == ContentDialogResult.Primary) _vm.RetrySave();
     }
 
-    private ContentDialog? _csvPartialDialog;
     private ContentDialog? _draftConfirmDialog;
 
     /// <summary>下書きで今の勤務表を置き換える前の確認（Android 3.679.0 の AlertDialog）。</summary>
@@ -705,28 +699,9 @@ public sealed partial class MainWindow : Window
         else _vm.DismissDraftConfirm();
     }
 
-    /// <summary>[引用符が閉じていない勤務表CSV] Android の確認ダイアログ。［この部分だけ取り込む］で適用、［やめる］（閉じるも同じ）は何も変えない。</summary>
-    private async Task ShowCsvPartialPromptAsync(string prompt)
-    {
-        var dialog = new ContentDialog
-        {
-            XamlRoot = Nav.XamlRoot,
-            Title = "読める部分だけ取り込みますか？",
-            Content = new TextBlock { Text = prompt, TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = MagiEngine.V6.CsvPartialImport.ConfirmLabel,
-            CloseButtonText = MagiEngine.V6.CsvPartialImport.CancelLabel,
-            DefaultButton = ContentDialogButton.Close,
-        };
-        _csvPartialDialog = dialog;
-        var result = await dialog.ShowAsync();
-        _csvPartialDialog = null;
-        if (result == ContentDialogResult.Primary) _vm.ConfirmCsvPartialImport();
-        else _vm.CancelCsvPartialImport();
-    }
-
     private ContentDialog? _csvImportDialog;
 
-    /// <summary>[Android 3.727.1] 勤務表 CSV を反映する前の確認（取り込む人数と変わるセル・必須の前後・注意の 3 点まで）。閉じるは取り込まない。</summary>
+    /// <summary>[Android 3.727.1] 勤務表 CSV を反映する前の確認（取り込む人数と変わるセル・必須の前後・注意の 3 点まで）。引用符が閉じていないときは題と主ボタンが「読める部分だけ」になる。閉じるは取り込まない。</summary>
     private async Task ShowCsvImportPromptAsync(IReadOnlyList<string> lines)
     {
         var body = new StackPanel { Spacing = 6 };
@@ -734,11 +709,11 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Nav.XamlRoot,
-            Title = CsvImportPreview.CsvPreviewTitle,
+            Title = _vm.Ui.CsvImportPartial ? CsvImportPreview.CsvPreviewPartialTitle : CsvImportPreview.CsvPreviewTitle,
             Content = body,
-            PrimaryButtonText = CsvImportPreview.CsvPreviewConfirm,
+            PrimaryButtonText = _vm.Ui.CsvImportPartial ? MagiEngine.V6.CsvPartialImport.ConfirmLabel : CsvImportPreview.CsvPreviewConfirm,
             CloseButtonText = CsvImportPreview.CsvPreviewCancel,
-            DefaultButton = ContentDialogButton.Primary,
+            DefaultButton = _vm.Ui.CsvImportPartial ? ContentDialogButton.Close : ContentDialogButton.Primary,
         };
         _csvImportDialog = dialog;
         var result = await dialog.ShowAsync();
@@ -852,8 +827,15 @@ public sealed partial class MainWindow : Window
             if (t.WallLanding is { } wl) Link(GuidedFixRules.LandingButtonLabel(wl), () => GoEditLandingFrom(wl, PreRunReturn()));
         }
 
+        var background = false;
+        var bg = new Button { Content = CellSheetLogic.PreRunBackground, MinHeight = 48, Margin = new Thickness(0, 8, 0, 0), Style = (Style)Application.Current.Resources["MagiOutlinedButtonStyle"] };
+        bg.Click += (_, _) => { background = true; dialog.Hide(); };
+        panel.Children.Add(bg);
+        Note(CellSheetLogic.PreRunBackgroundNote);
+
         var result = await dialog.ShowAsync();
         if (result == ContentDialogResult.Primary) { _vm.ProceedPreRun(); return; }
+        if (background) { _vm.DismissPreRun(new OpLogText.UiOp.PreRunBackground()); _vm.RunInBackground(); return; }
         _vm.DismissPreRun(result == ContentDialogResult.Secondary || toConditions ? new OpLogText.UiOp.PreRunCheckConditions() : null);
         if (result == ContentDialogResult.Secondary) GoEditLandingFrom(null, PreRunReturn());   // 「先にデータを直す」＝月次条件の先頭＋元の確認へ戻る
         after?.Invoke();

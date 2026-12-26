@@ -41,6 +41,7 @@ public static class OpLogText
         public sealed record TourEnd(int At) : UiOp;
         public sealed record PreRunOpen : UiOp;
         public sealed record PreRunCheckConditions : UiOp;
+        public sealed record PreRunBackground : UiOp;
         public sealed record PreRunClose : UiOp;
         public sealed record PreDistOpen : UiOp;
         public sealed record PreDistExport : UiOp;
@@ -57,6 +58,7 @@ public static class OpLogText
         UiOp.TourEnd t => $"巡回 終了: {t.At + 1}/{tourTotal}",
         UiOp.PreRunOpen => "作成前の確認: 開く",
         UiOp.PreRunCheckConditions => "作成前の確認: 条件を確認する",
+        UiOp.PreRunBackground => "作成前の確認: バックグラウンドでつくる",
         UiOp.PreRunClose => "作成前の確認: 閉じる",
         UiOp.PreDistOpen => "配布前の確認: 開く",
         UiOp.PreDistExport => "配布前の確認: 書き出す",

@@ -131,7 +131,8 @@ public class BulkOperationsTest
     public void TargetDaysPicksTheWeekdayOrTheWholePeriod()
     {
         // 2026-10-01 は木曜。月曜は 5・12・19・26 日。
-        Assert.Equal(new[] { 4, 11, 18, 25 }, WishBulk.TargetDays("2026-10-01", 31, 0));
+        Assert.Equal(new[] { 4, 11, 18, 25 }, WishBulk.TargetDays("2026-10-01", 31, new[] { 0 }));
+        Assert.Equal(new[] { 2, 4, 9, 11 }, WishBulk.TargetDays("2026-10-01", 14, new[] { 0, 5 }));
         Assert.Equal(31, WishBulk.TargetDays("2026-10-01", 31, null).Count);
     }
 
@@ -140,19 +141,34 @@ public class BulkOperationsTest
     {
         var wishes = new Dictionary<string, int> { ["0,4"] = 1, ["1,4"] = 1, ["1,5"] = 1, ["1,40"] = 1 };
         Assert.Equal(2, WishBulk.ClearCount(wishes, null, new[] { 4 }, false));
-        Assert.Equal(1, WishBulk.ClearCount(wishes, 0, new[] { 4, 5 }, false));
+        Assert.Equal(1, WishBulk.ClearCount(wishes, new[] { 0 }, new[] { 4, 5 }, false));
         Assert.Equal(4, WishBulk.ClearCount(wishes, null, WishBulk.TargetDays("2026-10-01", 31, null), true));
     }
 
     [Fact]
     public void WishBulkTextsNameTheTarget()
     {
-        Assert.Equal("対象 2日（10/5・10/12）。既存の希望は上書きします。", WishBulk.RangeLine("2026-10-01", new[] { 4, 11 }, false));
-        Assert.Equal("8名 × 4日 = 32件（担当外 2名は対象外）", WishBulk.EligibleLine(8, 10, 4));
-        Assert.Equal("8名 × 4日 = 32件", WishBulk.EligibleLine(8, 8, 4));
-        Assert.StartsWith("全職員・月曜日 2日（10/5・10/12）の希望を消します。", WishBulk.ClearConfirmText("2026-10-01", null, new[] { 4, 11 }, 0));
-        Assert.StartsWith("登録済みの希望をすべて消します。", WishBulk.ClearConfirmText("2026-10-01", null, new[] { 0, 1 }, null));
-        Assert.StartsWith("職員Aさん・期間全体（10/1〜10/2）の希望を消します。", WishBulk.ClearConfirmText("2026-10-01", "職員A", new[] { 0, 1 }, null));
+        Assert.Equal("対象 8名 × 2日 = 16件（10/5・10/12）（担当外 2名は対象外）。既存の希望は上書きします。元に戻すで取り消せます。",
+            WishBulk.TargetLine("2026-10-01", false, 8, 2, new[] { 4, 11 }, false));
+        Assert.Equal("対象 1名 × 2日 = 2マス（10/1〜10/2）。既存の割当は上書きします。元に戻すで取り消せます。",
+            WishBulk.TargetLine("2026-10-01", true, 1, 0, new[] { 0, 1 }, true));
+        Assert.StartsWith("全職員・選んだ曜日 2日（10/5・10/12）の希望を消します。", WishBulk.ClearConfirmText("2026-10-01", "全職員", new[] { 4, 11 }, false, true));
+        Assert.StartsWith("登録済みの希望をすべて消します。", WishBulk.ClearConfirmText("2026-10-01", "全職員", new[] { 0, 1 }, true, true));
+        Assert.StartsWith("職員Aさん・期間全体（10/1〜10/2）の希望を消します。", WishBulk.ClearConfirmText("2026-10-01", "職員Aさん", new[] { 0, 1 }, true, false));
+    }
+
+    /// <summary>2 名以上を選んだとき: 担当できる人だけに入れ、元に戻すは 1 段。消すのは選んだ人だけ。</summary>
+    [Fact]
+    public void WishesForSeveralStaffAreOneUndoStep()
+    {
+        var vm = Vm();
+        vm.SetWishesForDays(new[] { 0, 1 }, new[] { 2, 3 }, 1);
+        Assert.Equal(1, vm.UndoStackCount);
+        var n = vm._state!.Wishes.Count(kv => kv.Value == 1 && (kv.Key.EndsWith(",2") || kv.Key.EndsWith(",3")));
+        Assert.Equal(4, n);
+        vm.ClearWishesForDays(new[] { 1 }, new[] { 2, 3 });
+        Assert.True(vm._state.Wishes.ContainsKey("0,2"));
+        Assert.False(vm._state.Wishes.ContainsKey("1,2"));
     }
 
     // ----- シフトの色の CSV -----
