@@ -1005,7 +1005,7 @@ public class MagiViewModelCsvTest
         Assert.Same(st, vm._state);
         Assert.True(vm.Ui.MessageIsError);
         Assert.Contains("希望シフトのCSVのようです", vm.Ui.Message);
-        Assert.Contains("『希望シフトCSVを取り込む』", vm.Ui.Message);
+        Assert.Contains("『CSVを取り込む』で『希望シフト』", vm.Ui.Message);
     }
 
     // ===================================================================
