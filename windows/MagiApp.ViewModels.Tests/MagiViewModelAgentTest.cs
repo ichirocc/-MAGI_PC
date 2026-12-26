@@ -160,6 +160,27 @@ public class MagiViewModelAgentTest : IDisposable
         Assert.Equal(0, UnifiedViolationChecker.Check(vm._state!, vm._currentSchedule!).Hard);
     }
 
+    /// <summary>代行が手を当てたあとの違反チェックを待ってから、直したあとの件数で知らせる（旧: チェックの「実行中」を次の作成と取り違え、知らせが出なかった）。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnnouncesTheEndAfterTheAgentAppliedItsMoves(bool background)
+    {
+        var vm = NewVm(new SameBoardService());
+        Wire(vm);
+        var notices = new List<RunDoneNotice>();
+        vm.RunFinished += n => { Assert.False(vm.Ui.Running); notices.Add(n); };
+        var ui = new QueuedSyncContext();
+        ui.Run(() =>
+        {
+            if (background) vm.RunInBackground(); else vm.RunV6FullOptimizeThroughSheet();
+            ui.RunUntil(background ? vm.LastRunInBackgroundTask! : vm.LastRunOptimizeTask!);
+            ui.RunUntil(vm.LastRunDoneTask!);
+        });
+        Assert.NotEmpty(vm.Ui.AgentRecord!.Steps);
+        Assert.Equal("必須違反はありません", Assert.Single(notices).Lines[0]);
+    }
+
     /// <summary>設定を変えて必須違反が無くなったら始めない（検査の終わりに、前の件数で判断しない）。</summary>
     [Fact]
     public async Task DoesNotStartWhenTheSettingChangeRemovedTheLastHardViolation()
