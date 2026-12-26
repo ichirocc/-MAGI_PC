@@ -112,7 +112,7 @@ public sealed partial class AnalysisView : UserControl
             RenderFix(ui);
             RenderRestCap(ui);
         }
-        else foreach (var sec in new UIElement[] { TriageSection, LocationsSection, HardCauseSection, FixSection, RestCapSection }) sec.Visibility = Visibility.Collapsed;
+        else foreach (var sec in new UIElement[] { TriageSection, LocationsSection, FixSection, RestCapSection }) sec.Visibility = Visibility.Collapsed;
 
         var idle = ui.Loaded && !ui.Running;
         if (idle) RenderIssues(ui); else IssuesSection.Visibility = Visibility.Collapsed;
@@ -126,12 +126,56 @@ public sealed partial class AnalysisView : UserControl
         RenderC1Plateau(ui);
         RenderPinTargets(ui);
         RenderForbiddenDiag(ui);
+        RenderUnfixable(ui);
+        RenderRunDelta(ui);
         RenderOversight();
         RenderLogs(ui);
     }
 
-    /// <summary>上半分（<see cref="HomeView"/>）が描く、直らない理由の説明を「くわしい診断」の中に置く。</summary>
-    internal void HostDiagnosis(UIElement diagnosis) => DetailExtraHost.Children.Add(diagnosis);
+    /// <summary>上半分（<see cref="HomeView"/>）が描く、人員の過不足の説明を「直せない理由」の中に置く。</summary>
+    internal void HostDiagnosis(UIElement diagnosis) => CoverageHost.Content = diagnosis;
+
+    private UnfixableKind? _unfixableOpen;
+
+    /// <summary>直せない理由（<see cref="CellSheetLogic.UnfixableRows"/>）。種類ごとの行を押すと、その場で中身が開く（1 つずつ）。</summary>
+    private void RenderUnfixable(UiState ui)
+    {
+        var rows = CellSheetLogic.UnfixableRows(ui);
+        UnfixableSection.Visibility = rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UnfixableTitleText.Text = CellSheetLogic.UnfixableTitle;
+        foreach (var (kind, button, body) in new (UnfixableKind, HyperlinkButton, FrameworkElement)[]
+                 {
+                     (UnfixableKind.Coverage, CoverageRow, CoverageHost), (UnfixableKind.Forbidden, ForbiddenRow, ForbiddenSection),
+                     (UnfixableKind.C1, C1Row, C1PlateauSection), (UnfixableKind.Pin, PinRow, PinSection),
+                 })
+        {
+            var row = rows.FirstOrDefault(r => r.Kind == kind);
+            var open = row is not null && _unfixableOpen == kind;
+            button.Visibility = row is null ? Visibility.Collapsed : Visibility.Visible;
+            body.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            if (row is null) continue;
+            Disclosure.Set(button, $"{row.Title}（{row.Sub}）", open);
+            button.Foreground = BrushOf(row.Hard ? "MagiErrorBrush" : "MagiOnBackgroundBrush");
+        }
+    }
+
+    private void OnUnfixableRowClick(object sender, RoutedEventArgs e)
+    {
+        UnfixableKind? kind = ReferenceEquals(sender, CoverageRow) ? UnfixableKind.Coverage : ReferenceEquals(sender, ForbiddenRow) ? UnfixableKind.Forbidden
+            : ReferenceEquals(sender, C1Row) ? UnfixableKind.C1 : UnfixableKind.Pin;
+        _unfixableOpen = _unfixableOpen == kind ? null : kind;
+        Render();
+    }
+
+    /// <summary>前の勤務表との増減（Kotlin <c>RunDeltaHighlight</c>）。主カードは 1 行だけで、族ごとはここ。</summary>
+    private void RenderRunDelta(UiState ui)
+    {
+        var families = ui.RunSummary?.FamilyLine(k => AnalysisTriage.UnitOf(k), LabelOf);
+        var lines = ui.HasResult ? new[] { ui.RunDelta, families }.Where(l => !string.IsNullOrWhiteSpace(l)).ToList() : new List<string?>();
+        RunDeltaSection.Visibility = lines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RunDeltaTitleText.Text = AnalysisTriage.RunDeltaTitle;
+        RunDeltaText.Text = string.Join("\n", lines);
+    }
 
     private void OnDetailToggleClick(object sender, RoutedEventArgs e) { _detailOpen = !_detailOpen; Render(); }
 
@@ -150,6 +194,8 @@ public sealed partial class AnalysisView : UserControl
     }
 
     private void OnFixSearchClick(object sender, RoutedEventArgs e) => _vm.FindFixSuggestions();
+    private void OnFixHintClick(object sender, RoutedEventArgs e) => _goEdit?.Invoke(null);
+    private void OnSoftPolishClick(object sender, RoutedEventArgs e) => _vm.RunSoftPolish();
 
     private readonly Action<IssueKind?>? _goEdit;
     private bool _triageSummaryOpen;
@@ -171,7 +217,7 @@ public sealed partial class AnalysisView : UserControl
     {
         var t = AnalysisTriage.Build(ui, LabelOf);
         // 要調整だけが残るときは場所と直し方が語る（中身の無い見出しを出さない）。
-        TriageSection.Visibility = t.Blockers.Count > 0 || !t.HasAnything ? Visibility.Visible : Visibility.Collapsed;
+        TriageSection.Visibility = t.Blockers.Count > 0 || !t.HasAnything || HasHardCauses(ui) ? Visibility.Visible : Visibility.Collapsed;
 
         TriageAllClearText.Visibility = !t.HasAnything && ui.Loaded && !ui.Running ? Visibility.Visible : Visibility.Collapsed;
 
@@ -250,6 +296,13 @@ public sealed partial class AnalysisView : UserControl
         FixSection.Visibility = Visibility.Visible;
         FixSearchButton.IsEnabled = !ui.FixSearching;
         FixSearchingText.Visibility = ui.FixSearching ? Visibility.Visible : Visibility.Collapsed;
+
+        var hint = !string.IsNullOrWhiteSpace(ui.CopilotHint);
+        FixHintText.Text = hint ? $"💡 {ui.CopilotHint}" : "";
+        FixHintText.Visibility = FixHintButton.Visibility = hint ? Visibility.Visible : Visibility.Collapsed;
+        SoftPolishButton.Content = CellSheetLogic.SoftPolishLink;
+        SoftPolishNoteText.Text = CellSheetLogic.SoftPolishNote;
+        SoftPolishButton.Visibility = SoftPolishNoteText.Visibility = ui.PolishExhausted ? Visibility.Visible : Visibility.Collapsed;
 
         FixList.Children.Clear();
         foreach (var s in ui.FixSuggestions)
@@ -342,10 +395,8 @@ public sealed partial class AnalysisView : UserControl
         SummaryPoints.Children.Clear();
         foreach (var p in summary.Points) SummaryPoints.Children.Add(BodyText("・" + p));
 
-        // 補足（あるときだけ）: 操作の助言・研磨の限界・そもそも叶えられない希望の件数。
+        // 補足（あるときだけ）: そもそも叶えられない希望の件数。
         var hints = new List<string>();
-        if (!string.IsNullOrWhiteSpace(ui.CopilotHint)) hints.Add(ui.CopilotHint!);
-        if (ui.PolishExhausted) hints.Add("仕上げ最適化はこれ以上の改善を見つけられませんでした。設定を1つ緩めると変わる可能性があります。");
         if (ui.ImpossibleWishCount > 0) hints.Add($"どう組んでも叶えられない希望が {ui.ImpossibleWishCount}件あります。");
         HintText.Text = string.Join("\n", hints);
         HintText.Visibility = hints.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -496,7 +547,6 @@ public sealed partial class AnalysisView : UserControl
     {
         var diag = ui.C1Plateau;
         var show = diag is not null && (diag.CauseUnknown || diag.HasEntries);
-        C1PlateauSection.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         C1List.Children.Clear();
         if (!show) return;
 
@@ -560,7 +610,6 @@ public sealed partial class AnalysisView : UserControl
     {
         PinList.Children.Clear();
         var attempts = ui.ObservedPinBlockedAttempts;
-        PinSection.Visibility = attempts > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (attempts <= 0) return;
 
         PinSummaryText.Text = $"回数を固定していることだけが理由で見送られた試行が、少なくとも {attempts} 回ありました。これらは他の条件では採用できる手でした。";
@@ -600,13 +649,15 @@ public sealed partial class AnalysisView : UserControl
         PinGoEditButton.IsEnabled = !ui.Running;
     }
 
+    private static bool HasHardCauses(UiState ui) => ui.HasResult && ui.StopSummary is not null && ui.HardCauses.Count > 0;
+
     private IReadOnlyList<HardCauseText.Block>? _hardCausesShownAll;   // 「すべて表示」を押した組。別の結果になったら畳む
 
     /// <summary>必須違反の原因（Kotlin原本 <c>HardCauseCard</c>）。原因の 1 件を押すと直す所（<see cref="GuidedFixRules.LandingForHardCause"/>、手動固定は勤務表のそのセル）へ移る。</summary>
     private void RenderHardCauses(UiState ui)
     {
         HardCauseList.Children.Clear();
-        var show = ui.HasResult && ui.StopSummary is not null && ui.HardCauses.Count > 0;
+        var show = HasHardCauses(ui);
         HardCauseSection.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (!show) return;
         HardCauseTitle.Text = HardCauseText.CardTitle;
@@ -664,9 +715,10 @@ public sealed partial class AnalysisView : UserControl
         ForbiddenList.Children.Clear();
         var diag = ui.ForbiddenDiag;
         var blocked = diag?.Runs.Where(r => !r.Escapable).ToList() ?? new List<ForbiddenRunDiag>();
-        ForbiddenSection.Visibility = blocked.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (diag is null || blocked.Count == 0) return;
+        if (diag is not { HasRuns: true }) return;
         ForbiddenNote.Text = CellSheetLogic.ForbiddenHeadline(diag);
+        ForbiddenWallTitle.Visibility = ForbiddenWallText.Visibility = blocked.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (blocked.Count == 0) return;
         ForbiddenWallTitle.Text = CellSheetLogic.ForbiddenWallHeading;
         ForbiddenWallText.Text = CellSheetLogic.ForbiddenWallNote(proven: blocked.All(r => r.Certified));
 

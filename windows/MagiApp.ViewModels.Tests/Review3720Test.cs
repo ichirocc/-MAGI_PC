@@ -8,11 +8,12 @@ public class Review3720Test
     private static readonly EditHeaderCounts Ready = new(Month: "2026年11月", Staff: 15, Shifts: 4, Rules: 12, Ranges: 3, ShortShifts: 1);
 
     [Fact]
-    public void StaffHeaderIsTitleStatusAndAddStaff()
+    public void StaffHeadingCarriesTheCount()
     {
         var p = CellSheetLogic.EditHeaderPlanOf(1, Ready, panelOpen: false, ranBeforeEdit: false, running: false);
         Assert.Equal("職員管理", p.Title);
-        Assert.Equal(new[] { "職員 15人" }, p.Points);
+        Assert.Empty(p.Points);
+        Assert.Equal("職員の一覧（15人）", CellSheetLogic.StaffListHeading(15));
         Assert.Equal(EditHeaderPrimary.AddStaff, p.Primary);
         Assert.True(CellSheetLogic.EditBarSecondary(p));
         Assert.Null(p.Notice);

@@ -16,6 +16,14 @@ public class CsvImportPreviewTest
         Assert.Equal(new[] { "3/3名の勤務を取り込みます（変わるセル 2）", "必須違反：2 → 0" }, CsvImportPreview.CsvImportPreviewLines(res, 3, Base, 2));
     }
 
+    /// <summary>引用符が閉じていない CSV は、読めない所からの注意を同じ確認の中で言う（人数の差を氏名の違いや行の欠けとは言わない）。</summary>
+    [Fact]
+    public void BrokenQuoteIsToldInTheSameConfirmation()
+    {
+        var res = new ScheduleRunResult(Base, Rep(0), Matched: 1);
+        Assert.Equal("⚠ CSV の4行目より後ろは、引用符が閉じていないため読めない", CsvImportPreview.CsvImportPreviewLines(res, 3, Base, 0, brokenAfter: 4)[2]);
+    }
+
     [Fact]
     public void WarningsFoldIntoOneLineAndStayWithinTheDialogLimit()
     {

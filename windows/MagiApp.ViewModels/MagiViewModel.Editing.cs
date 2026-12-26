@@ -501,7 +501,7 @@ public sealed partial class MagiViewModel
         {
             LogOp("W", $"他の案 {i + 1} の適用後の再チェックに失敗: {e.GetType().Name}（盤面は適用済み・違反数は古い可能性）");
             Ui.MessageIsError = true;
-            Ui.Message = $"他の案 {i + 1} を適用しました。違反数の再計算に失敗したため、表示の違反数は未確認です（{FailureWords.Of(e, FailureKind.Engine)}）。設定タブの「問題がないか調べる」で数え直せます";
+            Ui.Message = $"他の案 {i + 1} を適用しました。違反数の再計算に失敗したため、表示の違反数は未確認です（{FailureWords.Of(e, FailureKind.Engine)}）。設定タブの「詳細設定」にある「問題がないか調べる」で数え直せます";
         }
     }
 
@@ -1227,17 +1227,20 @@ public sealed partial class MagiViewModel
         ApplyStructure(st with { Wishes = Without(st.Wishes, $"{i},{j}") });
     }
 
-    /// <summary>[一括] スタッフ(null=全員)×日群に希望 k を一括設定。Undo1回・再チェック1回。
-    /// 全員のときは k を担当できる職員だけ（担当外の希望は実現も表示もされず、その人の既存の希望を消すだけ）。</summary>
-    public void SetWishesForDays(int? staffIdx, IReadOnlyList<int> days, int k)
+    /// <summary>[一括] 職員 1 名×日群に希望 k を一括設定。Undo1回・再チェック1回。</summary>
+    public void SetWishesForDays(int staffIdx, IReadOnlyList<int> days, int k) =>
+        SetWishesForDays(new[] { staffIdx }, days, k);
+
+    /// <summary>選んだ職員（null＝全員）へ。2 名以上のときは k を担当できる職員だけ（担当外の希望は実現も表示もされず、その人の既存の希望を消すだけ）。</summary>
+    public void SetWishesForDays(IReadOnlyList<int>? staff, IReadOnlyList<int> days, int k)
     {
         var st = _state;
         if (st is null) return;
         if (days.Count == 0 || k < 0 || k >= st.Shifts.Count) return;
         var m = new Dictionary<string, int>(st.Wishes);
-        var staffRange = staffIdx is not null
-            ? new[] { staffIdx.Value }
-            : Enumerable.Range(0, st.StaffList.Count).Where(i => ScheduleUtil.CachedProblem(st).CanDo(i, k)).ToArray();
+        int? staffIdx = staff is { Count: 1 } ? staff[0] : null;
+        var target = staff ?? Enumerable.Range(0, st.StaffList.Count).ToArray();
+        var staffRange = staffIdx is not null ? target.ToArray() : target.Where(i => ScheduleUtil.CachedProblem(st).CanDo(i, k)).ToArray();
         if (staffRange.Length == 0) return;
         var blockedN = 0; var placed = 0; var changed = 0;
         var blockedStaff = new SortedSet<int>(); var blockedDays = new SortedSet<int>();
@@ -1265,8 +1268,8 @@ public sealed partial class MagiViewModel
             else Ui.Message = $"{whoText} {DaysText(st.StartDate, days)} には「{sym}」の希望がすでに入っています（{placed}件・変更なし）";
             return;
         }
-        var excluded = st.StaffList.Count - staffRange.Length;
-        var who = staffIdx is not null ? OpNm(staffIdx.Value) : "全員" + (excluded > 0 ? $"（担当外{excluded}名を除く）" : "");
+        var excluded = target.Count - staffRange.Length;
+        var who = staffIdx is not null ? OpNm(staffIdx.Value) : (staff is null ? "全員" : $"{target.Count}名") + (excluded > 0 ? $"（担当外{excluded}名を除く）" : "");
         LogOp("I", $"希望一括: {who} {OpDays(days)} → {OpSy(k)}");
         ApplyStructure(st with { Wishes = m }, notice: blockedN > 0 ? $"{whoText} {DaysText(st.StartDate, days)} に「{sym}」の希望を{changed}件入れました（拡張希望の指定日の{blockedN}件は入れていません）" : null);
     }
@@ -1283,21 +1286,25 @@ public sealed partial class MagiViewModel
         return string.Join("・", ds.Take(3).Select(d => DayText.Short(startDate, d))) + (ds.Count > 3 ? $"ほか{ds.Count - 3}日" : "");
     }
 
-    /// <summary>[一括] スタッフ(null=全員)×日群の希望を一括削除。</summary>
-    public void ClearWishesForDays(int? staffIdx, IReadOnlyList<int> days)
+    /// <summary>[一括] 職員 1 名×日群の希望を一括削除。</summary>
+    public void ClearWishesForDays(int staffIdx, IReadOnlyList<int> days) => ClearWishesForDays(new[] { staffIdx }, days);
+
+    /// <summary>選んだ職員（null＝全員）×日群の希望を一括削除。</summary>
+    public void ClearWishesForDays(IReadOnlyList<int>? staff, IReadOnlyList<int> days)
     {
         var st = _state;
         if (st is null) return;
         if (days.Count == 0) return;
         var m = new Dictionary<string, int>(st.Wishes);
-        var staffRange = staffIdx is not null ? new[] { staffIdx.Value } : Enumerable.Range(0, st.StaffList.Count).ToArray();
+        var staffRange = staff ?? Enumerable.Range(0, st.StaffList.Count).ToArray();
+        var whose = staff is null ? "全員" : staff.Count == 1 ? $"{OpNm(staff[0])}さん" : $"{staff.Count}名";
         foreach (var i in staffRange)
             foreach (var j in days)
                 m.Remove($"{i},{j}");
         var cleared = st.Wishes.Count - m.Count;
-        var whoWhen = (staffIdx is not null ? $"{OpNm(staffIdx.Value)}さんの" : "全員の") + " " + DaysText(st.StartDate, days);
+        var whoWhen = whose + "の " + DaysText(st.StartDate, days);
         if (cleared == 0) { Ui.MessageIsError = false; Ui.Message = $"{whoWhen} に消す希望はありませんでした"; return; }
-        LogOp("I", $"希望クリア: {(staffIdx is not null ? OpNm(staffIdx.Value) : "全員")} {OpDays(days)}");
+        LogOp("I", $"希望クリア: {(staff is { Count: 1 } ? OpNm(staff[0]) : whose)} {OpDays(days)}");
         ApplyStructure(st with { Wishes = m }, notice: $"{whoWhen} の希望を{cleared}件消しました");
     }
 
@@ -2274,7 +2281,7 @@ public sealed partial class MagiViewModel
             {
                 Ui.MessageIsError = true;
                 Ui.Running = OptimizeInFlight();
-                Ui.Message = $"{doneMessage}（問題がないか調べられませんでした: {FailureWords.Of(e, FailureKind.Engine)}。設定タブの「問題がないか調べる」で調べ直せます）";
+                Ui.Message = $"{doneMessage}（問題がないか調べられませんでした: {FailureWords.Of(e, FailureKind.Engine)}。設定タブの「詳細設定」にある「問題がないか調べる」で調べ直せます）";
             }
         }
     }

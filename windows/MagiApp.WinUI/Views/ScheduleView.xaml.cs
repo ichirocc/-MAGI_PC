@@ -54,7 +54,7 @@ namespace MagiApp.WinUI.Views;
 /// スクロールし、約2.5秒だけ強調色の太枠を付けてから自動的に消す（Kotlin原本 <c>focusCell</c> の
 /// 最小移植）。
 ///
-/// [まとめて割当] <see cref="OnBulkAssignClick"/>。Kotlin原本 <c>AssignBulkSheet</c>（ドラッグ選択ではなく
+/// [一括操作] <see cref="OnBulkAssignClick"/>。Kotlin原本 <c>BulkSheet</c>（ドラッグ選択ではなく
 /// フィルタ選択で複数セルへ一括代入）の最小移植——対象範囲(期間全体/この曜日)・対象（全職員/職員を選ぶ）・
 /// シフトを選ばせ、canDo で担当外を自動除外したセル集合を <see cref="MagiViewModel.SetCells"/> へ渡す。
 /// </summary>
@@ -551,179 +551,8 @@ public sealed partial class ScheduleView : UserControl
     }
 
 
-    /// <summary>ListView（複数選択）の表示用ラッパー。氏名の重複があっても index で確実に職員を特定するため
-    /// 文字列そのものではなくこれを ItemsSource に流す（<see cref="ListView.SelectedItems"/> から拾い戻す）。</summary>
-    private sealed record StaffPickItem(int Index, string Name)
-    {
-        public override string ToString() => Name;
-    }
-
-    /// <summary>
-    /// [2026-09-02, 配線] SetCells（プロ一括編集・フェーズ9で移植・テスト済み）はこれまで呼び出し口が無かった。
-    /// Kotlin原本の AssignBulkSheet（ドラッグではなくフィルタ選択で複数セルへ一括代入＝片手一本指の制約に沿う）を
-    /// 最小移植: ①対象範囲(期間全体/この曜日) ②対象（誰に・全職員/職員を選ぶ） ③シフト（単一選択）を選ばせ、
-    /// canDo（<see cref="MagiViewModel.AllowedShiftsFor"/>）で担当外の職員を自動除外したうえでセル数を
-    /// プレビューし、「確定」で <see cref="MagiViewModel.SetCells"/> を1回だけ呼ぶ（SetCells 自身が
-    /// Undo1回・再チェック1回でまとめる）。
-    /// </summary>
-    private async void OnBulkAssignClick(object sender, RoutedEventArgs e)
-    {
-        // [監査(ShowCellEditor/ShowShortageFixFlyoutと同じ理由)] EditBlockedNow が実行中を理由つきで拒否する。
-        if (_vm.EditBlockedNow()) return;
-        var ui = _vm.Ui;
-        if (!ui.Loaded || ui.Schedule.Count == 0 || ui.StaffNames.Count == 0 || ui.ShiftSymbols.Count == 0) return;
-
-        var dow0 = 0;
-        if (System.DateOnly.TryParseExact(
-                ui.StartDate, "yyyy-MM-dd",
-                System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.None,
-                out var start))
-        {
-            dow0 = (int)start.DayOfWeek; // .NET の DayOfWeek は日曜=0（EditView.RenderWishCalendar と同じ規約）
-        }
-
-        var scopeCombo = new ComboBox
-        {
-            ItemsSource = new[] { "期間全体", "この曜日" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
-        string[] weekdayLabels = { "日", "月", "火", "水", "木", "金", "土" };
-        var weekdayXs = (double)Application.Current.Resources["MagiSpacingXS"];
-        var weekdayChecks = weekdayLabels.Select(l => new CheckBox { Content = l, Padding = new Thickness(weekdayXs, 0, weekdayXs, 0) }).ToList();
-        var weekdayPanel = new StackPanel
-        {
-            Orientation = Orientation.Horizontal, Spacing = 2, Visibility = Visibility.Collapsed,
-        };
-        foreach (var cb in weekdayChecks) weekdayPanel.Children.Add(cb);
-
-        var targetCombo = new ComboBox
-        {
-            ItemsSource = new[] { "全職員", "職員を選ぶ" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
-        var staffItems = ui.StaffNames.Select((n, i) => new StaffPickItem(i, n)).ToList();
-        var staffList = new ListView
-        {
-            ItemsSource = staffItems,
-            SelectionMode = ListViewSelectionMode.Multiple,
-            MaxHeight = 160,
-            Visibility = Visibility.Collapsed,
-        };
-
-        var shiftCombo = new ComboBox
-        {
-            ItemsSource = ui.ShiftSymbols.ToList(), HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
-
-        // [2026-09-10, 可読性] このファイルのFontSizeはMagiThemeタイポスケールの本文最小(14)まで引き上げ済み
-        //   （ユーザー報告「画面が見にくい」。密グリッド/ダイアログ用に10〜13へ据え置いていたのを解消）。
-        var previewText = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14, Opacity = 0.85 };
-
-        var panel = new StackPanel { Spacing = 8, Width = 340 };
-        panel.Children.Add(new TextBlock { Text = "対象範囲", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 14 });
-        panel.Children.Add(scopeCombo);
-        panel.Children.Add(weekdayPanel);
-        panel.Children.Add(new TextBlock { Text = "対象（誰に）", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 14 });
-        panel.Children.Add(targetCombo);
-        panel.Children.Add(staffList);
-        panel.Children.Add(new TextBlock { Text = "シフト", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 14 });
-        panel.Children.Add(shiftCombo);
-        panel.Children.Add(previewText);
-
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = "まとめて割当",
-            Content = new ScrollViewer { Content = panel, MaxHeight = DialogMaxHeight(480) },
-            PrimaryButtonText = "確定する",
-            CloseButtonText = "閉じる",
-            DefaultButton = ContentDialogButton.Close,
-            IsPrimaryButtonEnabled = false,
-        };
-
-        // 対象日（1始まりではなく0始まりのj）。対象範囲=この曜日 のときはチェック済み曜日に限定。
-        List<int> TargetDays()
-        {
-            if (scopeCombo.SelectedIndex != 1) return Enumerable.Range(0, ui.Days).ToList();
-            var selectedWd = weekdayChecks
-                .Select((cb, idx) => (cb, idx))
-                .Where(t => t.cb.IsChecked == true)
-                .Select(t => t.idx)
-                .ToHashSet();
-            return Enumerable.Range(0, ui.Days).Where(j => selectedWd.Contains((dow0 + j) % 7)).ToList();
-        }
-
-        // 対象職員（canDo未適用の生選択）。
-        List<int> TargetStaff() => targetCombo.SelectedIndex == 1
-            ? staffList.SelectedItems.Cast<StaffPickItem>().Select(x => x.Index).ToList()
-            : Enumerable.Range(0, ui.StaffNames.Count).ToList();
-
-        void UpdatePreview()
-        {
-            weekdayPanel.Visibility = scopeCombo.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
-            staffList.Visibility = targetCombo.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
-
-            var k = shiftCombo.SelectedIndex;
-            if (k < 0) { previewText.Text = "シフトを選んでください。"; dialog.IsPrimaryButtonEnabled = false; return; }
-
-            var targetStaff = TargetStaff();
-            if (targetCombo.SelectedIndex == 1 && targetStaff.Count == 0)
-            {
-                previewText.Text = "職員を選んでください。";
-                dialog.IsPrimaryButtonEnabled = false;
-                return;
-            }
-            // [canDo自動除外＝Kotlin原本 AssignBulkSheet と同型] 担当できない職員は対象から外す。
-            var eligible = targetStaff.Where(i => _vm.AllowedShiftsFor(i).Contains(k)).ToList();
-            var skipped = targetStaff.Count - eligible.Count;
-
-            if (scopeCombo.SelectedIndex == 1 && weekdayChecks.All(cb => cb.IsChecked != true))
-            {
-                previewText.Text = "曜日を選んでください。";
-                dialog.IsPrimaryButtonEnabled = false;
-                return;
-            }
-            var days = TargetDays();
-            var cellCount = eligible.Count * days.Count;
-            var skipNote = skipped > 0 ? $"（担当外のため{skipped}名を自動除外）" : "";
-            var daysText = BulkDaysText(ui.StartDate, days, scopeCombo.SelectedIndex != 1);
-            previewText.Text = cellCount > 0
-                ? $"{eligible.Count}名 × {days.Count}日 = {cellCount}マス" + (daysText.Length > 0 ? $"（{daysText}）" : "") + $"へ一括設定します{skipNote}。既存の割当は上書きします。"
-                : days.Count == 0 ? "この期間に対象の日がありません。別の曜日を選んでください。"
-                : $"担当できる職員がいません{skipNote}。別のシフトを選んでください。";
-            dialog.IsPrimaryButtonEnabled = cellCount > 0;
-        }
-
-        scopeCombo.SelectionChanged += (_, _) => UpdatePreview();
-        targetCombo.SelectionChanged += (_, _) => UpdatePreview();
-        staffList.SelectionChanged += (_, _) => UpdatePreview();
-        shiftCombo.SelectionChanged += (_, _) => UpdatePreview();
-        foreach (var cb in weekdayChecks) cb.Click += (_, _) => UpdatePreview();
-        UpdatePreview();
-
-        dialog.PrimaryButtonClick += (_, _) =>
-        {
-            var k = shiftCombo.SelectedIndex;
-            if (k < 0) return;
-            var eligible = TargetStaff().Where(i => _vm.AllowedShiftsFor(i).Contains(k)).ToList();
-            var days = TargetDays();
-            if (eligible.Count == 0 || days.Count == 0) return;
-            var cells = new List<(int I, int J)>(eligible.Count * days.Count);
-            foreach (var i in eligible)
-                foreach (var j in days)
-                    cells.Add((i, j));
-            // ここでも running を再確認（ダイアログ表示中に別経路で最適化が始まる可能性はほぼ無いが、
-            // SetCell/ApplyWishes と同じ「編集は必ずガードを通す」原則に合わせ SetCells 自身のガードに委ねる）。
-            _vm.SetCells(cells, k);
-        };
-
-        await dialog.ShowAsync();
-    }
-
-    /// <summary>一括操作の対象日（期間全体は範囲「10/1〜10/31」、曜日は日付を並べる「10/6・10/13」）。Kotlin <c>bulkDaysText</c>。</summary>
-    private static string BulkDaysText(string startDate, IReadOnlyList<int> days, bool wholePeriod) =>
-        days.Count == 0 ? ""
-        : wholePeriod ? DayText.Range(startDate, days[0], days[^1])
-        : string.Join("・", days.Select(j => DayText.Short(startDate, j)));
+    /// <summary>希望・割当の一括操作（<see cref="BulkDialog"/>）。勤務表からは「割当」を選んだ状態で開く。</summary>
+    private async void OnBulkAssignClick(object sender, RoutedEventArgs e) => await BulkDialog.ShowAsync(_vm, XamlRoot, assign: true);
 
     /// <summary>[Android 3.718.0] 「必須 N ▼」＝下のパネルを問題一覧で開く（旧 3.623.0: ContentDialog の一覧。行を押すと閉じていた）。</summary>
     private void OnHardListClick(object sender, RoutedEventArgs e) => OpenProblemList();
@@ -1056,7 +885,7 @@ public sealed partial class ScheduleView : UserControl
         StatusText.Text = ui.Loaded
             ? (ui.Message is { Length: > 0 } said ? said + " ・ " : "") + $"{ui.Staff}名 × {ui.Days}日 × {ui.Shifts}シフト"
             : ui.Message ?? "読込中…";
-        // [まとめて割当] SetCell と同じ二重防御——EditBlockedNow が最終防御、ここは押せるのに拒否されるだけの
+        // [一括操作] SetCell と同じ二重防御——EditBlockedNow が最終防御、ここは押せるのに拒否されるだけの
         // ボタンを見せないための表示上の抑止（EditView/HomeView と同じ方針）。
         BulkAssignButton.IsEnabled = ui.Loaded && ui.Schedule.Count > 0 && !ui.Running;
         // [Android 3.623.0] 「必須 N ▼」（Kotlin HardListChip）＝結果があり実行中でなく必須違反が残るときだけ。

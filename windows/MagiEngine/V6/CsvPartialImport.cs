@@ -13,12 +13,11 @@ public static class CsvPartialImport
     public const string Stale = "勤務表か設定が変わったため、取込をやめました。もう一度取り込んでください";
     public const string Cancelled = "取込をやめました";
     public const string ConfirmLabel = "この部分だけ取り込む";
-    public const string CancelLabel = "取り込まない";
 
     public const string AppliedWarning = "｜⚠ 引用符（\"）が閉じていません。ここから後ろの行は読めていません";
 
-    public static string PromptText(int endLine, int matched) =>
-        $"CSV の {endLine}行目までは読めました（{matched} 名分）。その先は引用符が閉じていないため読めません。この部分だけ取り込みますか？";
+    /// <summary>取り込む前の確認に添える注意（<paramref name="endLine"/> 行目までは読めた）。</summary>
+    public static string PromptText(int endLine) => $"CSV の{endLine}行目より後ろは、引用符が閉じていないため読めない";
 
     /// <summary><paramref name="Records"/>＝改行で終わった行の数、<paramref name="EndLine"/>＝その最後の行の最終物理行（1 始まり、0＝無し）、<paramref name="PrefixText"/>＝読めた部分の本文（閉じていれば全文）。</summary>
     public sealed record Readable(bool UnclosedQuote, int Records, int EndLine, string PrefixText);
@@ -58,7 +57,6 @@ public static class CsvPartialImport
             }
 
             public int Matched => Result.Matched;
-            public string Prompt => PromptText(EndLine, Matched);
         }
     }
 
@@ -69,37 +67,5 @@ public static class CsvPartialImport
         var res = ScheduleCsvBridge.Parse(r.PrefixText, state, baseSchedule);
         if (res.Matched <= 0) return Verdict.NothingReadable.Instance;
         return new Verdict.Ask(res, r.EndLine);
-    }
-
-    /// <summary>確認待ちの取込。<paramref name="StateKey"/>/<paramref name="BoardKey"/> は結果を作った時点の設定と盤面の指紋。</summary>
-    public sealed record Pending(Verdict.Ask Ask, long StateKey, long BoardKey);
-
-    public abstract class Resolution
-    {
-        private Resolution() { }
-
-        public sealed class Apply : Resolution
-        {
-            public Pending Pending { get; }
-            public Apply(Pending pending) { Pending = pending; }
-        }
-
-        public sealed class Stale : Resolution
-        {
-            public static readonly Stale Instance = new();
-        }
-
-        public sealed class NoPending : Resolution
-        {
-            public static readonly NoPending Instance = new();
-        }
-    }
-
-    /// <summary>「この部分だけ取り込む」が押されたとき、いまの指紋が保留の作成時と同じなら適用、違えば捨てる。</summary>
-    public static Resolution Resolve(Pending? pending, long stateKeyNow, long boardKeyNow)
-    {
-        if (pending is null) return Resolution.NoPending.Instance;
-        if (pending.StateKey != stateKeyNow || pending.BoardKey != boardKeyNow) return Resolution.Stale.Instance;
-        return new Resolution.Apply(pending);
     }
 }

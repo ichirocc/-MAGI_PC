@@ -414,50 +414,21 @@ public sealed partial class MagiViewModel
         var st = _state;
         var sched = _currentSchedule;
         if (st is null || sched is null) return;
-        RunCsvImport(st, sched, partial: false, ct => ParseCsvOrAskAsync(st, sched, rawText, ct));
+        RunCsvImport(st, sched, ct => ParseCsvAsync(st, sched, rawText, ct));
     }
 
-    /// <summary>確認待ちの部分取込。<see cref="UiState.CsvPartialPrompt"/> と同時に立て外す（<see cref="DropCsvPartial"/>）。保存しない。</summary>
-    private CsvPartialImport.Pending? _csvPartialPending;
-
-    /// <summary>「この部分だけ取り込む」。指紋が作成時と同じときだけ、通常の取込と同じ適用（<see cref="RunCsvImport"/>）へ渡す。</summary>
-    public void ConfirmCsvPartialImport()
-    {
-        var pending = _csvPartialPending;
-        DropCsvPartial();
-        if (pending is null) return;
-        if (RunBlockedByInFlight("CSV取込")) return;
-        var st = _state;
-        var sched = _currentSchedule;
-        CsvPartialImport.Resolution resolution = st is not null && sched is not null
-            ? CsvPartialImport.Resolve(pending, StateKey(st), BoardKey(sched))
-            : CsvPartialImport.Resolution.Stale.Instance;
-        if (resolution is CsvPartialImport.Resolution.Apply apply && st is not null && sched is not null)
-            RunCsvImport(st, sched, partial: true, _ => Task.FromResult<ScheduleRunResult?>(apply.Pending.Ask.Result));
-        else Notify(CsvPartialImport.Stale, "W");
-    }
-
-    public void CancelCsvPartialImport()
-    {
-        var had = _csvPartialPending is not null;
-        DropCsvPartial();
-        if (had) Notify(CsvPartialImport.Cancelled);
-    }
-
-    private void DropCsvPartial()
-    {
-        _csvPartialPending = null;
-        if (Ui.CsvPartialPrompt is not null) Ui.CsvPartialPrompt = null;
-    }
+    /// <summary>読んだ勤務表。<paramref name="BrokenAfter"/>＝引用符が閉じておらず、この行までしか読めなかった（null＝全部読めた）。</summary>
+    private sealed record CsvParsed(ScheduleRunResult Result, int? BrokenAfter = null);
 
     /// <summary>[Android 3.727.1] 反映前の確認待ちの取込（結果と、作った時点の設定・盤面の指紋）。<see cref="UiState.CsvImportPrompt"/> と同時に立て外す。保存しない。</summary>
-    private sealed record CsvImportPending(ScheduleRunResult Result, long StateKey, long BoardKey);
+    private sealed record CsvImportPending(CsvParsed Parsed, long StateKey, long BoardKey);
     private CsvImportPending? _csvImportPending;
 
     private void DropCsvImport()
     {
         _csvImportPending = null;
         if (Ui.CsvImportPrompt is not null) Ui.CsvImportPrompt = null;
+        Ui.CsvImportPartial = false;
     }
 
     /// <summary>確認の「取り込む」。指紋が作成時と同じときだけ、確認済みとして同じ結果を当てる（Kotlin <c>confirmCsvImport</c>）。</summary>
@@ -470,7 +441,7 @@ public sealed partial class MagiViewModel
         var st = _state;
         var sched = _currentSchedule;
         if (st is null || sched is null || StateKey(st) != pending.StateKey || BoardKey(sched) != pending.BoardKey) { Notify(CsvPartialImport.Stale, "W"); return; }
-        RunCsvImport(st, sched, partial: false, _ => Task.FromResult<ScheduleRunResult?>(pending.Result), confirmed: true);
+        RunCsvImport(st, sched, _ => Task.FromResult<CsvParsed?>(pending.Parsed), confirmed: true);
     }
 
     public void CancelCsvImport()
@@ -480,8 +451,8 @@ public sealed partial class MagiViewModel
         if (had) Notify(CsvPartialImport.Cancelled);
     }
 
-    /// <summary>適用してよい結果を返す。引用符が閉じていないときは確認待ち／断りを画面に出して null。</summary>
-    private async Task<ScheduleRunResult?> ParseCsvOrAskAsync(MagiState st, int[][] sched, string rawText, CancellationToken ct)
+    /// <summary>読んだ結果を返す。引用符が閉じていなくて読めた職員がいないときは、断りを画面に出して null。</summary>
+    private async Task<CsvParsed?> ParseCsvAsync(MagiState st, int[][] sched, string rawText, CancellationToken ct)
     {
         var text = MojibakeRepair.Repair(rawText);
         // [3.282.0相当] JSON側(LoadAsync)と同じ是正: BOM除去だけの健全なCSVで誤警告しない。
@@ -492,13 +463,7 @@ public sealed partial class MagiViewModel
         switch (await OffUi(() => CsvPartialImport.Judge(text, st, sched), ct))
         {
             case CsvPartialImport.Verdict.Ask ask:
-                _csvPartialPending = new CsvPartialImport.Pending(ask, StateKey(st), BoardKey(sched));
-                Ui.Running = false;
-                Ui.MessageIsError = false;
-                Ui.Message = null;
-                Ui.CsvPartialPrompt = ask.Prompt;
-                LogOp("I", $"CSV取込 確認待ち: 引用符が閉じていません（{ask.EndLine}行目まで {ask.Matched}名分が読めました）");
-                return null;
+                return new CsvParsed(ask.Result, ask.EndLine);
             case CsvPartialImport.Verdict.NothingReadable:
                 Ui.MessageIsError = true;
                 Ui.Running = false;
@@ -506,7 +471,7 @@ public sealed partial class MagiViewModel
                 LogOp("W", "CSV取込 失敗: 引用符が閉じていなくて読めた職員の行がないため取込を中止しました");
                 return null;
         }
-        return await OffUi(() => ScheduleCsvBridge.Parse(text, st, sched), ct);
+        return new CsvParsed(await OffUi(() => ScheduleCsvBridge.Parse(text, st, sched), ct));
     }
 
     /// <summary>
@@ -520,8 +485,8 @@ public sealed partial class MagiViewModel
         return result;
     }
 
-    /// <summary>取込の適用本体。<paramref name="produce"/> が null なら適用しない。<paramref name="partial"/>＝確認済みの部分取込（結果メッセージに注意を残す）。</summary>
-    private void RunCsvImport(MagiState st, int[][] sched, bool partial, Func<CancellationToken, Task<ScheduleRunResult?>> produce, bool confirmed = false)
+    /// <summary>取込の適用本体。<paramref name="produce"/> が null なら適用しない。</summary>
+    private void RunCsvImport(MagiState st, int[][] sched, Func<CancellationToken, Task<CsvParsed?>> produce, bool confirmed = false)
     {
         Ui.MessageIsError = false;
         Ui.Running = true;
@@ -531,11 +496,11 @@ public sealed partial class MagiViewModel
         var boardToken = BeginBoardJob("CSV取込");
         var cts = new CancellationTokenSource();
         _job = cts;
-        LastImportCsvTask = ImportCsvCoreAsync(st, sched, partial, produce, boardToken, cts.Token, confirmed, record);
+        LastImportCsvTask = ImportCsvCoreAsync(st, sched, produce, boardToken, cts.Token, confirmed, record);
     }
 
     private async Task ImportCsvCoreAsync(
-        MagiState st, int[][] sched, bool partial, Func<CancellationToken, Task<ScheduleRunResult?>> produce,
+        MagiState st, int[][] sched, Func<CancellationToken, Task<CsvParsed?>> produce,
         int boardToken, CancellationToken ct, bool confirmed = false, AgentRecord? record = null)
     {
         var pushedUndo = false;
@@ -543,8 +508,9 @@ public sealed partial class MagiViewModel
         var ui0 = KeepUi(); var result0 = _resultSchedule;
         try
         {
-            var res = await produce(ct);
-            if (res is null) return;
+            if (await produce(ct) is not { } parsed) return;
+            var res = parsed.Result;
+            var partial = parsed.BrokenAfter is not null;
             // 取込失敗の明示: 氏名が1件も一致しなければ適用せず、オペレーターに原因を表示する。
             if (res.Matched == 0)
             {
@@ -556,16 +522,17 @@ public sealed partial class MagiViewModel
                 LogOp("W", "CSV取込 失敗: 職員名が0件一致のため取込を中止しました（氏名/列レイアウトを確認）");
                 return;
             }
-            // [Android 3.727.1] 反映の前に件数と注意を見せる（部分取込は引用符の確認で既に 1 度聞いた＝重ねて聞かない）。
-            if (!partial && !confirmed)
+            // [Android 3.727.1] 反映の前に件数と注意（途中までしか読めないことを含む）を見せる。
+            if (!confirmed)
             {
                 var hardNow = await OffUi(() => UnifiedViolationChecker.Check(st, sched.Copy2D()).Hard, ct);
-                _csvImportPending = new CsvImportPending(res, StateKey(st), BoardKey(sched));
+                _csvImportPending = new CsvImportPending(parsed, StateKey(st), BoardKey(sched));
                 Ui.Running = false;
                 Ui.MessageIsError = false;
                 Ui.Message = null;
-                Ui.CsvImportPrompt = CsvImportPreview.CsvImportPreviewLines(res, st.StaffCount, sched, hardNow);
-                LogOp("I", $"CSV取込 確認待ち: {res.Matched}/{st.StaffCount}名一致 必須={res.Report.Hard}");
+                Ui.CsvImportPartial = partial;
+                Ui.CsvImportPrompt = CsvImportPreview.CsvImportPreviewLines(res, st.StaffCount, sched, hardNow, parsed.BrokenAfter);
+                LogOp("I", $"CSV取込 確認待ち: {res.Matched}/{st.StaffCount}名一致 必須={res.Report.Hard}" + (parsed.BrokenAfter is { } line ? $" 引用符が閉じていません（{line}行目まで）" : ""));
                 return;
             }
             ui0 = KeepUi(); result0 = _resultSchedule;
@@ -695,15 +662,15 @@ public sealed partial class MagiViewModel
 
     /// <summary>種類別取込で別形式CSVの取り違えを推定して利用者向けヒントを返す（無ければ空）。職員一覧は取込の前、ほかは0件のとき。
     /// 案内先はこのアプリの設定タブにあるボタン名（Android の取込種別・出力タブの語は C# の画面に無い）。</summary>
-    private static string ComponentImportMismatchHint(string repairedText, string what = "希望・制約", string buttons = "『希望シフトCSVを書き出す』『各制約CSVを書き出す』")
+    private static string ComponentImportMismatchHint(string repairedText, string what = "希望・制約", string buttons = "『希望シフト』『各制約』")
     {
         // 未閉引用符は「取り込める行が0件」ではなく書式の誤り（Android 3.475.0）。
         if (CsvUtil.ParseCsvFull(repairedText).UnclosedQuote)
             return "引用符（\"）が閉じていない行があります。開いた引用符から後ろが1つのセルにまとめて入ってしまうため、書式を直してから取り込んでください。";
         if (RosterCsvImport.Detect(repairedText) || FlatRosterCsvImport.Detect(repairedText))
-            return "これは勤務表全体（病院の勤務表の書式）のCSVのようです。設定タブの『名簿CSVを新規データとして取り込む』で取り込んでください。";
+            return "これは勤務表全体（病院の勤務表の書式）のCSVのようです。設定タブの『CSVを取り込む』で『名簿（新規データにする）』を選んでください。";
         if (LooksLikeScheduleCsv(repairedText))
-            return $"これは勤務表（スケジュール）CSVのようで、{what}は含まれていません。専用CSVを、設定タブの『データ（種類別のCSV）』にある{buttons}で出して取り込んでください。";
+            return $"これは勤務表（スケジュール）CSVのようで、{what}は含まれていません。専用CSVを、設定タブの『CSVを書き出す』で{buttons}を選んで出し、取り込んでください。";
         return "";
     }
 
@@ -720,9 +687,9 @@ public sealed partial class MagiViewModel
         }
         var text = MojibakeRepair.Repair(rawText);
         // 未知の氏名を新規追加する経路なので、別形式のCSVは0件を待たずに断る（見出し・集計行・種別タグが職員として入る）。
-        var mis = ComponentImportMismatchHint(text, what: "職員一覧", buttons: "『職員一覧CSVを書き出す』");
+        var mis = ComponentImportMismatchHint(text, what: "職員一覧", buttons: "『職員一覧』");
         if (mis.Length == 0 && StaffCsvIO.OtherKindOf(text) is { } other)
-            mis = $"これは{other}のCSVのようです。" + $"『{other}CSVを取り込む』で取り込んでください。";
+            mis = $"これは{other}のCSVのようです。設定タブの『CSVを取り込む』で『{other}』を選んでください。";
         if (mis.Length > 0)
         {
             Ui.MessageIsError = true;

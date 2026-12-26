@@ -34,7 +34,6 @@ public class Review3714Test
         var items = new[] { new TourItem("c3w", 0, new[] { 0, 1 }, "希望の前日の禁止 Dﾃ→休 ・ 10/1〜10/2", Syms: new[] { "Dﾃ", "休" }, DayMd: "10/1") };
         var rows = CellSheetLogic.HardViolationRows(items, new[] { "福澤" }, new HashSet<string>());
         Assert.Equal("福澤 10/1 希望の前日", Assert.Single(rows).Line);
-        Assert.Equal("残っている問題 4件", CellSheetLogic.HardListTitle("4件"));
         foreach (var f in new[] { "covU", "c3w", "low", "high", "c3n", "pref", "extWish", "groupViol", "c41" })
         {
             var l = CellSheetLogic.ProblemLine(f, "とても長い名前の職員さん", "12/31", "長い記号の勤務", "長い記号の勤務", 12, Label);
@@ -75,7 +74,7 @@ public class Review3714Test
     [Fact]
     public void LengthLimits()
     {
-        foreach (var h in new[] { CellSheetLogic.SettingsHeading, CellSheetLogic.HomeMakeHeadline, CellSheetLogic.EmptyStateTitle, CellSheetLogic.HardListTitle("12件") })
+        foreach (var h in new[] { CellSheetLogic.SettingsHeading, CellSheetLogic.HomeMakeHeadline, CellSheetLogic.EmptyStateTitle })
             Assert.True(h.Length <= 12, h);
         var fams = new[] { "c3n", "c3mn", "c3w", "pref", "extWish", "groupViol", "covU", "covO", "low", "high", "c1", "c41s", "c42s" };
         var labels = new Dictionary<string, string> { ["low"] = "下限割れ", ["high"] = "上限超過", ["c1"] = "期間の制約", ["c41s"] = "スキルグループのレンジ", ["c42s"] = "スキルグループペア" };

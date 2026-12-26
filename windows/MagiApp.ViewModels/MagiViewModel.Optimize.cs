@@ -73,10 +73,11 @@ public sealed partial class MagiViewModel
     public void RunV6FullOptimize()
     {
         var st = _state; var sched = _currentSchedule;
-        if (st is not null && sched is not null && !Ui.Running && CellSheetLogic.PreRunAckFingerprint(st, PreRunCheck.RerunClears(st, sched)) != _preRunAckKey)
+        if (st is not null && sched is not null && !Ui.Running 
+            && (CellSheetLogic.PreRunAckFingerprint(st, PreRunCheck.RerunClears(st, sched)) != _preRunAckKey || _preRunAckSig != RunSig()))
         {
             // [Android 3.672.0] 作成の前に「勤務表を作成する」シート（自動で行うこと・保持するもの・時間と、残る／外れる項目）を出して止まる。
-            //   同じデータ（指紋）で一度「勤務表を作成」を押したら、次からは出さない（直す項目が無いときも出す）。
+            //   同じデータ（指紋）・同じ計算の設定で一度「勤務表を作成」を押したら、次からは出さない（バックグラウンドで始めたときは次も出す。直す項目が無いときも出す）。
             var sum = PreRunCheck.Build(st, sched);
             Ui.PreRunRepeatHint = RepeatHint();
             Ui.PreRunCheck = sum;
@@ -93,6 +94,7 @@ public sealed partial class MagiViewModel
         var st = _state; var sched = _currentSchedule;
         if (st is null || sched is null) return;
         _preRunAckKey = CellSheetLogic.PreRunAckFingerprint(st, PreRunCheck.RerunClears(st, sched));
+        _preRunAckSig = RunSig();
         DismissPreRun();
         LogOp("I", "勤務表を作成する 勤務表を作成");
         StartFullOptimize(pushUndo: true, null, hintShown: true);
@@ -118,6 +120,7 @@ public sealed partial class MagiViewModel
     }
 
     private long? _preRunAckKey;
+    private string _preRunAckSig = "";
     /// <summary>自動の作り直しの回数。下書きを回ごとに変える（V6FinalPort.RerunDraft）。</summary>
     private int _rerunDraftVariant;
 

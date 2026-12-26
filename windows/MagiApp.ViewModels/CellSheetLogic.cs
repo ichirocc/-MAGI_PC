@@ -655,18 +655,6 @@ public static class CellSheetLogic
     /// <summary>[3.718.0] 勤務表タブの下のパネルの状態（Kotlin <c>PanelMode</c>）。閉じる／セルの編集／問題一覧。</summary>
     public enum PanelMode { Closed, Cell, List }
 
-    /// <summary>パネルへの操作（Kotlin <c>PanelAction</c>）。一覧を開く／セルをタップ／一覧の行をタップ／「一覧へ」／閉じる。</summary>
-    public enum PanelAction { OpenList, CellTap, RowTap, ToList, Close }
-
-    /// <summary>パネルの次の状態。セルのタップは閉じずに編集へ、行のタップは一覧のまま（表をそのセルへ送るだけ）、「一覧へ」は一覧へ戻る。</summary>
-    public static PanelMode NextPanelMode(PanelMode mode, PanelAction action) => action switch
-    {
-        PanelAction.OpenList or PanelAction.ToList => PanelMode.List,
-        PanelAction.CellTap => PanelMode.Cell,
-        PanelAction.RowTap => mode == PanelMode.Closed ? PanelMode.Closed : mode,
-        _ => PanelMode.Closed,
-    };
-
     /// <summary>画面の状態からパネルの状態を出す（セルを開いていれば編集が優先）。</summary>
     public static PanelMode PanelModeOf(bool listOpen, bool cellOpen) => cellOpen ? PanelMode.Cell : listOpen ? PanelMode.List : PanelMode.Closed;
 
@@ -744,9 +732,6 @@ public static class CellSheetLogic
     public const string PeekWishRow = "希望を登録する";
     public const string PeekPinRow = "手動固定する";
     public const string PeekUnpinRow = "手動固定を外す";
-
-    /// <summary>要調整の見出し「要調整 N件」（0 なら null）。</summary>
-    public static string? SoftRowsHeading(int n) => n > 0 ? $"要調整 {n}件" : null;
 
     /// <summary>残っている問題の一覧＝必須（<see cref="HardViolationRows"/> の順）に続けて要調整のセル（セル×族ごとに 1 行、日→職員→族）。
     /// 人員・回数の族はセルを持たないので入らない。</summary>
@@ -1170,7 +1155,7 @@ public static class CellSheetLogic
     public const string BackToFixesButton = "別案を見る";
 
     /// <summary>必須 0 の結果の札。「配布可」とは言い切らず、配布前の確認へ案内する。</summary>
-    public const string ReadyBadge = "必須違反 0・配布前の確認";
+    public const string ReadyBadge = "必須違反 0";
 
     /// <summary>集計期間（見出しの 2 行目）。</summary>
     public static string? PeriodLine(string startDate, int days) =>
@@ -1779,6 +1764,8 @@ public static class CellSheetLogic
 
     public const string PreRunTitle = "勤務表を作成する";
     public const string PreRunCheckConditions = "条件を確認する";
+    public const string PreRunBackground = "バックグラウンドでつくる";
+    public const string PreRunBackgroundNote = "組んでいる間もほかのタブを見られます（編集は終わってからです）。結果は今の勤務表より良いときだけ置き換えます。ウィンドウを閉じると止まります。";
 
     /// <summary>要調整の内訳（族ごとに件数か pt。重み×件数の多い順に <paramref name="max"/> 種まで）。族名は <paramref name="labelOf"/>。</summary>
     public static string SoftSummary(IReadOnlyDictionary<string, int> breakdown, Func<string, string> labelOf, int max = 4)
@@ -1844,8 +1831,6 @@ public static class CellSheetLogic
     public static string CapStateLine(string text, int max = ScheduleStateMax) =>
         text.Length <= max ? text : text[..(max - 1)] + "…";
 
-    /// <summary>必須違反の一覧の見出し（単位ごとの件数を添える）と、先頭の主ボタンの語（G2-3）。</summary>
-    public static string HardListTitle(string hardText) => $"残っている問題 {hardText}";
     public const string HardListStartButton = "直し方を見る";
 
     /// <summary>セルの確認シートの題（S-1）。</summary>
@@ -1866,13 +1851,14 @@ public static class CellSheetLogic
     /// <summary>足りない側の人探しのボタンを塗りにするか（S-4）。セルに人員不足以外の問題もあれば外枠（主は「変更案を探す」＝INV-09）。</summary>
     public static bool ShortSideFilled(IEnumerable<string> families) => families.All(f => f == "covU");
 
-    public const string EditScopeMonthlyNote = "翌月だけの条件：希望・必要人数・例外（毎月ここから）";
-    public const string EditScopeStaffNote = "入退職・所属・資格スキル（随時変更）。職員の一覧はここだけ";
     public const string EditScopeMasterNote = "制度が変わったときだけ";
     public const string EditMasterEmptyNote = "まず①でシフトを追加しましょう";
-    public const string OpenMasterButton = "基本設定を開く";
+    /// <summary>条件タブの左の一覧の 2 行（入れた人数・例外の件数つき。Android は切り替えの札＝<c>condPicks</c>）。</summary>
+    public static (string Wish, string Need) CondNavLabels(WishEntryCounts wish, bool needStdOk, int needExceptions) =>
+        ($"希望シフト（{wish.Entered}人）", "日別の必要人数" + (!needStdOk ? "（未設定）" : needExceptions == 0 ? "" : $"（例外{needExceptions}件）"));
+    public const string CondWishUnknown = "未入力の人が「希望なし」か「まだ聞いていない」かは、ここでは分かりません。";
+    public static string StaffListHeading(int n) => $"職員の一覧（{n}人）";
     public const string AddStaffButton = "職員を追加する";
-    public const string EditNeedButton = "必要人数を編集する";
     public const string WishConflictsButton = "ぶつかっている希望を見る";
 
     /// <summary>
@@ -1888,16 +1874,12 @@ public static class CellSheetLogic
             1 => "職員管理",
             _ => "年間マスター",
         };
-        var subtitle = scope switch { 0 => EditScopeMonthlyNote, 1 => EditScopeStaffNote, _ => EditScopeMasterNote };
+        // 点と副題を持つのは画面に出す所だけ: 月次の人数と件数は左の一覧（CondPicks）、職員の人数は一覧の見出し（StaffListHeading）が言う。
+        var subtitle = scope == 2 ? EditScopeMasterNote : "";
         IReadOnlyList<string> points = scope switch
         {
-            0 => new[]
-            {
-                $"希望・休暇 {counts.Wish.Text()}",
-                "必要人数 " + (counts.NeedStdOk ? "標準あり" : "標準が未設定") + $"・例外 {counts.NeedExceptions}件",
-                "入力診断 " + (counts.Issues == 0 ? "問題なし" : $"見直し {counts.Issues}件"),
-            },
-            1 => new[] { $"職員 {counts.Staff}人" },
+            0 => new[] { "入力診断 " + (counts.Issues == 0 ? "問題なし" : $"見直し {counts.Issues}件") },
+            1 => Array.Empty<string>(),
             _ => new[] { $"ルール {counts.Rules}件", $"ひとりの回数の上限・下限 {counts.Ranges}件", $"担当が足りないシフト {counts.ShortShifts}種類" },
         };
         EditHeaderPrimary? primary =
@@ -1949,15 +1931,23 @@ public static class CellSheetLogic
     public static bool HomeCardShowsMake(bool running, bool fixSearching, bool hasResult, bool draft, bool infeasible) =>
         !running && !fixSearching && (!hasResult || (draft && !infeasible));
 
-    /// <summary>今月タブの「原因の診断」に畳むカードのうち、いま中身があるものの数（各カードの表示条件と同じ）。</summary>
-    public static int HomeDiagnosisCount(UiState ui) => new[]
+    public const string UnfixableTitle = "直せない理由";
+
+    /// <summary>「直せない理由」のうち、いま中身がある種類だけを、必須に関わる順に並べる（Kotlin <c>unfixableRows</c>）。</summary>
+    public static IReadOnlyList<UnfixableRow> UnfixableRows(UiState ui)
     {
-        ui.CopilotHint is not null || (ui.PolishExhausted && !ui.Running),
-        ui.CoverageDiag is { } c && (c.HasShortage || c.HasSurplus),
-        ui.ForbiddenDiag?.HasRuns == true,
-        ui.C1Plateau is { } p && (p.CauseUnknown || p.HasEntries),
-        ui.ObservedPinBlockedAttempts > 0,
-    }.Count(b => b);
+        var rows = new List<UnfixableRow>();
+        if (ui.CoverageDiag is { } d && (d.HasShortage || d.HasSurplus))
+            rows.Add(new UnfixableRow(UnfixableKind.Coverage,
+                string.Join("・", new[] { d.HasShortage ? "人員不足" : null, d.HasSurplus ? "人員過剰" : null }.OfType<string>()),
+                string.Join("・", new[] { d.HasShortage ? $"不足 {d.TotalShortfall}人" : null, d.HasSurplus ? $"過剰 {d.TotalSurplus}人" : null }.OfType<string>()),
+                d.HasShortage));
+        if (ui.ForbiddenDiag is { HasRuns: true } f) rows.Add(new UnfixableRow(UnfixableKind.Forbidden, "禁止の並び", $"残り {f.TotalRuns}件", true));
+        if (ui.C1Plateau is { } p && (p.CauseUnknown || p.HasEntries))
+            rows.Add(new UnfixableRow(UnfixableKind.C1, "期間の制約", $"残り {p.RemainingC1}件" + (p.CauseUnknown ? "（原因は未確定）" : ""), false));
+        if (ui.ObservedPinBlockedAttempts > 0) rows.Add(new UnfixableRow(UnfixableKind.Pin, "回数の固定", $"見送った手 {ui.ObservedPinBlockedAttempts}回以上", false));
+        return rows;
+    }
 
     /// <summary>[3.707.0 3a-3] 下部バーの作成ボタンを外枠にするか（条件タブでは見出しの主が Rerun のときだけ塗り）。</summary>
     public static bool EditBarSecondary(EditHeaderPlan plan) => plan.Primary is { } p && p != EditHeaderPrimary.Rerun;
@@ -2125,8 +2115,7 @@ public static class CellSheetLogic
     }
 
     /// <summary>下書きの段の状態の 1 文（次は仕上げの作成）。</summary>
-    public static string HomeDraftStatus(string hard, long bestHard) =>
-        "下書きができました" + (bestHard > 0L ? $"（必須 {hard}）" : "") + "。「勤務表をつくる」で仕上げます";
+    public const string HomeDraftStatus = "下書きができました。「勤務表をつくる」で仕上げます";
 
     public const string HomeMakeHeadline = "まだ作っていません";
     public const string HomeHard0Headline = "必須は満たしています";
@@ -2715,10 +2704,12 @@ public enum EditHeaderSecondary { WishConflicts }
 
 /// <summary>見出しカードに要る数（画面の状態から集める）。Month は「2026年11月」、無ければ空。</summary>
 public sealed record EditHeaderCounts(
-    string Month = "", int Staff = 0, int Shifts = 0, WishEntryCounts? Wish = null, bool NeedStdOk = false, int NeedExceptions = 0,
-    int Issues = 0, bool WishConflicts = false, int Rules = 0, int Ranges = 0, int ShortShifts = 0)
-{
-    public WishEntryCounts Wish { get; init; } = Wish ?? new WishEntryCounts(0, 0, 0);
-}
+    string Month = "", int Staff = 0, int Shifts = 0, int Issues = 0, bool WishConflicts = false, int Rules = 0, int Ranges = 0, int ShortShifts = 0);
+
+/// <summary>「直せない理由」のカードの行の種類（<see cref="CellSheetLogic.UnfixableRows"/>）。</summary>
+public enum UnfixableKind { Coverage, Forbidden, C1, Pin }
+
+/// <summary>「直せない理由」の 1 行: 種類の名と、件数の要約。<paramref name="Hard"/>＝必須違反が残る種類。</summary>
+public sealed record UnfixableRow(UnfixableKind Kind, string Title, string Sub, bool Hard);
 
 public sealed record EditHeaderPlan(string Title, string Subtitle, IReadOnlyList<string> Points, EditHeaderPrimary? Primary, EditHeaderSecondary? Secondary, string? Notice = null);

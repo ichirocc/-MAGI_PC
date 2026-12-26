@@ -585,10 +585,10 @@ public class MagiViewModelCsvTest
         Assert.Equal(0, vm._currentSchedule![0][0]);
         vm.ImportCsv(ScheduleCsvBridge.Build(st, edited));
         await vm.LastImportCsvTask!;
-        vm.SetCell(1, 1, 1);   // 確認のあとの編集
+        vm.SetCell(1, 1, 1);   // 確認のあとの編集で、待っていた取込は消える
+        Assert.Null(vm.Ui.CsvImportPrompt);
         vm.ConfirmCsvImport();
         Assert.Equal(0, vm._currentSchedule![0][0]);
-        Assert.Equal(CsvPartialImport.Stale, vm.Ui.Message);
     }
 
     /// <summary>[Android 3.592.0 の C# 移植漏れ] 取り込んで差し替えた後の診断が中止・失敗したら取込前へ戻し、PushUndo の段も外す。</summary>
@@ -773,9 +773,9 @@ public class MagiViewModelCsvTest
         vm.ImportCsv(UnclosedCsv);
         await vm.LastImportCsvTask!;
 
-        Assert.Equal(
-            "CSV の 2行目までは読めました（1 名分）。その先は引用符が閉じていないため読めません。この部分だけ取り込みますか？",
-            vm.Ui.CsvPartialPrompt);
+        Assert.True(vm.Ui.CsvImportPartial);
+        Assert.StartsWith("1/2名の勤務を取り込みます", vm.Ui.CsvImportPrompt![0]);
+        Assert.Equal("⚠ CSV の2行目より後ろは、引用符が閉じていないため読めない", vm.Ui.CsvImportPrompt[2]);
         Assert.False(vm.Ui.Running);
         Assert.False(vm.Ui.MessageIsError);
         Assert.Null(vm.Ui.Message);
@@ -795,7 +795,7 @@ public class MagiViewModelCsvTest
         vm.Stop();
         ui.RunUntil(vm.LastImportCsvTask!);
         Assert.True(vm.LastImportCsvTask!.IsCanceled);
-        Assert.Null(vm.Ui.CsvPartialPrompt);
+        Assert.Null(vm.Ui.CsvImportPrompt);
         Assert.Equal("CSV取込を中止しました", vm.Ui.Message);
         Assert.False(vm.Ui.Running);
     }
@@ -821,14 +821,14 @@ public class MagiViewModelCsvTest
     }
 
     [Fact]
-    public async Task ConfirmCsvPartialImportAppliesTheReadablePartWithOneUndoStepAndKeepsTheWarning()
+    public async Task ConfirmPartialCsvImportAppliesTheReadablePartWithOneUndoStepAndKeepsTheWarning()
     {
         var vm = await AskedVmAsync();
 
-        vm.ConfirmCsvPartialImport();
+        vm.ConfirmCsvImport();
         await vm.LastImportCsvTask!;
 
-        Assert.Null(vm.Ui.CsvPartialPrompt);
+        Assert.Null(vm.Ui.CsvImportPrompt);
         Assert.Equal(new[] { 1, 1, 1, 1, 1, 1, 1 }, vm._currentSchedule![0]);
         Assert.Equal(new[] { 0, 0, 0, 0, 0, 0, 0 }, vm._currentSchedule[1]);   // 引用符を開いた行は手前のセルも取り込まない
         Assert.Equal(1, vm.UndoStackCount);
@@ -840,20 +840,20 @@ public class MagiViewModelCsvTest
     }
 
     [Fact]
-    public async Task CancelCsvPartialImportChangesNothingAndClearsThePending()
+    public async Task CancelPartialCsvImportChangesNothingAndClearsThePending()
     {
         var vm = await AskedVmAsync();
         var applied = vm.LastImportCsvTask;
 
-        vm.CancelCsvPartialImport();
+        vm.CancelCsvImport();
 
-        Assert.Null(vm.Ui.CsvPartialPrompt);
+        Assert.Null(vm.Ui.CsvImportPrompt);
         Assert.Equal("取込をやめました", vm.Ui.Message);
         Assert.False(vm.Ui.MessageIsError);
         Assert.Equal(0, vm._currentSchedule![0][0]);
         Assert.Equal(0, vm.UndoStackCount);
 
-        vm.ConfirmCsvPartialImport();   // 保留は消えている＝何も起きない
+        vm.ConfirmCsvImport();   // 保留は消えている＝何も起きない
         Assert.Same(applied, vm.LastImportCsvTask);
         Assert.Equal(0, vm._currentSchedule[0][0]);
     }
@@ -865,12 +865,12 @@ public class MagiViewModelCsvTest
         var asked = vm.LastImportCsvTask;
         vm._currentSchedule![1][0] = 1;
 
-        vm.ConfirmCsvPartialImport();
+        vm.ConfirmCsvImport();
 
         Assert.Same(asked, vm.LastImportCsvTask);
         Assert.Equal("勤務表か設定が変わったため、取込をやめました。もう一度取り込んでください", vm.Ui.Message);
         Assert.True(vm.Ui.MessageIsError);
-        Assert.Null(vm.Ui.CsvPartialPrompt);
+        Assert.Null(vm.Ui.CsvImportPrompt);
         Assert.Equal(0, vm._currentSchedule[0][0]);
         Assert.Equal(0, vm.UndoStackCount);
     }
@@ -880,13 +880,13 @@ public class MagiViewModelCsvTest
     {
         var vm = await AskedVmAsync();
         vm.PushUndo(invalidate: false);
-        Assert.NotNull(vm.Ui.CsvPartialPrompt);
+        Assert.NotNull(vm.Ui.CsvImportPrompt);
 
         vm.PushUndo();
-        Assert.Null(vm.Ui.CsvPartialPrompt);
+        Assert.Null(vm.Ui.CsvImportPrompt);
 
         var asked = vm.LastImportCsvTask;
-        vm.ConfirmCsvPartialImport();
+        vm.ConfirmCsvImport();
         Assert.Same(asked, vm.LastImportCsvTask);
     }
 
@@ -894,14 +894,14 @@ public class MagiViewModelCsvTest
     public async Task PickingANewCsvDropsThePendingOne()
     {
         var vm = await AskedVmAsync();
-        Assert.NotNull(vm.Ui.CsvPartialPrompt);
+        Assert.NotNull(vm.Ui.CsvImportPrompt);
 
         vm.ImportCsv("スタッフ \\ 日付,1\n職員A,A\n");
         await vm.LastImportCsvTask!;
         vm.ConfirmCsvImport();   // [Android 3.727.1] 反映の前の確認で「取り込む」
         await vm.LastImportCsvTask!;
 
-        Assert.Null(vm.Ui.CsvPartialPrompt);
+        Assert.Null(vm.Ui.CsvImportPrompt);
         Assert.Contains("CSV取込完了", vm.Ui.Message);
     }
 
@@ -914,7 +914,7 @@ public class MagiViewModelCsvTest
         vm.ImportCsv("\"職員A,A,A\n職員B,A,A\n");
         await vm.LastImportCsvTask!;
 
-        Assert.Null(vm.Ui.CsvPartialPrompt);
+        Assert.Null(vm.Ui.CsvImportPrompt);
         Assert.True(vm.Ui.MessageIsError);
         Assert.Equal("CSVを取り込めませんでした。取り込める行がありませんでした（引用符が閉じていません）。引用符（\"）の閉じ忘れを直してから、もう一度取り込んでください", vm.Ui.Message);
         Assert.False(vm.Ui.Running);
@@ -924,16 +924,16 @@ public class MagiViewModelCsvTest
     }
 
     [Fact]
-    public async Task ConfirmCsvPartialImportIsBlockedWhileOptimizationRunning()
+    public async Task ConfirmPartialCsvImportIsBlockedWhileOptimizationRunning()
     {
         var vm = await AskedVmAsync();
         var asked = vm.LastImportCsvTask;
         OptimizationRepository.SetRunning(true);
 
-        vm.ConfirmCsvPartialImport();
+        vm.ConfirmCsvImport();
 
         Assert.Same(asked, vm.LastImportCsvTask);
-        Assert.Null(vm.Ui.CsvPartialPrompt);
+        Assert.Null(vm.Ui.CsvImportPrompt);
         Assert.True(vm.Ui.MessageIsError);
         Assert.Contains("バックグラウンド最適化の実行中です", vm.Ui.Message);
         Assert.Equal(0, vm.UndoStackCount);
@@ -987,7 +987,7 @@ public class MagiViewModelCsvTest
         Assert.Null(vm.LastApplyStructureWithMessageTask);
         Assert.True(vm.Ui.MessageIsError);
         Assert.Contains("職員一覧の取込を中止しました", vm.Ui.Message);   // 取込の前に断る（0件を待たない）
-        Assert.Contains("名簿CSVを新規データとして取り込む", vm.Ui.Message);
+        Assert.Contains("名簿（新規データにする）", vm.Ui.Message);
         Assert.Contains(vm.Ui.OpLog, l => l.Contains("職員一覧CSV取込 中止"));
     }
 
@@ -1060,7 +1060,7 @@ public class MagiViewModelCsvTest
         Assert.Null(vm.LastApplyStructureWithMessageTask);
         Assert.True(vm.Ui.MessageIsError);
         Assert.Contains("取り込める行がありません", vm.Ui.Message);
-        Assert.Contains("名簿CSVを新規データとして取り込む", vm.Ui.Message);
+        Assert.Contains("名簿（新規データにする）", vm.Ui.Message);
     }
 
     // ===================================================================
@@ -1117,7 +1117,7 @@ public class MagiViewModelCsvTest
         Assert.Null(vm.LastApplyStructureWithMessageTask);
         Assert.True(vm.Ui.MessageIsError);
         Assert.Contains("取り込める行がありません", vm.Ui.Message);
-        Assert.Contains("名簿CSVを新規データとして取り込む", vm.Ui.Message);
+        Assert.Contains("名簿（新規データにする）", vm.Ui.Message);
     }
 
     // ===================================================================

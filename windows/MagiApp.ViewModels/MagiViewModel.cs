@@ -177,7 +177,7 @@ public sealed partial class MagiViewModel
     /// </summary>
     internal int BeginBoardJob(string label, bool engineRun = false)
     {
-        DropCsvPartial();    // 確認待ちの部分取込は、盤面を動かすジョブが始まった時点で古い
+        DropCsvImport();    // 確認待ちの部分取込は、盤面を動かすジョブが始まった時点で古い
         CancelWishTrial();   // [S5 §8] 盤面を差し替えるジョブの前に試算の CPU を返す
         CancelRelaxTrial();  // [S6 §8] 同じ
         CancelRestCapTrial();
@@ -271,7 +271,7 @@ public sealed partial class MagiViewModel
     /// <returns>段を積めたら true（積めないときに通知を前の操作の段へ結ばないため）。</returns>
     internal bool PushUndo(bool invalidate = true, string? colorKey = null)
     {
-        if (invalidate) DropCsvPartial();
+        if (invalidate) DropCsvImport();
         var snap = SnapNow();
         if (snap is null) return false;
         snap = snap with { ColorKey = colorKey };

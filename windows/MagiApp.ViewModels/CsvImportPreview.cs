@@ -6,18 +6,20 @@ namespace MagiApp.ViewModels;
 public static class CsvImportPreview
 {
     public const string CsvPreviewTitle = "この内容で取り込みますか？";
+    public const string CsvPreviewPartialTitle = "読める部分だけ取り込みますか？";
     public const string CsvPreviewConfirm = "取り込む";
     public const string CsvPreviewCancel = "取り込まない";
 
     /// <summary>確認の行（確認ダイアログは 3 点まで＝<see cref="CellSheetLogic.ConfirmMaxPoints"/>）: 取り込む人数と変わるセル／必須違反の前後／注意（あれば 1 行にまとめる）。</summary>
-    public static IReadOnlyList<string> CsvImportPreviewLines(ScheduleRunResult res, int total, int[][] baseBoard, int hardNow)
+    public static IReadOnlyList<string> CsvImportPreviewLines(ScheduleRunResult res, int total, int[][] baseBoard, int hardNow, int? brokenAfter = null)
     {
         var changed = 0;
         for (var i = 0; i < baseBoard.Length; i++)
             for (var j = 0; j < baseBoard[i].Length; j++)
                 if (i < res.Schedule.Length && j < res.Schedule[i].Length && res.Schedule[i][j] != baseBoard[i][j]) changed++;
         var notes = new List<string>();
-        if (CsvSkipNote(res, total) is { } skip) notes.Add(skip);
+        if (brokenAfter is { } line) notes.Add(CsvPartialImport.PromptText(line));
+        else if (CsvSkipNote(res, total) is { } skip) notes.Add(skip);
         notes.AddRange(CsvLostNotes(res, "取り込まない"));
         if (res.UnknownCells > 0) notes.Add($"読めない記号 {res.UnknownCells}セル（{string.Join("・", res.UnknownSymbols)}）は取り込まない");
         if (res.HeaderDateMismatches > 0) notes.Add($"見出しの日付が今の期間と{res.HeaderDateMismatches}列ズレている（列の位置で取り込む）");
