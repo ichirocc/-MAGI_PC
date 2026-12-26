@@ -332,6 +332,7 @@ SAC を切るしかない: Windows セキュリティ →「アプリとブラ�
 入っておらず、この症状で無言終了していた。同日以降に生成した setup.exe（run 33899674768 以降）を入れ直すこと。
 
 ## レビュー対応の記録
+- 2026-12-27（文書だけ、アプリは不変）: 業務ルールとデータ項目の写し（`docs/business-logic.md`・`docs/data-models.md`）を Android にそろえた（[magi7ichiro-fork Issue 585](https://github.com/ichirocc/magi7ichiro-fork/issues/585)）。もう無い部品とスイッチの説明を外し、画面の状態の一覧（Android の `UiState`）を 149 項目に直した。前の月の終わりから続く並びを見る案は、利用者が「作らない」と決めた（2026-12-27）。
 - 2026-12-26（測定だけ、アプリは不変）: 「3 回つくって選ぶ」（`MultiStart`、下の 2026-12-25）を C# で測った（[Issue 82](https://github.com/ichirocc/-MAGI_PC/issues/82)）。300 秒・30 組で 17 勝 13 敗、平均 −0.9%、p=0.46、必須は同じ＝Android の改善（12 勝 3 敗、−2.7%）は C# では確かめられなかった。悪くなった証拠も無いので、Android と同じ方式のまま。記録と道具は `windows/docs/measure/multi-start-300-2026-12-26/`。
 - 2026-12-26（作成が終わった知らせが、たまに出ない: 原因と直し、計算は不変）: [Issue 86](https://github.com/ichirocc/-MAGI_PC/issues/86)。作成のあと代行が手を当てると、代行は違反チェックを始めて終わる。その「実行中」を次の作成が始まったものと取り違えて、知らせを黙って取りやめていた（代行が何も当てない回だけ知らせが出た＝たまに出ない）。代行が始めたチェックの終わりまで待ち、取りやめるのは本当に次の作成が動いているときだけにした。件数も直したあとの数になる。`MagiViewModelAgentTest.AnnouncesTheEndAfterTheAgentAppliedItsMoves` が前景・バックグラウンドの両方で再現する（直す前は失敗）。
 - 2026-12-26（自動の検査の部品の版を固定、アプリは不変）: [Issue 86](https://github.com/ichirocc/-MAGI_PC/issues/86)。ワークフローの `uses:` 23 か所を「v4」のような大まかな版から commit SHA に変えた（Android 3.570.0 と同じ書き方）。SHA は直前の実行の記録にある、いま使っているものそのまま＝動きは変わらない。更新は `.github/dependabot.yml` が同じ大きな版の中だけ週 1 回プルリクエストで知らせる（大きな版の切り上げは挙動が変わりうるので、Android と違い、知らせも止めてある）。あわせて、Android アプリ用で元のコードが無く、一度も動いていない `release-build.yml` を消した。
