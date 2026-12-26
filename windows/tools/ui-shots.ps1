@@ -178,7 +178,7 @@ foreach ($page in "勤務表", "今月", "条件") {
         Write-Host "CONTRAST|system|window=$([Contrast]::Sys(5)) text=$([Contrast]::Sys(8)) highlight=$([Contrast]::Sys(13)) highlightText=$([Contrast]::Sys(14))"
         Expect-Contrast "$page の地が OS の色" ([double]$on[[Contrast]::Sys(5)] -ge 60)
         # 切っているときに広く使っていた色（紙色・白いカード・シフトの塗り）が残っていない。
-        $left = $before.Keys | Where-Object { $before[$_] -ge 0.5 -and $_ -notin [Contrast]::Sys(5), [Contrast]::Sys(8), [Contrast]::Sys(13), [Contrast]::Sys(14) -and [double]$on[$_] -ge 0.3 }
+        $left = $before.Keys | Where-Object { $before[$_] -ge 0.3 -and $_ -notin [Contrast]::Sys(5), [Contrast]::Sys(8), [Contrast]::Sys(13), [Contrast]::Sys(14) -and [double]$on[$_] -ge 0.2 }
         Expect-Contrast "$page に元の色が残らない（$($left -join ' ')）" (-not $left)
     } finally { $null = [Contrast]::Set($false); Start-Sleep 8 }
     Stop-IfDead "high contrast off"

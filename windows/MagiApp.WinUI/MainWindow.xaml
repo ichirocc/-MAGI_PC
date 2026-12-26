@@ -108,6 +108,12 @@
                             <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="{StaticResource SystemAccentColorDark1}" />
                             <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="{StaticResource SystemAccentColorDark2}" />
                         </ResourceDictionary>
+                        <!-- 無いと、ハイコントラストでも上の Light が使われる。 -->
+                        <ResourceDictionary x:Key="HighContrast">
+                            <StaticResource x:Key="ListViewItemBackgroundSelected" ResourceKey="MagiPrimaryBrush" />
+                            <StaticResource x:Key="ListViewItemBackgroundSelectedPointerOver" ResourceKey="MagiPrimaryBrush" />
+                            <StaticResource x:Key="ListViewItemBackgroundSelectedPressed" ResourceKey="MagiPrimaryBrush" />
+                        </ResourceDictionary>
                     </ResourceDictionary.ThemeDictionaries>
                 </ResourceDictionary>
             </ListView.Resources>
@@ -137,7 +143,7 @@
             </ListViewItem>
         </ListView>
 
-        <!-- 本文の地。色はコードで入れる（ハイコントラストでは塗らない）。 -->
+        <!-- 本文の地。色はコードで入れる。 -->
         <Grid x:Name="HostGround" Grid.Row="2" Grid.Column="1">
             <ContentControl x:Name="HostContent" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
         </Grid>

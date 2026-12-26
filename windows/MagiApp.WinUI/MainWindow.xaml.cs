@@ -246,17 +246,18 @@ public sealed partial class MainWindow : Window
         if (Nav.SelectedItem is ListViewItem { Tag: string tag } && tag != _currentTag) ShowTab(tag);
     }
 
-    /// <summary>選んだ画面の字は主色の上の色、ほかは控えめな字の色。ハイコントラストでは OS の色のまま。</summary>
+    /// <summary>選んだ画面の字は主色の上の色、ほかは控えめな字の色。ハイコントラストでは、選んでいない画面の字は OS に任せる（重ねた時の色が変わるため）。</summary>
     private void PaintNav()
     {
         foreach (var item in Nav.Items.OfType<ListViewItem>())
         {
             if (item.Content is not Panel panel) continue;
             var fg = (Brush)Application.Current.Resources[item.IsSelected ? "MagiOnPrimaryBrush" : "MagiOnSurfaceVariantBrush"];
+            var system = HighContrast.On && !item.IsSelected;
             foreach (var child in panel.Children)
             {
-                if (child is FontIcon icon) { if (HighContrast.On) icon.ClearValue(IconElement.ForegroundProperty); else icon.Foreground = fg; }
-                else if (child is TextBlock text) { if (HighContrast.On) text.ClearValue(TextBlock.ForegroundProperty); else text.Foreground = fg; }
+                if (child is FontIcon icon) { if (system) icon.ClearValue(IconElement.ForegroundProperty); else icon.Foreground = fg; }
+                else if (child is TextBlock text) { if (system) text.ClearValue(TextBlock.ForegroundProperty); else text.Foreground = fg; }
             }
         }
     }
