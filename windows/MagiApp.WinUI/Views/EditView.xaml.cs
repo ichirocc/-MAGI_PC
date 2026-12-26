@@ -68,6 +68,8 @@ public sealed partial class EditView : UserControl
     ///  <c>Ws1MoveShiftTo</c>/<c>Ws1MoveGroupTo</c> を呼び、その後の再描画で真の状態へ揃え直す。</summary>
     private readonly ObservableCollection<string> _shiftListItems = new();
     private readonly ObservableCollection<string> _groupListItems = new();
+    private readonly ObservableCollection<string> _staffListItems = new();
+    private int _staffDragFromIndex = -1;
     private int _shiftDragFromIndex = -1;
     private int _groupDragFromIndex = -1;
     private IReadOnlyList<string> _constraintRowItems = System.Array.Empty<string>();
@@ -146,6 +148,7 @@ public sealed partial class EditView : UserControl
         //   ItemsSourceを差し替えるとドラッグ中の内部状態を壊しかねないため避ける）。
         ShiftListView.ItemsSource = _shiftListItems;
         GroupListView.ItemsSource = _groupListItems;
+        StaffListView.ItemsSource = _staffListItems;
         AttachPickPads();
         // 対象を選び直したら描き直す＝［追加する］［変更する］［削除］が押せる・押せないが、選んだその場で変わる。
         foreach (var combo in new[] { StaffCombo, GroupCombo, GroupRangeGroupCombo, MasterShiftCombo, MasterGroupCombo, MasterSkillGroupCombo, ConstraintFamilyCombo, ConstraintRowCombo })
@@ -542,6 +545,136 @@ public sealed partial class EditView : UserControl
         _vm.Ws1MoveGroupTo(from, to);
     }
 
+    private void OnStaffListDragItemsStarting(object sender, DragItemsStartingEventArgs e)
+    {
+        var item = e.Items.Count > 0 ? e.Items[0] as string : null;
+        _staffDragFromIndex = item is null ? -1 : _staffListItems.IndexOf(item);
+    }
+
+    private void OnStaffListDragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
+    {
+        var from = _staffDragFromIndex;
+        _staffDragFromIndex = -1;
+        if (from < 0) return;
+        var item = args.Items.Count > 0 ? args.Items[0] as string : null;
+        var to = item is null ? -1 : _staffListItems.IndexOf(item);
+        if (to < 0 || to == from) return;
+        _vm.Ws1MoveStaffTo(from, to);
+        // 右の入力欄は、位置でなく同じ職員を指し続ける。
+        StaffCombo.SelectedIndex = CellSheetLogic.IndexAfterMove(StaffCombo.SelectedIndex, from, to);
+    }
+
+    /// <summary>1 行に 1 件ずつ入れてまとめて追加するダイアログ（Kotlin <c>BulkAddDialog</c>）。<paramref name="groups"/> を渡すと入れる先のグループも選ぶ。</summary>
+    private async Task<(IReadOnlyList<string> Lines, int Group)?> AskBulkAddAsync(string title, string hint, IReadOnlyList<string>? groups)
+    {
+        var box = new TextBox { AcceptsReturn = true, MinHeight = 160, MaxHeight = 320, Header = "1行に1件" };
+        var combo = groups is null ? null : new ComboBox { Header = "既定のグループ", ItemsSource = groups, SelectedIndex = groups.Count > 0 ? 0 : -1 };
+        var count = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(new TextBlock { Text = hint, TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(box);
+        if (combo is not null) panel.Children.Add(combo);
+        panel.Children.Add(count);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot, Title = title, Content = panel, PrimaryButtonText = "追加する", CloseButtonText = "追加しない",
+            DefaultButton = ContentDialogButton.None, IsPrimaryButtonEnabled = false,
+        };
+        void Refresh()
+        {
+            var n = CellSheetLogic.BulkLines(box.Text).Count;
+            count.Text = $"追加: {n}件";
+            dialog.IsPrimaryButtonEnabled = n > 0 && (combo is null || combo.SelectedIndex >= 0);
+        }
+        box.TextChanged += (_, _) => Refresh();
+        if (combo is not null) combo.SelectionChanged += (_, _) => Refresh();
+        Refresh();
+        return await dialog.ShowAsync() == ContentDialogResult.Primary ? (CellSheetLogic.BulkLines(box.Text), combo?.SelectedIndex ?? 0) : null;
+    }
+
+    private async void OnAddStaffBulkClick(object sender, RoutedEventArgs e)
+    {
+        if (await AskBulkAddAsync("職員をまとめて追加", "名前を改行で区切って入れます。全員を下のグループに追加します（後で1人ずつ変えられます）。", _vm.GroupLabels()) is { } r)
+            _vm.Ws1AddStaffBulk(r.Lines, r.Group);
+    }
+
+    private async void OnAddShiftsBulkClick(object sender, RoutedEventArgs e)
+    {
+        if (await AskBulkAddAsync("シフトをまとめて追加", "記号を改行で区切って入れます（例: 休 / Dﾃ / A4）。記号がそのまま名前になります。", null) is { } r)
+            _vm.Ws1AddShiftsBulk(r.Lines);
+    }
+
+    /// <summary>希望の一括操作（Kotlin <c>WishBulkSheet</c>）: 曜日か期間全体 × 全職員か 1 人へ、希望をまとめて入れる・消す。</summary>
+    private async void OnWishBulkClick(object sender, RoutedEventArgs e)
+    {
+        var ui = _vm.Ui;
+        if (!ui.Loaded || ui.Running) return;
+        var when = new ComboBox { Header = "いつ", ItemsSource = WishBulk.Weekdays.Select(w => $"{w}曜日").Append("期間全体").ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var who = new ComboBox { Header = "誰に", ItemsSource = ui.StaffNames.Prepend("全職員").ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var shift = new ComboBox { Header = "希望シフト", ItemsSource = ui.ShiftSymbols.ToList(), PlaceholderText = "選んでください", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var range = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        var note = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        var panel = new StackPanel { Spacing = 12 };
+        foreach (var part in new UIElement[] { when, range, who, shift, note }) panel.Children.Add(part);
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "希望シフトをまとめて入れる・消す", Content = panel, SecondaryButtonText = "希望なしにする", CloseButtonText = "やめる", DefaultButton = ContentDialogButton.None };
+        int? Weekday() => when.SelectedIndex < WishBulk.Weekdays.Count ? when.SelectedIndex : null;
+        int? Staff() => who.SelectedIndex > 0 ? who.SelectedIndex - 1 : null;
+        IReadOnlyList<int> Days() => WishBulk.TargetDays(ui.StartDate, ui.Days, Weekday());
+        void Refresh()
+        {
+            var days = Days();
+            var k = shift.SelectedIndex;
+            var eligible = k < 0 ? 0 : Enumerable.Range(0, ui.StaffNames.Count).Count(i => _vm.AllowedShiftsFor(i).Contains(k));
+            var n = k < 0 ? 0 : days.Count * (Staff() is null ? eligible : 1);
+            range.Text = WishBulk.RangeLine(ui.StartDate, days, Weekday() is null);
+            note.Text = k < 0 ? "" : Staff() is not { } s ? WishBulk.EligibleLine(eligible, ui.StaffNames.Count, days.Count)
+                : _vm.AllowedShiftsFor(s).Contains(k) ? "" : "この職員が担当できないシフトです。";
+            dialog.PrimaryButtonText = $"入れる（{n}件）";
+            dialog.IsPrimaryButtonEnabled = n > 0;
+        }
+        foreach (var c in new[] { when, who, shift }) c.SelectionChanged += (_, _) => Refresh();
+        Refresh();
+        var result = await dialog.ShowAsync();
+        var (target, targetDays) = (Staff(), Days());
+        if (result == ContentDialogResult.Primary)
+        {
+            MarkConditionEdited();
+            _vm.SetWishesForDays(target, targetDays, shift.SelectedIndex);
+        }
+        else if (result == ContentDialogResult.Secondary)
+        {
+            var count = WishBulk.ClearCount(ui.Wishes, target, targetDays, Weekday() is null);
+            if (count > 0 && !await ConfirmAsync($"{count}件の希望を消しますか？",
+                    WishBulk.ClearConfirmText(ui.StartDate, target is { } t ? ui.StaffNames[t] : null, targetDays, Weekday()), "希望を消す", "消さない"))
+                return;
+            MarkConditionEdited();
+            if (count > 0 && target is null && Weekday() is null) _vm.ClearAllWishes();
+            else _vm.ClearWishesForDays(target, targetDays);
+        }
+    }
+
+    /// <summary>選んだ日のうち、いまの職員の拡張希望に入っている日（1 始まり）。</summary>
+    private List<int> SelectedExtWishDays()
+    {
+        var i = WishStaffCombo.SelectedIndex;
+        return _vm.ExtWishViews().Where(v => v.I == i).SelectMany(v => v.Days).Where(_wishSelectedDays.Contains).Distinct().OrderBy(d => d).ToList();
+    }
+
+    private async void OnClearExtWishDaysClick(object sender, RoutedEventArgs e)
+    {
+        var i = WishStaffCombo.SelectedIndex;
+        var days = SelectedExtWishDays().Select(d => d - 1).ToList();
+        if (i < 0 || days.Count == 0) return;
+        var ui = _vm.Ui;
+        if (!await ConfirmAsync("選択した日の拡張希望を消しますか？",
+                $"{ui.StaffNames[i]}の{string.Join("・", days.Select(j => DayText.Short(ui.StartDate, j)))}を拡張希望から外します。元に戻すで復元できます。", "拡張希望を消す", "消さない"))
+            return;
+        if (WishStaffCombo.SelectedIndex != i) return;
+        MarkConditionEdited();
+        _vm.RemoveExtWishDays(i, days);
+        _wishSelectedDays.Clear();
+    }
+
     private void RenderWish(UiState ui, bool editable)
     {
         var wishKey = _wishPick.Key;
@@ -549,6 +682,7 @@ public sealed partial class EditView : UserControl
         if (_wishPick.Key != wishKey) _extWishSel.Clear();
         SyncItems(WishShiftCombo, ui.ShiftSymbols, ref _wishShiftItems);
         SetWishButton.IsEnabled = editable;
+        WishBulkButton.IsEnabled = editable;
 
         RenderWishCalendar(ui, editable);
 
@@ -654,6 +788,10 @@ public sealed partial class EditView : UserControl
         ExtWishRemainTextBlock.Visibility = remain is null ? Visibility.Collapsed : Visibility.Visible;
         AddExtWishButton.Content = CellSheetLogic.ExtWishApplyButton(_wishSelectedDays.Count);
         AddExtWishButton.IsEnabled = editable && _extWishSel.Count > 0;
+        var extDays = SelectedExtWishDays().Count;
+        ClearExtWishDaysButton.Visibility = extDays > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ClearExtWishDaysButton.Content = $"選択した日の拡張希望を消す（{extDays}日）";
+        ClearExtWishDaysButton.IsEnabled = editable;
     }
 
     private void OnAddExtWishClick(object sender, RoutedEventArgs e)
@@ -1317,7 +1455,9 @@ public sealed partial class EditView : UserControl
         else AddStaffButton.ClearValue(StyleProperty);
 
         var staffRows = names.Select((n, i) => i < symbols.Count && symbols[i].Length > 0 ? $"{i + 1}. {n}（{symbols[i]}）" : $"{i + 1}. {n}").ToList();
-        if (StaffListView.ItemsSource is not List<string> shownRows || !shownRows.SequenceEqual(staffRows)) StaffListView.ItemsSource = staffRows;
+        SyncReorderList(_staffListItems, staffRows);
+        StaffListView.CanDragItems = editable;
+        AddStaffBulkButton.IsEnabled = editable;
 
         // 職員セレクタ。中身が変わったときだけ作り直して、選択中の行を保つ。
         var staffItems = names
@@ -1429,12 +1569,24 @@ public sealed partial class EditView : UserControl
 
         GroupRangeListHost.Children.Clear();
         var rows = _vm.GroupRangeSummary();
+        var shownGroup = -1;
         foreach (var v in rows.Take(MaxOverrideRows))
         {
+            if (v.G != shownGroup)
+            {
+                shownGroup = v.G;
+                var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+                head.Children.Add(new TextBlock { Text = $"適用中：{v.GroupName}", FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+                var all = new Button { Content = "すべて解除する", FontSize = 14, IsEnabled = editable, Foreground = BrushOf("MagiErrorBrush") };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(all, $"{v.GroupName}の上下限をすべて解除する");
+                all.Click += (_, _) => _vm.ClearGroupRangeSection(v.G);
+                head.Children.Add(all);
+                GroupRangeListHost.Children.Add(head);
+            }
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             row.Children.Add(new TextBlock
             {
-                Text = $"{v.GroupName} {v.Kigou}: 下限{DashIfBlank(v.Lo)}〜上限{DashIfBlank(v.Hi)}（{v.Shared}/{v.Members}名が共有）",
+                Text = $"{v.Kigou}: 下限{DashIfBlank(v.Lo)}〜上限{DashIfBlank(v.Hi)}（{v.Shared}/{v.Members}名が共有）",
                 FontSize = 14, VerticalAlignment = VerticalAlignment.Center,
             });
             var clear = new Button { Content = "解除", FontSize = 14, IsEnabled = editable };
@@ -1635,7 +1787,7 @@ public sealed partial class EditView : UserControl
         if (!_syncingFromModel && list.SelectedIndex >= 0 && list.SelectedIndex < target.Items.Count) target.SelectedIndex = list.SelectedIndex;
     }
 
-    private void OnStaffListSelectionChanged(object sender, SelectionChangedEventArgs e) => PickFromList(StaffListView, StaffCombo);
+    private void OnStaffListSelectionChanged(object sender, SelectionChangedEventArgs e) { if (_staffDragFromIndex < 0) PickFromList(StaffListView, StaffCombo); }
     private void OnShiftListSelectionChanged(object sender, SelectionChangedEventArgs e) { if (_shiftDragFromIndex < 0) PickFromList(ShiftListView, MasterShiftCombo); }
     private void OnGroupListSelectionChanged(object sender, SelectionChangedEventArgs e) { if (_groupDragFromIndex < 0) PickFromList(GroupListView, MasterGroupCombo); }
 
@@ -1734,6 +1886,7 @@ public sealed partial class EditView : UserControl
         SyncMasterShiftFields();
         var hasShift = MasterShiftCombo.SelectedIndex >= 0;
         AddMasterShiftButton.IsEnabled = editable;
+        AddShiftsBulkButton.IsEnabled = editable;
         EditMasterShiftButton.IsEnabled = editable && hasShift;
         RemoveMasterShiftButton.IsEnabled = editable && hasShift;
         MasterShiftRestToggle.IsEnabled = editable;

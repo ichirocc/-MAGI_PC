@@ -133,6 +133,7 @@
                             <StackPanel Spacing="20">
                                 <StackPanel Style="{StaticResource MagiCardStackStyle}">
                                     <TextBlock x:Name="WishApplyHint" Text="カレンダーで日を選ぶと、ここで希望シフトを選べます。" Style="{StaticResource MagiBodyMediumTextStyle}" Foreground="{StaticResource MagiOnSurfaceVariantBrush}" TextWrapping="Wrap" />
+                                    <Button x:Name="WishBulkButton" Content="曜日や全職員でまとめて入れる・消す" Click="OnWishBulkClick" />
                                     <!-- [phase9 #14] 適用パネル（Kotlin原本 WishApplyPanel/ShiftButtonGrid）: 担当可能シフトを色つき大ボタン、担当外は「その他」で開く。 -->
                                     <StackPanel x:Name="WishApplyPanel" Spacing="6" Visibility="Collapsed">
                                         <TextBlock x:Name="WishApplySummaryText" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap" />
@@ -150,6 +151,7 @@
                                         <StackPanel x:Name="ExtWishShiftHost" Spacing="6" />
                                         <TextBlock x:Name="ExtWishRemainTextBlock" Style="{StaticResource MagiBodyMediumTextStyle}" FontWeight="SemiBold" TextWrapping="Wrap" Visibility="Collapsed" />
                                         <Button x:Name="AddExtWishButton" Content="選んだシフト以外にする" Click="OnAddExtWishClick" />
+                                        <Button x:Name="ClearExtWishDaysButton" Foreground="{StaticResource MagiErrorBrush}" Visibility="Collapsed" Click="OnClearExtWishDaysClick" />
                                         <TextBlock x:Name="ExtWishErrorText" Style="{StaticResource MagiBodySmallTextStyle}" Foreground="{StaticResource MagiErrorBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
                                     </StackPanel>
                                 </StackPanel>
@@ -241,7 +243,10 @@
                     <StackPanel x:Name="StaffPane" Spacing="20" Visibility="Collapsed">
                         <controls:ResponsiveColumns MinColumnWidth="420">
                             <StackPanel Style="{StaticResource MagiCardStackStyle}">
-                                <ListView x:Name="StaffListView" SelectionMode="Single" AutomationProperties.Name="職員の一覧" SelectionChanged="OnStaffListSelectionChanged" />
+                                <TextBlock Text="行を押すと右で変えられます。行をつかんで上下に動かすと、並びが変わります。" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap" />
+                                <ListView x:Name="StaffListView" SelectionMode="Single" AutomationProperties.Name="職員の一覧" IsItemClickEnabled="False"
+                                          CanDragItems="True" CanReorderItems="True" AllowDrop="True"
+                                          SelectionChanged="OnStaffListSelectionChanged" DragItemsStarting="OnStaffListDragItemsStarting" DragItemsCompleted="OnStaffListDragItemsCompleted" />
                             </StackPanel>
                             <StackPanel Style="{StaticResource MagiCardStackStyle}">
                                 <TextBlock Text="左の一覧で職員を押すと、ここで変えられます。追加は、名前と所属を入れてから。" Style="{StaticResource MagiBodyMediumTextStyle}" Foreground="{StaticResource MagiOnSurfaceVariantBrush}" TextWrapping="Wrap" />
@@ -260,6 +265,7 @@
                                     <Button x:Name="RemoveStaffButton" Content="削除" Click="OnRemoveStaffClick" />
                                 </StackPanel>
 
+                                <Button x:Name="AddStaffBulkButton" Content="職員をまとめて追加する" Click="OnAddStaffBulkClick" />
                                 <TextBlock x:Name="StaffHintText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
                             </StackPanel>
                         </controls:ResponsiveColumns>
@@ -378,6 +384,7 @@
                                     <Button x:Name="EditMasterShiftButton" Content="変更する" Click="OnEditMasterShiftClick" />
                                     <Button x:Name="RemoveMasterShiftButton" Content="削除" Click="OnRemoveMasterShiftClick" />
                                 </StackPanel>
+                                <Button x:Name="AddShiftsBulkButton" Content="シフトをまとめて追加する" Click="OnAddShiftsBulkClick" />
                                 <TextBlock x:Name="MasterShiftHintText" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
                             </StackPanel>
                         </controls:ResponsiveColumns>

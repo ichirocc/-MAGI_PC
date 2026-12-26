@@ -245,6 +245,44 @@ public sealed partial class MagiViewModel
         ApplyStructure(Ws1Ops.AddStaff(st, sched, name.Trim(), groupIdx));
     }
 
+    /// <summary>職員をまとめて追加する。反映は 1 回＝1 回の「元に戻す」で全員ぶん戻る。</summary>
+    public void Ws1AddStaffBulk(IReadOnlyList<string> names, int groupIdx)
+    {
+        var st = _state;
+        var sched = _currentSchedule;
+        if (st is null || sched is null) return;
+        var list = names.Select(n => n.Trim()).Where(n => n.Length > 0).ToList();
+        if (list.Count == 0) return;
+        var r = new Ws1Result(st, sched);
+        foreach (var n in list) r = Ws1Ops.AddStaff(r.State, r.Schedule, n, groupIdx);
+        LogOp("I", $"職員一括追加: {list.Count}名 / グループ[{groupIdx}]");
+        ApplyStructure(r);
+    }
+
+    /// <summary>シフトをまとめて追加する（記号がそのまま名称）。すでにある記号と、同じ入力の中の重複は飛ばし、1 回だけ知らせる。</summary>
+    public void Ws1AddShiftsBulk(IReadOnlyList<string> kigous)
+    {
+        var st0 = _state;
+        if (st0 is null) return;
+        var st = st0;
+        var skipped = new List<string>();
+        foreach (var kg in kigous.Select(k => k.Trim()).Where(k => k.Length > 0))
+        {
+            if (Ws1Ops.SymbolCollides(st.Shifts.Select(x => x.Kigou).ToList(), kg)) { skipped.Add(kg); continue; }
+            st = Ws1Ops.AddShift(st, kg, kg, "", "");
+        }
+        var added = st.Shifts.Count - st0.Shifts.Count;
+        var skipNote = $"記号「{string.Join("・", skipped)}」はすでにあるため追加しませんでした";
+        if (added == 0)
+        {
+            if (skipped.Count > 0) Notify($"{skipNote}（別の記号にすると追加できます）", "W");
+            return;
+        }
+        LogOp("I", $"シフト一括追加: {added}件");
+        if (skipped.Count == 0) ApplyStructure(st);
+        else ApplyStructureWithMessage(st, $"シフトを{added}件追加しました。{skipNote}");
+    }
+
     public void Ws1ResizeDays(int newT)
     {
         var st = _state;
@@ -532,6 +570,22 @@ public sealed partial class MagiViewModel
         var r = Ws1Ops.MoveStaff(st, sched, i, dir);
         if (ReferenceEquals(r.State, st)) return;
         LogOp("I", $"職員の並び替え: {OpNm(i)} を{(dir < 0 ? "上" : "下")}へ");
+        ApplyStructure(r);
+    }
+
+    /// <summary>職員を任意位置へ移動。<see cref="Ws1MoveShiftTo"/> と同じ形（反映・記録・元に戻すは 1 回）。</summary>
+    public void Ws1MoveStaffTo(int from, int to)
+    {
+        var st0 = _state;
+        var sched0 = _currentSchedule;
+        if (st0 is null || sched0 is null) return;
+        if (from == to || from < 0 || from >= st0.StaffList.Count || to < 0 || to >= st0.StaffList.Count) return;
+        var name = OpNm(from);
+        int dir = to > from ? 1 : -1;
+        var r = Ws1Ops.MoveStaff(st0, sched0, from, dir);
+        int pos = from + dir;
+        while (pos != to) { r = Ws1Ops.MoveStaff(r.State, r.Schedule, pos, dir); pos += dir; }
+        LogOp("I", $"職員の並び替え: {name} を{from + 1}→{to + 1}番目へ");
         ApplyStructure(r);
     }
 

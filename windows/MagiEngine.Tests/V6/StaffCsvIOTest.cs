@@ -143,7 +143,7 @@ public class StaffCsvIOTest
 
     /// <summary>[Android CsvRoundTripTest 同期] 職員一覧の取込は、別形式のコンポーネントCSVを見出しで見分けて断る
     /// （<see cref="StaffCsvIO.ParseUpsert"/> は未知の氏名を足すので、見出し・種別タグが職員として入る）。
-    /// C# にシフト色CSVの書出しは無いので、その見出しは Kotlin の <c>ShiftColorsCsvIO.build</c> と同じ文字列で確かめる。</summary>
+    /// 各 CSV の書き出しを読ませて、種類を言い当てるかを見る。</summary>
     [Fact]
     public void StaffImportRecognisesOtherComponentHeaders()
     {

@@ -170,10 +170,12 @@ public sealed partial class SettingsView : UserControl
             ImportStaffCsvButton.IsEnabled = !ui.Running;
             ImportWishesCsvButton.IsEnabled = !ui.Running;
             ImportConstraintsCsvButton.IsEnabled = !ui.Running;
+            ImportShiftColorsCsvButton.IsEnabled = !ui.Running;
             ImportRosterButton.IsEnabled = !ui.Running;
             ExportStaffCsvButton.IsEnabled = ui.Loaded && !ui.Running;
             ExportWishesCsvButton.IsEnabled = ui.Loaded && !ui.Running;
             ExportConstraintsCsvButton.IsEnabled = ui.Loaded && !ui.Running;
+            ExportShiftColorsCsvButton.IsEnabled = ui.Loaded && !ui.Running;
             ExportLogsButton.IsEnabled = ui.Loaded && !ui.Running;
             ExportLogsJsonButton.IsEnabled = ui.Loaded && !ui.Running;
 
@@ -626,6 +628,10 @@ public sealed partial class SettingsView : UserControl
     private async void OnImportStaffCsvClick(object sender, RoutedEventArgs e) => await ImportCsvVariantAsync(_vm.ImportStaffCsv, "職員一覧CSV");
     private async void OnImportWishesCsvClick(object sender, RoutedEventArgs e) => await ImportCsvVariantAsync(_vm.ImportWishesCsv, "希望シフトCSV");
     private async void OnImportConstraintsCsvClick(object sender, RoutedEventArgs e) => await ImportCsvVariantAsync(_vm.ImportConstraintsCsv, "各制約CSV");
+
+    private async void OnImportShiftColorsCsvClick(object sender, RoutedEventArgs e) => await ImportCsvVariantAsync(_vm.ImportShiftColorsCsv, "シフト色CSV");
+    private async void OnExportShiftColorsCsvClick(object sender, RoutedEventArgs e) =>
+        await ExportCsvVariantAsync(_vm.ExportShiftColorsCsv(), "シフト色CSV", ".csv", "magi_shift_colors");
 
     private async void OnExportStaffCsvClick(object sender, RoutedEventArgs e) =>
         await ExportCsvVariantAsync(_vm.ExportStaffCsv(), "職員一覧CSV", ".csv", "magi_staff");
