@@ -110,8 +110,9 @@ public sealed partial class AnalysisView : UserControl
             RenderLocations(ui);
             RenderHardCauses(ui);
             RenderFix(ui);
+            RenderRestCap(ui);
         }
-        else foreach (var sec in new UIElement[] { TriageSection, LocationsSection, HardCauseSection, FixSection }) sec.Visibility = Visibility.Collapsed;
+        else foreach (var sec in new UIElement[] { TriageSection, LocationsSection, HardCauseSection, FixSection, RestCapSection }) sec.Visibility = Visibility.Collapsed;
 
         var idle = ui.Loaded && !ui.Running;
         if (idle) RenderIssues(ui); else IssuesSection.Visibility = Visibility.Collapsed;
@@ -281,6 +282,43 @@ public sealed partial class AnalysisView : UserControl
             FixList.Children.Add(BodyText(ui.FixSearched ? FixOutcomeText.NoFixSuggestionText : FixOutcomeText.FixNotSearchedText, dim: true));
         }
         else if (!ui.FixSearching) FixList.Children.Add(BodyText(CellSheetLogic.ApplyUndoNote, dim: true));
+    }
+
+    /// <summary>「休の上限を増やすと良くなる日」（Kotlin <c>RestCapCard</c>）。試せる日が無い・CP-SAT が使えないときは節ごと隠す。</summary>
+    private void RenderRestCap(UiState ui)
+    {
+        var days = _vm.RestCapDays();
+        var rest = _vm.RestShift();
+        RestCapSection.Visibility = days.Count > 0 && rest is not null ? Visibility.Visible : Visibility.Collapsed;
+        if (days.Count == 0 || rest is null) return;
+        var v = _vm.RestCapViewNow();
+        RestCapTitle.Text = RestCapText.Title;
+        RestCapFooter.Text = RestCapText.Footer;
+        RestCapButton.Content = ui.RestCapBusy ? RestCapText.Stop : v is null ? RestCapText.Start : RestCapText.Retry;
+        RestCapList.Children.Clear();
+        if (v is null) { RestCapList.Children.Add(BodyText(RestCapText.Intro(days.Count), dim: true)); return; }
+        if (v.Stale) { RestCapList.Children.Add(BodyText(RestCapText.StaleText, dim: true)); return; }
+        if (v.Running) RestCapList.Children.Add(BodyText(RestCapText.Progress(v), dim: true));
+        if (v.Failed) RestCapList.Children.Add(BodyText(RestCapText.FailedText));
+        foreach (var r in v.Rows.Where(r => r.Helps))
+        {
+            var row = new StackPanel { Spacing = 4 };
+            row.Children.Add(BodyText(RestCapText.RowHead(r, ui.StartDate), semiBold: true));
+            row.Children.Add(BodyText(RestCapText.RowPeople(r)));
+            if (_goLanding is { } go)
+            {
+                var edit = new Button { Content = RestCapText.Edit, MinHeight = 48, HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)Application.Current.Resources["MagiOutlinedButtonStyle"] };
+                edit.Click += (_, _) => go(new EditLanding(0, null, NeedShift: rest, Day: r.Day), RestCapText.Title);
+                row.Children.Add(edit);
+            }
+            RestCapList.Children.Add(new Border { Background = BrushOf("MagiSurfaceLowBrush"), CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"], Padding = new Thickness(14), Child = row });
+        }
+        if (RestCapText.Summary(v, ui.StartDate) is { } line) RestCapList.Children.Add(BodyText(line, dim: true));
+    }
+
+    private void OnRestCapClick(object sender, RoutedEventArgs e)
+    {
+        if (_vm.Ui.RestCapBusy) _vm.CancelRestCapTrial(); else _vm.StartRestCapTrial();
     }
 
     /// <summary>① サマリー。読込済みなら常に出す（0件でも「0件」に意味がある）。</summary>

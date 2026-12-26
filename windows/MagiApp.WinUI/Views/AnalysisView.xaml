@@ -53,11 +53,21 @@
                     <Button x:Name="IssuesGoEditButton" Content="設定・希望を編集する" HorizontalAlignment="Left" Click="OnIssuesGoEditClick" />
                 </StackPanel>
             </StackPanel>
+            <StackPanel Spacing="16">
             <StackPanel x:Name="FixSection" Style="{StaticResource MagiCardStackStyle}">
                 <TextBlock Text="直し方を探す" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" />
                 <Button x:Name="FixSearchButton" Content="直し方を探す" Click="OnFixSearchClick" HorizontalAlignment="Stretch" MinHeight="48" Style="{StaticResource MagiOutlinedButtonStyle}" />
                 <TextBlock x:Name="FixSearchingText" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" Text="探しています…" />
                 <StackPanel x:Name="FixList" Spacing="10" />
+            </StackPanel>
+
+            <!-- 休の上限が 0 人の日を 1 日ずつ試す（Kotlin原本 RestCapCard、Issue 575）。設定は変えず、直すときは必要人数の画面へ送る。 -->
+            <StackPanel x:Name="RestCapSection" Style="{StaticResource MagiCardStackStyle}">
+                <TextBlock x:Name="RestCapTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" TextWrapping="Wrap" />
+                <StackPanel x:Name="RestCapList" Spacing="8" />
+                <Button x:Name="RestCapButton" Click="OnRestCapClick" HorizontalAlignment="Stretch" MinHeight="48" Style="{StaticResource MagiOutlinedButtonStyle}" />
+                <TextBlock x:Name="RestCapFooter" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
+            </StackPanel>
             </StackPanel>
         </controls:ResponsiveColumns>
 
