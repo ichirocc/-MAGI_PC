@@ -10,7 +10,7 @@ name: Native Parity Check
 # Kotlin との乖離は実機の番兵まで気づけなかった（速度が落ちるだけで結果は正しいので発覚しにくい）。
 # [3.524.0] --expect= の照合を族単位（MirrorKeys.all の19族）へ強化（旧: hard/soft の集約値2つのみ＝
 # 打ち消し合いや未発火の族のバグを見逃せた。経緯は docs/history/3.4xx.md）。
-# g++ のみで数十秒＝軽量なので SDK ジョブとは分離した専用ワークフローにする。
+# g++ のみで約 3 分＝軽量なので SDK ジョブとは分離した専用ワークフローにする。
 # [3.421.0] shared-handle-tsan ジョブ: runSharedHandleConcurrency（SaOptimizer.run が native
 # ハンドル1本を最大8並列ワーカーで叩く実運用と同じ形を再現する検査）のコメントは「TSAN でビルド
 # すれば書き込み競合を検出する」と主張していたが、CI はどこも -fsanitize=thread でビルドして
@@ -23,7 +23,7 @@ name: Native Parity Check
 on:
   workflow_dispatch:
   push:
-    # main に加えて作業ブランチでも走らせる（g++ のみ・数十秒＝SDK ジョブより桁違いに軽い）。
+    # main に加えて作業ブランチでも走らせる（g++ のみ・約 3 分＝SDK ジョブより桁違いに軽い）。
     # C++ を触った時点でパリティ崩れを検出できるようにする。
     branches:
       - main
@@ -67,6 +67,19 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # C# の検査が使う写し（Fixtures）だけが新しくなり、こちらが古いまま緑、を防ぐ（Android 3.653.0 で止まっていた）。
+      - name: Fixtures match the C# tests
+        shell: bash
+        run: |
+          n=0
+          for f in app/src/test/resources/*; do
+            x="windows/MagiEngine.Tests/Fixtures/$(basename "$f")"
+            [ -f "$x" ] || continue
+            cmp "$f" "$x" || { echo "::error::$f が $x と違います。app/src/main/cpp・tools/native・app/src/test/resources を Android からまとめて写してください"; exit 1; }
+            n=$((n + 1))
+          done
+          [ "$n" -ge 8 ] || { echo "::error::照らし合わせたファイルが $n 個しかありません"; exit 1; }
 
       - name: Build parity + bench harness
         shell: bash
