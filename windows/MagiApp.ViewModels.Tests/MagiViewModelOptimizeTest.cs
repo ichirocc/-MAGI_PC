@@ -156,6 +156,76 @@ public class MagiViewModelOptimizeTest : IDisposable
         Assert.Contains(vm.Ui.OpLog, l => l.Contains("最適化 完了"));
     }
 
+    private (MagiViewModel Vm, List<RunDoneNotice> Notices) VmWithNotices(FakeOptimizationService fake)
+    {
+        var vm = new MagiViewModel(fake) { DataDir = FreshTempDir(), _state = MinimalState.Build(), _currentSchedule = MinimalState.BuildSchedule() };
+        var notices = new List<RunDoneNotice>();
+        vm.RunFinished += n => { Assert.False(vm.Ui.Running); notices.Add(n); };
+        return (vm, notices);
+    }
+
+    private static FakeOptimizationService FakeReturning(int hard, int total) => new()
+    {
+        Result = (_, _) => new V6FinalPort.ActionResult(
+            Schedule: MinimalState.BuildSchedule(), Report: Report(hard, total), Phase: "test:Fake",
+            BusyDetail: new V6FinalPort.BusyDetail("Fake", "2名 x 7日", ""), Logs: Array.Empty<MirrorLog>()),
+    };
+
+    [Fact]
+    public async Task FinishedRun_AnnouncesOnceAfterRunningIsCleared()
+    {
+        var (vm, notices) = VmWithNotices(FakeReturning(0, 0));
+        vm.RunV6FullOptimizeThroughSheet();
+        await vm.LastRunOptimizeTask!;
+        await vm.LastRunDoneTask!;
+        var n = Assert.Single(notices);
+        Assert.Equal(CompletedText.NotifyDoneTitle, n.Title);
+        Assert.Equal("必須違反はありません", n.Lines[0]);
+    }
+
+    [Fact]
+    public async Task RunThatKeepsThePreviousSchedule_SaysSo()
+    {
+        var (vm, notices) = VmWithNotices(FakeReturning(9, 99));
+        vm.RunV6FullOptimizeThroughSheet();
+        await vm.LastRunOptimizeTask!;
+        await vm.LastRunDoneTask!;
+        Assert.Equal(CompletedText.NotifyKeptTitle, Assert.Single(notices).Title);
+    }
+
+    [Fact]
+    public async Task FailedRun_AnnouncesTheReasonWithoutTheExceptionName()
+    {
+        var (vm, notices) = VmWithNotices(new FakeOptimizationService { ThrowInstead = new InvalidOperationException("boom") });
+        vm.RunV6FullOptimizeThroughSheet();
+        await vm.LastRunOptimizeTask!;
+        await vm.LastRunDoneTask!;
+        var n = Assert.Single(notices);
+        Assert.Equal(CompletedText.NotifyFailedTitle, n.Title);
+        Assert.DoesNotContain("boom", string.Concat(n.Lines));
+    }
+
+    [Fact]
+    public async Task StoppedRun_AnnouncesNothing()
+    {
+        var (vm, notices) = VmWithNotices(new FakeOptimizationService { HangUntilCancelled = true });
+        vm.RunV6FullOptimizeThroughSheet();
+        vm.Stop();
+        try { await vm.LastRunOptimizeTask!; } catch (OperationCanceledException) { }
+        Assert.Null(vm.LastRunDoneTask);
+        Assert.Empty(notices);
+    }
+
+    [Fact]
+    public async Task FinishedBackgroundRun_AnnouncesOnce()
+    {
+        var (vm, notices) = VmWithNotices(FakeReturning(0, 0));
+        vm.RunInBackground();
+        await vm.LastRunInBackgroundTask!;
+        await vm.LastRunDoneTask!;
+        Assert.Equal(CompletedText.NotifyDoneTitle, Assert.Single(notices).Title);
+    }
+
     /// <summary>[Android 3.509.4/3.510.3 同期] 完了カード用の前後比較 <c>ChangeSummary</c> が入力/結果盤面の
     /// 差から正しく作られ、<c>Ui.RunSummary</c> へ反映されることを検証する。</summary>
     [Fact]

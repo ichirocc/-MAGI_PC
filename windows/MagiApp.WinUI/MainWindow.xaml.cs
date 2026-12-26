@@ -71,6 +71,7 @@ public sealed partial class MainWindow : Window
         {
             if (e.PropertyName is nameof(UiState.Running) or nameof(UiState.EngineRan) or nameof(UiState.BestHard) or nameof(UiState.CheckRev)) _vm.MaybeRunAgent();
         };
+        _vm.RunFinished += new RunDoneNotifier(this).Show;
         ShowTab("home");
         UpdateMessageBar();
         RenderShell();

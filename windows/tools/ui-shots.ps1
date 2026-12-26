@@ -9,14 +9,34 @@ if ($Scale -ne 100) { Write-Host "scale request: $([Win.Dpi]::SystemParametersIn
 $data = Join-Path $env:LOCALAPPDATA "Magi"
 New-Item -ItemType Directory -Force $data | Out-Null
 Copy-Item $State (Join-Path $data "magi_autosave.json") -Force
-$p = Start-Process $Exe -PassThru
+# ランナーは管理者で動き、管理者のアプリは Windows の通知を出せない。知らせを見る大きさだけ、ふだんの利用者と同じ権限（中）で起動する。
+$asUser = ""
+if ($Width -eq 1280) {
+    $probe = Join-Path $Out "whoami.exe"; Copy-Item "$env:windir\System32\whoami.exe" $probe -Force
+    $levelOf = { param($text) if ($text -match "S-1-16-8192") { "medium" } elseif ($text -match "S-1-16-12288") { "high" } else { "?" } }
+    $null = icacls $probe /setintegritylevel Medium
+    $byLabel = & $levelOf ((& $probe /groups) -join " ")
+    $txt = Join-Path $Out "whoami.txt"; runas /trustlevel:0x20000 "cmd /c whoami /groups > `"$txt`"" | Out-Null; Start-Sleep 4
+    $byRunas = & $levelOf ((Get-Content $txt -ErrorAction SilentlyContinue) -join " ")
+    Write-Host "integrity: label=$byLabel runas=$byRunas"
+    Remove-Item $probe, $txt -ErrorAction SilentlyContinue
+    $asUser = if ($byLabel -eq "medium") { "label" } elseif ($byRunas -eq "medium") { "runas" } else { "" }
+    if (-not $asUser) { Write-Host "::warning::ふだんの権限で起動できないので、Windows の通知は確かめられません" }
+}
+if ($asUser -eq "runas") {
+    runas /trustlevel:0x20000 "`"$Exe`"" | Out-Null; Start-Sleep 5
+    $p = Get-Process ([IO.Path]::GetFileNameWithoutExtension($Exe)) | Select-Object -First 1; $null = $p.Handle
+} else {
+    if ($asUser -eq "label") { $null = icacls $Exe /setintegritylevel Medium }
+    $p = Start-Process $Exe -PassThru
+}
 Start-Sleep 15
 $p.Refresh(); Write-Host "started: responding=$($p.Responding) cpu=$($p.CPU)"
 # 起動に失敗するとエラーの窓だけが残り、プロセスは動いたままになる。窓が出れば記録に「ウィンドウ表示」が残る。
 $startLog = Join-Path $data "startup_error.log"
 if (-not (Test-Path $startLog) -or -not ((Get-Content $startLog -Encoding UTF8 -Raw) -match "ウィンドウ表示")) { Get-Content $startLog -Encoding UTF8 -ErrorAction SilentlyContinue | Select-Object -Last 80 | Write-Host; Stop-Process -Id $p.Id -Force; throw "the app failed to start" }
 # 画面が固まると下の操作は戻ってこない。別プロセスで見張り、固まったら画面のスレッドの居場所を残して終わらせる。
-$watch = Start-Process powershell -PassThru -NoNewWindow -ArgumentList "-NoProfile", "-Command", "Start-Sleep 420; dotnet-stack report -p $($p.Id); Stop-Process -Id $($p.Id) -Force"
+$watch = Start-Process powershell -PassThru -NoNewWindow -ArgumentList "-NoProfile", "-Command", "Start-Sleep 900; dotnet-stack report -p $($p.Id); Stop-Process -Id $($p.Id) -Force"
 
 # 倍率を変えられないランナーでは、同じ広さ（画面 ÷ 倍率、タスクバー 48 を除く）の窓にして確かめる。
 if ($Scale -ne 100) {
@@ -148,6 +168,21 @@ function Invoke-Named([string]$name) {
     if (-not $el) { Write-Host "::warning::not found: $name"; return $false }
     $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 3
     return $true
+}
+
+# 作成が終わったときの知らせ: 窓を最小化して作成を終わらせ、知らせを出せたかを記録で見る（時間がかかるので 1 つの大きさだけ）。
+if ($Width -eq 1280 -and (Pick "勤務表")) {
+    $win = (Get-MainWindow)
+    if (((Invoke-Named "▶ 再作成する") -or (Invoke-Named "▶ 勤務表をつくる")) -and ((Invoke-Named "再作成") -or (Invoke-Named "勤務表をつくる"))) {
+        Start-Sleep 5; Stop-IfDead "running"; Dump "作成中（勤務表）"
+        $null = [Win.Dpi]::ShowWindow($mainHandle, 6)
+        $until = (Get-Date).AddSeconds(500); $said = $null
+        while (-not $said -and (Get-Date) -lt $until) { Start-Sleep 5; Stop-IfDead "running (minimized)"; $said = Get-Content $startLog -Encoding UTF8 | Select-String "作成の知らせ" }
+        Get-Content $startLog -Encoding UTF8 | Select-Object -Last 20 | ForEach-Object { Write-Host "NOTICE|$_" }
+        if (-not $said -or ($asUser -and -not ($said -match "出しました"))) { Write-Host "::error::作成が終わった知らせを出せていません"; $script:failed = $true }
+        Shot "71_notice"
+        $null = [Win.Dpi]::ShowWindow($mainHandle, 3); Start-Sleep 3; Stop-IfDead "restore"; Dump "作成のあと（窓を戻した）"
+    } else { Write-Host "::error::作成を始められません"; $script:failed = $true }
 }
 
 # まとめて入れるダイアログ（中身が出ること・閉じられること）。

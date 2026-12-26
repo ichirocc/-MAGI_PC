@@ -17,7 +17,7 @@ Android 版（`ichirocc/magi7ichiro-fork`、Kotlin/Compose）の Windows 11 ネ�
   こちらも回す（エンジンだけ回して赤を push した前科あり、2026-10-30）。
 - シェルの cwd は呼び出しごとに Android 側の repo へ戻る＝このリポジトリの操作は**絶対パス**で行う（相対パスで Android 側に
   誤コミットした前科あり）。
-- コミットは `main` に直接（作業ブランチ運用は Android 側だけ）。push 前に `tools/comment_ratio.py --staged` で追加コメントを 1 行ずつ判定する。
+- 変更は作業ブランチからプルリクエストで `main` に入れる（Android 側と同じ）。コミット前に `tools/comment_ratio.py --staged` で追加コメントを 1 行ずつ判定する。
 - インストーラー（Inno Setup）と MSIX は `windows-installer.yml`。公開 Release の署名必須化はリポジトリ変数 `REQUIRE_CODE_SIGNING=true` の opt-in
   （証明書は未導入）。
 
@@ -33,7 +33,7 @@ Android 版（`ichirocc/magi7ichiro-fork`、Kotlin/Compose）の Windows 11 ネ�
 ## 実行前に確認を取る操作／変えない決定
 - **HF77**: パラメータ・重み・データ値は業務担当者の明示数値指示＋1 件ずつ。重みの単一の真実は `MirrorKeys.WeightOf`（Android の
   `MirrorKeys.weights` と同値、3.727.14（high 25→50・c3mn 50→25）まで反映済み: groupViol 11000 > covU 10000 > c3n 9000 = c3w 9000 > pref 8000 = extWish 8000 > low 120 >
-  c1 90 = freeDay 90 > high 50 = allHands 50 > c3mn 25 > c3 15 > c41s 10 = c42s 10 = covO 10 > c41 9 = c42 9 > c3m 6 > fair 5 > c2 4 = apt 4 > weekly 2）。
+  c1 90 = freeDay 90 > high 50 = allHands 50 > c3mn 25 > c3 15 = gap 15 > c41s 10 = c42s 10 = covO 10 > c41 9 = c42 9 > c3m 6 > fair 5 > c2 4 = apt 4 > weekly 2）。
   採点だけは方式で切り替わる（`ObjectiveWeights`）: アプリの既定は「直す順番：優先順位」＝SOFT が T1 200／T2 20／T3 1・fair 50・c2 20・apt 20・covO 50（Android 3.727.40、fair は 3.727.80、c2・apt は 3.727.87、covO は 3.727.97、WinUI の起動時に設定。エンジン単体の既定とテストの基準は重みのまま）。表示（色・重なり）は `MirrorKeys` のまま。
 - Android の決定記録（D3〜D11・E5、ws8/ws9 等の実装不要）はこちらでも再提案しない。D8（外観は UD 固定）は Android では 2026-12-22 に解除。Windows も 2026-12-24 の利用者決定で Android と同じ紙色とティールの明 1 つにそろえる（`Styles/MagiTheme.xaml`）。
 - 公開済みバージョンのインストーラーは差し替えない（`windows-installer.yml` が同一タグ別コミットを失敗させる）。タグ `win-v*` の push と
