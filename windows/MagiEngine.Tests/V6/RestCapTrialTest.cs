@@ -13,7 +13,7 @@ public class RestCapTrialTest
         return st with
         {
             Shifts = new[] { new Shift("休", "休", "", restNeed2, ShiftRole.Rest), new Shift("A", "A", "", "") },
-            Groups = new[] { new Group("G", "G") }, Staff = new[] { new Staff("s0", 0), new Staff("s1", 0) },
+            Groups = new[] { new Group("G", "G") }, StaffList = new[] { new Staff("s0", 0), new Staff("s1", 0) },
             Use2Patterns = use2, GroupShift = new[] { new[] { 1, 1 } }, GroupShiftApt = Array.Empty<string[]>(),
             Schedule = new[] { new[] { 0, 1, 1, 1 }, new[] { 1, 1, 1, 1 } }, Wishes = new Dictionary<string, int>(), StaffRange = new Dictionary<string, MagiEngine.Model.Range>(),
             NeedDay1 = needDay1 ?? new Dictionary<string, string>(), NeedDay2 = needDay2,
