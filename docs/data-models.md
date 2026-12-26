@@ -2,7 +2,7 @@
 
 > **このファイルの役割**：エンティティ定義・項目名・型の**唯一の正解**。AI が存在しないフィールドを創作するのを防ぐ。ここに無い項目は「存在しない」とみなす。
 > **コード基準**：`app/src/main/java/com/magi/app/model/MagiState.kt`。Web 版の `state` オブジェクトと名前・意味が一致し、JSON が往復する。
-> **最終更新**：2026-12-16（3.727.156: `consAllHands`／`AllHandsRow` を追加）／2026-12-08（3.727.146: `consFreeDay`／`FreeDayRow` を追加）／2026-10-13（不変の職員 ID — `Staff.id` を追加。読込で欠け・重複・0 以下に振り、保存で書く。CSV は変えない。§4 に `staffIds`）。
+> **最終更新**：2026-12-27（§4 UiState を実装と照合し、件数を 88 → **149** へ。3.643.0 以降の 67 項目を追加、無くなった 6 項目を削除）／2026-12-16（3.727.156: `consAllHands`／`AllHandsRow` を追加）／2026-12-08（3.727.146: `consFreeDay`／`FreeDayRow` を追加）／2026-10-13（不変の職員 ID — `Staff.id` を追加。読込で欠け・重複・0 以下に振り、保存で書く。CSV は変えない。§4 に `staffIds`）。
 > 2026-09-25（画面層の精読 #2 — §4 UiState を `val` 宣言と再照合し、未記載だった 8 フィールド
 > `fixSearched`/`stalledHardFamilies`/`alternativeApplied` と希望の試算 5 種を追加、件数を 80 → **88** へ訂正）。
 > 2026-09-25（backlog#38 — `Staff.skillIdx` の既定を 0 → **-1（未所属）**、最初のスキル群を作るときは全員を -1 にしてから足す）。
@@ -117,25 +117,27 @@
 ## 4. UiState（画面表示用の派生状態）
 
 `data class UiState`（`ui/MagiUiState.kt`）。MagiState と `ViolationReport` から ViewModel が生成する**表示専用**の
-状態。**全88フィールド**（下記は全数。2026-09-25 に `MagiUiState.kt` の `val` 宣言と機械照合）。
+状態。**全149フィールド**（下記は全数。2026-12-27 に `MagiUiState.kt` の `val` 宣言と機械照合）。項目ごとの意味は `MagiUiState.kt` のコメントが正。
 
 **読込/履歴**（3）：`loaded`, `canUndo`, `canRedo`
 
 **規模**（5）：`staff`, `days`, `shifts`, `groups`, `use2`
 
-**最適化の状態**（13）：`running`, `hasResult`, `initHard`/`initSoft`(Long), `bestHard`/`bestSoft`(Long),
+**最適化の状態**（23）：`running`, `hasResult`, `initHard`/`initSoft`(Long), `bestHard`/`bestSoft`(Long),
 `totalViolations`, `weightedScore`(Double), `elapsedMs`, `checkRev`（表示中の検査結果の世代・3.502.0）,
 `engineRan`（エンジンがこの盤面に対して一度でも走ったか・3.475.0）,
-`keepScreenOn`（画面消灯防止の可否・3.568.0）, `runSummary`（直近の最適化の前後比較1行・3.509.4。盤面が変わる操作・元に戻す・読込で消える）
+`keepScreenOn`（画面消灯防止の可否・3.568.0）, `runSummary`（直近の最適化の前後比較1行・3.509.4。盤面が変わる操作・元に戻す・読込で消える）,
+`runDelta`・`initBreakdown`（作成前の違反の数と、前後の差）, `keptPrevious`・`preDraftNotice`（作成前の勤務表のほうが良かった）,
+`ranBeforeEdit`（作ったあとに手を入れたか）, `relaxedBoard`（設定を緩めて手順を当てた盤面か）, `stateKey`（設定の世代）,
+`draftStage`・`draftConfirm`（下書きづくり）, `bgRunning`（閉じている間の作成が走っている）
 
-**計算の設定**（12）：`workers`(既定=コア数を1..8でクランプ), `budgetSec`(=300), `v6Algorithm`(=AUTO),
-`softPolish`(=true), `nativeAccel`(=true), `nativeParity`(=true) と、**既定 OFF の調整トグル**
-`blockSwapC3nFilter` / `wideC3nBreak` / `combineExhaustPairs`（3.514.0） / `countChainPolish`（3.540.0） /
-`aptFairSoftTolerance`（3.535.0）、**既定 ON の調整トグル** `lnsAdaptive`（3.514.0/3.518.0）
-（意味と見直しの条件は [`algorithm_portfolio.md`](./algorithm_portfolio.md)。
-`adaptiveEscape` / `portfolioRoleParallelSa` は 3.409.21 で削除＝単体 A/B 中立）
+**計算の設定**（19）：`workers`(既定=コア数を1..8でクランプ), `budgetSec`(=300), `v6Algorithm`(=AUTO),
+`softPolish`(=true), `nativeAccel`(=true), `nativeParity`(=true), `searchStrength`（ふつう／じっくり。じっくりが 4 つの調整フラグを ON にする）,
+`objectiveMethod`（直す順番。既定は優先順位）, `aptFairToleranceUnguarded`, `ejectionChain`・`ejectionChainScope`・`ejectionChainSeconds`・`ejectionPipelineHardLeg`（玉突き）,
+`membraneCellLns`, `seesawRelink`, `floorShortStall`, `normalStallFraction`, `wishConflictFloorMode`, `equalizing`（回数をそろえる組み直しの実行中）
+（意味と見直しの条件は [`algorithm_portfolio.md`](./algorithm_portfolio.md)。軽い設定は保存しない）
 
-**違反の内訳と場所**（8）— **3つのキー空間**を混ぜないこと（§3 参照）：
+**違反の内訳と場所**（12）— **3つのキー空間**を混ぜないこと（§3 参照）：
 
 | フィールド | 型 | 意味 |
 |---|---|---|
@@ -146,43 +148,56 @@
 | `violationCellFamilies` | `"i,j"→List` | セルの**全**違反クラス（重み降順）。3.111.0 |
 | `countFamilies` | `"i,k"→List` | 回数キーの全クラス。3.353.0 |
 | `needFamilies` | `"k,j"→List` | 被覆キーの全クラス。3.370.0 |
+| `c1Shortages` | `List<C1Shortage>` | 期間の制約の不足の窓（帯と「変えられる日」の印） |
+| `zeroCapCells`／`zeroAllowCells` | `Set`／`Map` | 個人の上限 0 のシフトが入ったセル／上限 0 の日に残したセルと理由 |
+| `display` | `DisplaySnapshot?` | 印と一文の写し（検査結果の反映で作り直す） |
 | `distLocations` | `"weekly"→[[i,dev]]` / `"fair"→[[i,k,dev]]` | セル位置を持たない2族の偏り箇所（内訳パネル専用） |
 
 > `*Families` の3つは「重い違反（low 90 / covU 8000 等）が同じキーの軽い違反を隠す」問題への対処。
 > 先頭要素は対応する単一クラスマップと常に一致する。内訳→場所タップと E7 フィルタはこちらを読む。
 
-**表示素材**（13）：`schedule`, `liveSchedule`(計算中の最良盤面), `wishes`(`"i,j"→shiftIdx`),
+**表示素材**（17）：`schedule`, `liveSchedule`(計算中の最良盤面), `wishes`(`"i,j"→shiftIdx`),
 `staffNames`, `staffIds`（`staffNames` と同じ並びの `Staff.id`＝相談の対象を ID で引く）, `staffGroupSymbols`, `shiftSymbols`, `shiftColorHex`, `shiftTextHex`,
 `violationColorHex`（必須違反・空＝テーマ error / `shiftColors["__vio__"]` 由来）,
 `violationSoftColorHex`（要調整・`__vioSoft__` 由来）, `violationFamilyColorHex`（族別の個別色・`__vioFam_<fam>__` 由来）,
-`reviewMemos`（見直し候補メモ・セッション内のみ）
+`reviewMemos`（見直し候補メモ・セッション内のみ）, `consults`（相談中・セッション内のみ）,
+`manualPins`（手動固定のセル）, `extBanned`（拡張希望で禁止のシフト）, `csvSavedAt`（勤務表 CSV に保存した時刻）
 
-**編集/再構成**（5）：`constraintsEdited`, `structureEdited`, `editRev`, `prevBackupAvailable`,
-`saveState`（自動保存の状態・3.529.0）
+**編集/再構成**（10）：`constraintsEdited`, `structureEdited`, `editRev`, `prevBackupAvailable`,
+`saveState`（自動保存の状態・3.529.0）, `saveFailDialog`（保存の失敗の知らせ）,
+`extWishResult`（拡張希望の登録の結果）, `monthMovePrompt`（対象の月を移す前の確認）,
+`csvImportPrompt`・`csvImportPartial`（勤務表 CSV を反映する前の確認）
 
 > `editRev` は構造編集ごとに単調増加する。`structureEdited` は Boolean なので既に true だと `copy` が同値になり
 > StateFlow が emit せず、`currentSchedule == null` のときは `refreshCheck` も早期 return するため、
 > 編集画面が再構成されず「+/- で数字が変わらない」実機バグを生んでいた（3.185.0/3.189.0）。
 > `editRev` があると必ず distinct な UiState になる。
 
-**誘導/診断**（17）：`satisfaction`(%), `copilotHint`, `polishExhausted`, `impossibleWishCount`,
+**誘導/診断**（41）：`satisfaction`(%), `copilotHint`, `polishExhausted`, `impossibleWishCount`,
 `settingIssues`, `fixSuggestions`, `fixSearching`, `fixFocusName`,
 `fixSearched`（盤面全体の 1 手探索を今の盤面で終えたか＝未探索と「探して 0 件」を分ける）,
 `stalledHardFamilies`（直近の実行で長く改善せず採用盤面にも残った必須族・盤面を変えたら空）, `alternatives`,
 `alternativeApplied`（いま盤面に適用している他の案の添字・-1＝なし）,
 `coverageDiag`(covU/covO の原因診断), `forbiddenDiag`(禁止連続の壁・3.280.0),
 `c1Plateau`(窓の要件が直せなかった理由・3.322.0), `observedPinBlockedAttempts` と `pinTargets`
-（回数固定が却下した候補の**計測できた下限**と対象・3.326.0。3.727.170 から上限 0 の日の救済が断った手も数える）
+（回数固定が却下した候補の**計測できた下限**と対象・3.326.0。3.727.170 から上限 0 の日の救済が断った手も数える）,
+`fixDoneKey`／`fixFailedKey`／`fixCancelledKey`／`fixEmptyRepeatKey`／`fixTimedOut`（直し方の探索の終わり方。鍵は `FixFocus.key`）,
+`fixTiers`・`fixOutcome`・`appliedFix`・`chainPreview`（案の段・当てた結果・当てる前の一覧）, `topFixResolved`・`fixResolvedUnion`（案が解消する必須違反）,
+`sameResult`・`stopSummary`・`boundSummary`・`hardCauses`・`hardWishConflict`（どう終わったか・下限・必須違反の原因）,
+`preRunCheck`・`preRunRepeatHint`（作る前の確認）, `alternativesWorse`・`alternativeLines`（他の案のカード）,
+`agentAuto`・`agentRunning`・`agentRecord`・`agentCue`（作成のあとの代行）
 
 **希望の試算（S5）**（5）：`lockedWishKeys`（希望で固定したセルのキー＝試算できる希望）,
 `wishSelfConflicts`（希望どうしの衝突）, `wishTrialRev`（試算が終わるたびに進む）, `wishTrialBusy`（試算中の行 `"i,j"`・null＝なし）,
 `wishCancelOutcome`（直近の「希望を外して再作成する」の結果）
 
+**休の上限・設定を緩める試算**（5）：`restCapRev`, `restCapBusy`, `relaxFlow`, `relaxRev`, `relaxSearching`（S6 は 3.620.0 から新しくは出していない）
+
 **中断**（2）：`interruptedRun`, `interruptedInfo`
 
-**その他**（6）：`v6`(`V6PortReport?`), `message`, `messageIsError`(Snackbar を失敗色にするか), `opLog`(操作ログ), `logs`(診断ログ), `startDate`
+**その他**（7）：`v6`(`V6PortReport?`), `message`, `opNotice`（「元に戻す」付きの通知）, `messageIsError`(Snackbar を失敗色にするか), `opLog`(操作ログ), `logs`(診断ログ), `startDate`
 
-> **各グループに件数を書いてあるのは機械照合できるようにするため。** 合計 3+5+13+12+8+12+5+17+5+2+6 = **88** で
+> **各グループに件数を書いてあるのは機械照合できるようにするため。** 合計 3+5+23+19+12+17+10+41+5+5+2+7 = **149** で
 > `MagiUiState.kt` の `val` 宣言数と一致する。グループ本文の名前を数えて宣言側と突き合わせれば、
 > **フィールドが増減したのにここを直し忘れた**ことが件数のずれとして出る（実際、本文を書いた直後の照合で
 > 4グループとも数字が間違っていた）。件数を落とすと照合は無意味になるので、更新のたびに数字も直すこと。
