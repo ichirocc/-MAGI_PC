@@ -16,6 +16,7 @@ internal static class PanelCache
     /// <summary>前回と同じなら true（作り直さない）。違えば記録して false。</summary>
     public static bool Same(Panel panel, string sig)
     {
+        if (HighContrast.On) sig = $"{HighContrast.Window}{HighContrast.WindowText}|{sig}";
         var box = Last.GetOrCreateValue(panel);
         if (box.Value == sig) return true;
         box.Value = sig;

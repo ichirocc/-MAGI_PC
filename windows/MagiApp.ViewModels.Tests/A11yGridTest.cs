@@ -20,6 +20,29 @@ public class A11yGridTest
         Assert.Contains("希望未反映（希望=?）", A11y.CellDescription("a", "d", "日", 0, false, 2, "", false, null, false));
     }
 
+    /// <summary>テーマの全ブラシで、字（On…）と、その下に敷く地が、OS の決めた読める組になる。</summary>
+    [Fact]
+    public void HighContrastRoleOf_everyThemeBrush_textAndGroundArePaired()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "MagiApp.WinUI"))) dir = dir.Parent;
+        var xaml = File.ReadAllText(Path.Combine(dir!.FullName, "MagiApp.WinUI", "Styles", "MagiTheme.xaml"));
+        var keys = System.Text.RegularExpressions.Regex.Matches(xaml, "<SolidColorBrush x:Key=\"(Magi\\w+)Brush\" Color=\"\\{StaticResource (\\w+)\\}\"").ToList();
+        Assert.True(keys.Count >= 25);
+        foreach (var m in keys)
+        {
+            var name = m.Groups[1].Value;
+            Assert.Equal(name + "Color", m.Groups[2].Value);   // 切ったときに戻す元の色は、この名前で引く
+            if (!name.StartsWith("MagiOn", StringComparison.Ordinal)) continue;
+            var ground = "Magi" + name["MagiOn".Length..] + "Brush";
+            var want = A11y.HighContrastRoleOf(ground) == A11y.HighContrastRole.Highlight ? A11y.HighContrastRole.HighlightText : A11y.HighContrastRole.WindowText;
+            Assert.Equal(want, A11y.HighContrastRoleOf(name + "Brush"));
+            Assert.Contains(A11y.HighContrastRoleOf(ground), new[] { A11y.HighContrastRole.Window, A11y.HighContrastRole.Highlight });
+        }
+        foreach (var ink in new[] { "MagiErrorBrush", "MagiSecondaryBrush", "MagiTertiaryBrush", "MagiOutlineBrush", "MagiOutlineVariantBrush", "MagiWishPendingBrush", "MagiWishDoneBrush" })
+            Assert.Equal(A11y.HighContrastRole.WindowText, A11y.HighContrastRoleOf(ink));
+    }
+
     [Fact]
     public void MoveCell_clampsAtEdges_andStartsAtOrigin()
     {

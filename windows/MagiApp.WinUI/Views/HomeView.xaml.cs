@@ -666,7 +666,7 @@ public sealed partial class HomeView : UserControl
             }
         }
         _livePrev = cur;
-        LiveCaption.Text = $"状態遷移  赤枠＝今回変化 ({changed.Count})";
+        LiveCaption.Text = $"状態遷移  {(HighContrast.On ? "太い枠" : "赤枠")}＝今回変化 ({changed.Count})";
         var rest = BrushOf("MagiSurfaceVariantBrush");
         var err = BrushOf("MagiErrorBrush");
         // 形が同じなら既存のタイルの色と枠だけ書き換える（毎回 930 個を作り直すと途中経過がちらついていた）。
@@ -1472,7 +1472,7 @@ public sealed partial class HomeView : UserControl
             var tint = r.Ok == true ? BrushOf("MagiPrimaryBrush") : r.Ok == false ? BrushOf("MagiErrorBrush") : BrushOf("MagiOnSurfaceVariantBrush");
             var mark = new Grid { Width = 22, Height = 22, VerticalAlignment = VerticalAlignment.Top };
             mark.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 20, Height = 20, Stroke = tint, StrokeThickness = 2, Fill = r.Ok == true ? tint : null });
-            if (r.Ok == true) mark.Children.Add(new TextBlock { Text = "✓", FontSize = 12, Foreground = new SolidColorBrush(Colors.White), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            if (r.Ok == true) mark.Children.Add(new TextBlock { Text = "✓", FontSize = 12, Foreground = BrushOf("MagiOnPrimaryBrush"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(mark, r.Ok == true ? "済み" : r.Ok == false ? "要対応" : "未確認");
             row.Children.Add(mark);
             var col = new StackPanel();

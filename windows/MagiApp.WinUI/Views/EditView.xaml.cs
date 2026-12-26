@@ -702,8 +702,7 @@ public sealed partial class EditView : UserControl
             for (var k = start; k < Math.Min(start + 4, ui.ShiftSymbols.Count); k++)
             {
                 var sel = _extWishSel.Contains(k);
-                var bg = k < ui.ShiftColorHex.Count ? ColorHex.Parse(ui.ShiftColorHex[k], Colors.LightGray) : Colors.LightGray;
-                var fg = k < ui.ShiftTextHex.Count ? ColorHex.Parse(ui.ShiftTextHex[k], Colors.Black) : Colors.Black;
+                var (bg, fg) = ColorHex.ShiftRaw(ui, k);
                 var b = new Button
                 {
                     // 選んだ＝この日に入れないシフト: 色を薄くし記号に取り消し線（枠の色だけでは選んだかどうか見分けにくい、Android 3.727.110）
@@ -806,7 +805,7 @@ public sealed partial class EditView : UserControl
         string[] weekdayLabels = { "日", "月", "火", "水", "木", "金", "土" };
         for (var c = 0; c < 7; c++)
         {
-            var color = c == 0 ? Colors.Firebrick : c == 6 ? Colors.RoyalBlue : ((SolidColorBrush)Application.Current.Resources["MagiOnBackgroundBrush"]).Color;
+            var color = c == 0 ? HighContrast.Ink(Colors.Firebrick) : c == 6 ? HighContrast.Ink(Colors.RoyalBlue) : ((SolidColorBrush)Application.Current.Resources["MagiOnBackgroundBrush"]).Color;
             var head = new TextBlock
             {
                 Text = weekdayLabels[c], FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
@@ -860,8 +859,7 @@ public sealed partial class EditView : UserControl
                 // IReadOnlyList には IndexOf が無いので手で探す（LINQ 版は無い）。
                 var kk = -1;
                 for (var q = 0; q < ui.ShiftSymbols.Count; q++) if (ui.ShiftSymbols[q] == kigou) { kk = q; break; }
-                var chipBg = kk >= 0 && kk < ui.ShiftColorHex.Count ? ColorHex.Parse(ui.ShiftColorHex[kk], Colors.LightGray) : Colors.LightGray;
-                var chipFg = kk >= 0 && kk < ui.ShiftTextHex.Count ? ColorHex.Parse(ui.ShiftTextHex[kk], Colors.Black) : Colors.Black;
+                var (chipBg, chipFg) = ColorHex.ShiftRaw(ui, kk);
                 content.Children.Add(new Border
                 {
                     Background = new SolidColorBrush(chipBg), CornerRadius = new CornerRadius(4), Padding = new Thickness(4, 1, 4, 1),
@@ -939,8 +937,7 @@ public sealed partial class EditView : UserControl
                     var sel = _wishSelK == k;
                     // 1 つ選んだら他を薄くする（枠と ✓ だけでは選んだシフトが見分けにくい、Android 3.727.110）
                     var dim = _wishSelK >= 0 && !sel;
-                    var bg = k < ui.ShiftColorHex.Count ? ColorHex.Parse(ui.ShiftColorHex[k], Colors.LightGray) : Colors.LightGray;
-                    var fg = k < ui.ShiftTextHex.Count ? ColorHex.Parse(ui.ShiftTextHex[k], Colors.Black) : Colors.Black;
+                    var (bg, fg) = ColorHex.ShiftRaw(ui, k);
                     var b = new Button
                     {
                         Content = new TextBlock
@@ -1174,7 +1171,7 @@ public sealed partial class EditView : UserControl
             var head = new TextBlock
             {
                 Text = weekdayLabels[c], FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Foreground = c == 0 ? new SolidColorBrush(Colors.Firebrick) : c == 6 ? new SolidColorBrush(Colors.RoyalBlue) : BrushOf("MagiOnBackgroundBrush"),
+                Foreground = c == 0 ? new SolidColorBrush(HighContrast.Ink(Colors.Firebrick)) : c == 6 ? new SolidColorBrush(HighContrast.Ink(Colors.RoyalBlue)) : BrushOf("MagiOnBackgroundBrush"),
                 HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(2),
             };
             Grid.SetRow(head, 0); Grid.SetColumn(head, c);
@@ -2618,7 +2615,7 @@ public sealed partial class EditView : UserControl
                 var cell = new Button
                 {
                     Content = content, MinWidth = 68, MinHeight = 52, Padding = new Thickness(4, 2, 4, 2), CornerRadius = new CornerRadius(4),
-                    Background = bg is { } c ? new SolidColorBrush(c) : new SolidColorBrush(Colors.Transparent),
+                    Background = bg is { } c ? new SolidColorBrush(HighContrast.Ground(c)) : new SolidColorBrush(Colors.Transparent),
                     BorderThickness = new Thickness(bordered ? 1 : 0), BorderBrush = (Brush)Application.Current.Resources["MagiOutlineBrush"], IsEnabled = editable && allowed,
                 };
                 var (si, sk) = (i, k);
