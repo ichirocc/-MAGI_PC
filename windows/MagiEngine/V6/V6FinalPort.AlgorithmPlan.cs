@@ -89,7 +89,7 @@ public static partial class V6FinalPort
         // [実機指摘, Kotlin原本] 31〜210s は複合（違反集中→研磨）に統一。表示ラベルもプランと同期。
         // [Kotlin 3.551.0] Desc は利用者向け文（内部名 RSI/ALNS を出さない）。Tech は内部用・テスト固定。
         if (seconds < MultiStart.MinSec) return new AlgorithmLabel("🧬", "違反集中→組み替え", "違反集中のあと組み替えで仕上げ", "RSI→ALNS");
-        return new AlgorithmLabel("🧬", $"{MultiStart.Runs}回つくって選ぶ", $"短い作成を{MultiStart.Runs}回して、一番良い表を仕上げる", "MULTI_START");
+        return new AlgorithmLabel("🧬", "何回かつくって選ぶ", $"短い作成を{MultiStart.Runs}回以上して、一番良い表を仕上げる", "MULTI_START");
     }
 
     /// <summary>Kotlin <c>runLabel</c> と 1 対 1: 実際に動かす方式の名前（手で方式を選んだら選んだ方式。おまかせは予算で決まる <see cref="GetAlgorithmLabel"/>）。

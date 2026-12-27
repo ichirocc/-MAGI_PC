@@ -3,8 +3,9 @@ using MagiEngine.Model;
 namespace MagiEngine.V6;
 
 /// <summary>
-/// 「おまかせ」の長い作成（Kotlin <c>MultiStart</c>、Android 3.727.179）: 同じ元の表から短い作成を <see cref="Runs"/> 回して一番良い表を選び、
+/// 「おまかせ」の長い作成（Kotlin <c>MultiStart</c>、Android 3.727.179・188）: 短い作成を <see cref="Runs"/> 回以上して一番良い表を選び、
 /// 残りの時間でその表だけを解き直す（<see cref="CpsatResolve.Polish"/>）。1 回の長い探索は出来が乱数で大きくばらつくので、選ぶ回数を持つほうが良い。
+/// 1 回目は元の表から、2 回目からはそれまでの一番良い表を少し崩した所から始める。各回は探索の段ごとに停滞を見て早く次へ進み、空いた時間でもう 1 回つくる。
 /// </summary>
 public static class MultiStart
 {
@@ -12,6 +13,17 @@ public static class MultiStart
 
     /// <summary>これより短い時間は 1 回の作成のまま（1 回あたりの探索が足りなくなる）。</summary>
     public const int MinSec = 211;
+
+    /// <summary>早く終わった時間で足す回の、探索の最短の秒数。31 秒は「違反集中→組み替え」になる最短。</summary>
+    public const int MinExtraSec = 31;
+
+    private const int MaxRuns = 12;
+
+    /// <summary>探索の 1 段の停滞とみなす長さ（<see cref="PhaseStall"/>）。</summary>
+    public const long PhaseStallMs = 4_000L;
+
+    /// <summary>2 回目からは、それまでの一番良い表のこの割合のマスを崩した表から始める（毎回元の表から始めるより良い。測定は Android 3.727.188）。</summary>
+    public const int KickPercent = 15;
 
     private const int ReserveSec = V6FinalPort.PostReserveSec + V6FinalPort.ChainReserveSec;
 
@@ -22,21 +34,27 @@ public static class MultiStart
         return (polish ? all * 4 / 5 : all) / Runs - ReserveSec;
     }
 
-    /// <summary><paramref name="once"/>（秒・種・進みの知らせ）を <see cref="Runs"/> 回。知らせる採点はそれまでの最良より悪くしない。</summary>
+    /// <summary><paramref name="once"/>（秒・種・始める表（null＝元の表）・進みの知らせ）を <see cref="Runs"/> 回以上。知らせる採点はそれまでの最良より悪くしない。</summary>
     internal static async Task<V6FinalPort.ActionResult> Run(
         MagiState state, int seconds, long? seed, V6FinalPort.AlgorithmLabel label, Action<string, ViolationReport?, long, long>? onProgress,
-        Func<int, long?, Action<string, ViolationReport?, long, long>?, Task<V6FinalPort.ActionResult>> once,
-        CancellationToken cancellationToken, bool quantitativeRangeEval = false)
+        Func<int, long?, int[][]?, Action<string, ViolationReport?, long, long>?, Task<V6FinalPort.ActionResult>> once,
+        CancellationToken cancellationToken, bool quantitativeRangeEval = false, long phaseStallMs = 0L)
     {
         var startMs = EngineClock.NowMs();
         var endMs = startMs + (seconds + ReserveSec) * 1000L;
         var canPolish = PolishGate.CpsatCohortPolish && CpsatBridge.Available;
         var results = new List<V6FinalPort.ActionResult>();
         V6FinalPort.ActionResult? best = null;
-        for (var n = 0; n < Runs; n++)
+        var each = SearchSec(seconds, canPolish);
+        var runsEndMs = startMs + (each + ReserveSec) * 1000L * Runs;
+        for (var n = 0; n < MaxRuns; n++)
         {
+            // 早く終わった回があれば、残りに収まる長さでもう 1 回つくる（phaseStallMs）。
+            var sec = n < Runs ? each : (int)Math.Min(each, (runsEndMs - EngineClock.NowMs()) / 1000 - ReserveSec);
+            if (n >= Runs && (phaseStallMs <= 0L || sec < MinExtraSec)) break;
             var kept = best;
-            var r = await once(SearchSec(seconds, canPolish), seed is { } s ? s + 1000L * n : null, onProgress is null ? null : (phase, rep, iters, ms) =>
+            var from = kept is null ? null : V6NativeOptimizer.Perturb(state, kept.Schedule, new JavaRandom((seed ?? startMs) + 1000L * n), KickPercent / 100.0, quantitativeRangeEval);
+            var r = await once(sec, seed is { } s ? s + 1000L * n : null, from, onProgress is null ? null : (phase, rep, iters, ms) =>
                 onProgress(phase, rep is not null && kept is not null && !UnifiedViolationChecker.BetterReport(rep, kept.Report) ? kept.Report : rep, iters, ms)).ConfigureAwait(false);
             results.Add(r);
             if (kept is null || UnifiedViolationChecker.BetterReport(r.Report, kept.Report)) { best = r; V6NativeOptimizer.KeepBest(r); }
@@ -63,7 +81,7 @@ public static class MultiStart
         var schedule = polished?.Board ?? chosen.Schedule;
         var report = polished?.Report ?? chosen.Report;
         var same = polished?.Took != true;
-        var log = new MirrorLog(tag: "3回つくって選ぶ", message: string.Join("／", results.Select((r, n) =>
+        var log = new MirrorLog(tag: "何回かつくって選ぶ", message: string.Join("／", results.Select((r, n) =>
                 $"{n + 1}回目 必須{r.Report.Hard}・重み{(long)r.Report.WeightedScore}{(ReferenceEquals(r, chosen) ? "（採用）" : "")}")) +
             (polished is null ? "" : $"／最後の解き直し: {polished.Line}") + "。以降の行は採用した回の記録");
         var logs = new[] { log }.Concat(chosen.Logs).ToList();

@@ -532,7 +532,7 @@ public static partial class V6NativeOptimizer
         if (!p.ExtBanned(i, j, k)) schedule[i][j] = k; // 拡張希望の禁止へは置かない（乱数の消費は変えない）
     }
 
-    private static int[][] Perturb(MagiState state, int[][] baseSched, JavaRandom rng, double strength, bool quantitativeRangeEval = false)
+    internal static int[][] Perturb(MagiState state, int[][] baseSched, JavaRandom rng, double strength, bool quantitativeRangeEval = false)
     {
         var p = ScheduleUtil.CachedProblem(state, quantitativeRangeEval);
         var outSched = baseSched.Copy2D();

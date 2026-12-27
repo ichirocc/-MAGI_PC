@@ -49,12 +49,15 @@ public class MultiStartTest : IDisposable
         var boards = new[] { Bad(0), good, Bad(1) };
         var goodRep = UnifiedViolationChecker.Check(_st, good);
         Assert.All(new[] { boards[0], boards[2] }, b => Assert.True(UnifiedViolationChecker.BetterReport(goodRep, UnifiedViolationChecker.Check(_st, b)), "前提"));
-        var seeds = new List<long?>(); var told = new List<ViolationReport>(); var n = 0;
-        var r = await MultiStart.Run(_st, 300, 7L, Label, (_, rep, _, _) => { if (rep is not null) told.Add(rep); }, (sec, seed, tell) =>
+        var seeds = new List<long?>(); var told = new List<ViolationReport>(); var n = 0; var best = good;
+        var r = await MultiStart.Run(_st, 300, 7L, Label, (_, rep, _, _) => { if (rep is not null) told.Add(rep); }, (sec, seed, from, tell) =>
         {
             Assert.Equal(MultiStart.SearchSec(300, false), sec);
             seeds.Add(seed);
+            if (n == 0) Assert.Null(from);   // 1 回目は元の表から
+            else Assert.InRange(from!.Select((row, i) => row.Where((k, j) => k != best[i][j]).Count()).Sum(), 1, from!.Length * from[0].Length * MultiStart.KickPercent / 100);
             var b = boards[n++];
+            if (n <= 2) best = b;
             tell!("探索", UnifiedViolationChecker.Check(_st, b), 0L, 0L);
             return Task.FromResult(Result(b));
         }, CancellationToken.None);
@@ -68,11 +71,22 @@ public class MultiStartTest : IDisposable
         Assert.Equal(good, V6NativeOptimizer.LiveBest!.Select(row => row.ToArray()).ToArray());
     }
 
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(MultiStart.PhaseStallMs)]
+    public async Task RunsThatEndEarlyMakeRoomForAnotherOnlyWhenPhasesMayStop(long stall)
+    {
+        var secs = new List<int>();
+        await MultiStart.Run(_st, 300, null, Label, null, (sec, _, _, _) => { secs.Add(sec); return Task.FromResult(Result(Good)); }, CancellationToken.None, phaseStallMs: stall);
+        if (stall == 0L) Assert.Equal(3, secs.Count); else Assert.True(secs.Count >= 4, $"{secs.Count} 回");
+        Assert.All(secs, s => Assert.InRange(s, MultiStart.MinExtraSec, MultiStart.SearchSec(300, false)));
+    }
+
     [Fact]
     public async Task StopsWhenAnotherRunCannotHelp()
     {
         var n = 0;
-        await MultiStart.Run(_st, 300, null, Label, null, (_, _, _) => { n++; return Task.FromResult(Result(Good, stopped: true)); }, CancellationToken.None);
+        await MultiStart.Run(_st, 300, null, Label, null, (_, _, _, _) => { n++; return Task.FromResult(Result(Good, stopped: true)); }, CancellationToken.None);
         Assert.Equal(1, n);
     }
 }
