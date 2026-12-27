@@ -3,9 +3,9 @@ using MagiEngine.Model;
 namespace MagiEngine.V6;
 
 /// <summary>
-/// 「おまかせ」の長い作成（Kotlin <c>MultiStart</c>、Android 3.727.179・188）: 同じ元の表から短い作成を <see cref="Runs"/> 回以上して一番良い表を選び、
+/// 「おまかせ」の長い作成（Kotlin <c>MultiStart</c>、Android 3.727.179・188）: 短い作成を <see cref="Runs"/> 回以上して一番良い表を選び、
 /// 残りの時間でその表だけを解き直す（<see cref="CpsatResolve.Polish"/>）。1 回の長い探索は出来が乱数で大きくばらつくので、選ぶ回数を持つほうが良い。
-/// 各回は探索の段ごとに停滞を見て早く次へ進み、空いた時間でもう 1 回つくる。
+/// 1 回目は元の表から、2 回目からはそれまでの一番良い表を少し崩した所から始める。各回は探索の段ごとに停滞を見て早く次へ進み、空いた時間でもう 1 回つくる。
 /// </summary>
 public static class MultiStart
 {
@@ -22,6 +22,9 @@ public static class MultiStart
     /// <summary>探索の 1 段の停滞とみなす長さ（<see cref="PhaseStall"/>）。</summary>
     public const long PhaseStallMs = 4_000L;
 
+    /// <summary>2 回目からは、それまでの一番良い表のこの割合のマスを崩した表から始める（毎回元の表から始めるより良い。測定は Android 3.727.188）。</summary>
+    public const int KickPercent = 15;
+
     private const int ReserveSec = V6FinalPort.PostReserveSec + V6FinalPort.ChainReserveSec;
 
     /// <summary>1 回あたりの探索の秒数。全体（制限時間＋後処理＋玉突き）の 8 割を <see cref="Runs"/> 回で分け、2 割を最後の解き直しに残す。解き直しが使えないときは全部を回に使う。</summary>
@@ -31,10 +34,10 @@ public static class MultiStart
         return (polish ? all * 4 / 5 : all) / Runs - ReserveSec;
     }
 
-    /// <summary><paramref name="once"/>（秒・種・進みの知らせ）を <see cref="Runs"/> 回以上。知らせる採点はそれまでの最良より悪くしない。</summary>
+    /// <summary><paramref name="once"/>（秒・種・始める表（null＝元の表）・進みの知らせ）を <see cref="Runs"/> 回以上。知らせる採点はそれまでの最良より悪くしない。</summary>
     internal static async Task<V6FinalPort.ActionResult> Run(
         MagiState state, int seconds, long? seed, V6FinalPort.AlgorithmLabel label, Action<string, ViolationReport?, long, long>? onProgress,
-        Func<int, long?, Action<string, ViolationReport?, long, long>?, Task<V6FinalPort.ActionResult>> once,
+        Func<int, long?, int[][]?, Action<string, ViolationReport?, long, long>?, Task<V6FinalPort.ActionResult>> once,
         CancellationToken cancellationToken, bool quantitativeRangeEval = false, long phaseStallMs = 0L)
     {
         var startMs = EngineClock.NowMs();
@@ -42,6 +45,7 @@ public static class MultiStart
         var canPolish = PolishGate.CpsatCohortPolish && CpsatBridge.Available;
         var results = new List<V6FinalPort.ActionResult>();
         V6FinalPort.ActionResult? best = null;
+        var problem = ScheduleUtil.CachedProblem(state, quantitativeRangeEval);
         var each = SearchSec(seconds, canPolish);
         var runsEndMs = startMs + (each + ReserveSec) * 1000L * Runs;
         for (var n = 0; n < MaxRuns; n++)
@@ -50,17 +54,19 @@ public static class MultiStart
             var sec = n < Runs ? each : (int)Math.Min(each, (runsEndMs - EngineClock.NowMs()) / 1000 - ReserveSec);
             if (n >= Runs && (phaseStallMs <= 0L || sec < MinExtraSec)) break;
             var kept = best;
-            var r = await once(sec, seed is { } s ? s + 1000L * n : null, onProgress is null ? null : (phase, rep, iters, ms) =>
+            var from = kept is null ? null : V6NativeOptimizer.Perturb(state, kept.Schedule, new JavaRandom((seed ?? startMs) + 1000L * n), KickPercent / 100.0, quantitativeRangeEval);
+            var r = await once(sec, seed is { } s ? s + 1000L * n : null, from, onProgress is null ? null : (phase, rep, iters, ms) =>
                 onProgress(phase, rep is not null && kept is not null && !UnifiedViolationChecker.BetterReport(rep, kept.Report) ? kept.Report : rep, iters, ms)).ConfigureAwait(false);
             results.Add(r);
-            if (kept is null || UnifiedViolationChecker.BetterReport(r.Report, kept.Report)) { best = r; V6NativeOptimizer.KeepBest(r); }
+            // 崩した表から始めた回は、固定した回数がそれまでの一番良い表より外れていたら採らない（回の中の番兵は崩した表と比べるので見えない）。
+            if (kept is null || (UnifiedViolationChecker.BetterReport(r.Report, kept.Report) && !V6SearchOperators.ExactPinRegression(problem, kept.Schedule, r.Schedule))) { best = r; V6NativeOptimizer.KeepBest(r); }
             // 違反が無い、または証明された下限に届いた表は、もう一度つくっても良くならない。
             if (r.Report.Total == 0 || r.Bound?.StoppedByGap == true) break;
         }
         var chosen = best!;
         var toldMs = 0L;
         // 解き直しは呼び出しの糸を待たせるので、裏で走らせる（画面の糸から呼ばれる）。
-        var polished = !canPolish ? null : await Task.Run(() => CpsatResolve.Polish(state, ScheduleUtil.CachedProblem(state, quantitativeRangeEval), chosen.Schedule,
+        var polished = !canPolish ? null : await Task.Run(() => CpsatResolve.Polish(state, problem, chosen.Schedule,
             chosen.Schedule, chosen.Report, endMs - EngineClock.NowMs(), seed ?? startMs, () => cancellationToken.IsCancellationRequested, () =>
             {
                 var now = EngineClock.NowMs();

@@ -87,9 +87,9 @@ public static partial class V6FinalPort
         // 段ごとの停滞の切り替えは、空いた時間で回数を足せる MultiStart の回だけ。
         var multi = requestedAlgorithm == V6Algorithm.Auto && seconds >= MultiStart.MinSec;
         var phaseStallMs = multi ? MultiStart.PhaseStallMs : 0L;
-        Task<ActionResult> Once(int sec, long? runSeed, Action<string, ViolationReport?, long, long>? tell) => OptimizeOnce(state, sec, schedule, workers,
+        Task<ActionResult> Once(int sec, long? runSeed, int[][]? from, Action<string, ViolationReport?, long, long>? tell) => OptimizeOnce(state, sec, from ?? schedule, workers,
             softPolish, requestedAlgorithm, allowImpossible, tell, cancellationToken, extraRefineRequirePostHardDrop, runSeed, wishFloorMode, quantitativeRangeEval, phaseStallMs);
-        if (!multi) return await Once(seconds, seed, onProgress).ConfigureAwait(false);
+        if (!multi) return await Once(seconds, seed, null, onProgress).ConfigureAwait(false);
         return await MultiStart.Run(state, seconds, seed, GetAlgorithmLabel(seconds), onProgress, Once, cancellationToken, quantitativeRangeEval, phaseStallMs).ConfigureAwait(false);
     }
 
