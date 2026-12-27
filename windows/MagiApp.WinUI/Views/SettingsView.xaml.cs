@@ -212,9 +212,9 @@ public sealed partial class SettingsView : UserControl
 
     private void RenderShiftColors(UiState ui)
     {
-        ShiftColorList.Children.Clear();
-        if (!ui.Loaded) return;
-        foreach (var sc in _vm.ShiftColorList())
+        var colors = ui.Loaded ? _vm.ShiftColorList() : System.Array.Empty<MagiViewModel.ShiftColorView>();
+        if (!PanelCache.Refill(ShiftColorList, colors)) return;
+        foreach (var sc in colors)
         {
             var kigou = sc.Kigou;
             ShiftColorList.Children.Add(BuildColorRow(
@@ -227,20 +227,24 @@ public sealed partial class SettingsView : UserControl
     /// <summary>違反の基準色（必須/要調整の2行）＋族別の個別色（19族、未設定は基準色へフォールバック）。</summary>
     private void RenderViolationColors(UiState ui)
     {
-        ViolationBaseColorList.Children.Clear();
-        ViolationFamilyColorList.Children.Clear();
+        var refillBase = PanelCache.Refill(ViolationBaseColorList, ui.Loaded, ui.ViolationColorHex, ui.ViolationSoftColorHex);
+        var refillFamily = PanelCache.Refill(ViolationFamilyColorList, ui.Loaded, ui.ViolationColorHex, ui.ViolationSoftColorHex, ui.ViolationFamilyColorHex);
         if (!ui.Loaded) return;
 
         var hardResolved = string.IsNullOrWhiteSpace(ui.ViolationColorHex) ? ColorHex.DefaultHardVioHex : ui.ViolationColorHex;
         var softResolved = string.IsNullOrWhiteSpace(ui.ViolationSoftColorHex) ? ColorHex.DefaultSoftVioHex : ui.ViolationSoftColorHex;
 
-        ViolationBaseColorList.Children.Add(BuildColorRow(
-            "必須違反の枠色", hardResolved, !string.IsNullOrWhiteSpace(ui.ViolationColorHex),
-            hex => _vm.SetViolationColor(hex), () => _vm.ResetViolationColor()));
-        ViolationBaseColorList.Children.Add(BuildColorRow(
-            "要調整（ソフト違反）の枠色", softResolved, !string.IsNullOrWhiteSpace(ui.ViolationSoftColorHex),
-            hex => _vm.SetViolationSoftColor(hex), () => _vm.ResetViolationSoftColor()));
+        if (refillBase)
+        {
+            ViolationBaseColorList.Children.Add(BuildColorRow(
+                "必須違反の枠色", hardResolved, !string.IsNullOrWhiteSpace(ui.ViolationColorHex),
+                hex => _vm.SetViolationColor(hex), () => _vm.ResetViolationColor()));
+            ViolationBaseColorList.Children.Add(BuildColorRow(
+                "要調整（ソフト違反）の枠色", softResolved, !string.IsNullOrWhiteSpace(ui.ViolationSoftColorHex),
+                hex => _vm.SetViolationSoftColor(hex), () => _vm.ResetViolationSoftColor()));
+        }
 
+        if (!refillFamily) return;
         // [MirrorKeys.All=19族。ScheduleView.ResolveVioBrush と同じ優先順位（族別→基準色→既定色）で
         //  解決した色をそのままスウォッチに出す＝設定画面とグリッドの見え方が食い違わない。]
         foreach (var family in MirrorKeys.All)
