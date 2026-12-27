@@ -482,8 +482,8 @@ public sealed partial class HomeView : UserControl
         var statusLines = CellSheetLogic.HomeStatusLines(kind, sentence, consultLine, savedLine, saveFailed);
 
         // CREATION: 作成の完了（見出しと同じ対象なら完了の 1 行だけ）。保存の失敗は状態の行へ（SF-1）。
-        CreationHost.Visibility = Vis(Has(HomeSection.Creation));
-        var creationLines = Has(HomeSection.Creation) ? CellSheetLogic.CreationTopLines(nextTarget, ui.KeptPrevious, headlineTarget: nextTarget) : Array.Empty<string>();
+        CreationHost.Visibility = Vis(Has(HomeSection.Creation) && kind != HomePlanKind.Draft);   // 下書きは作成の完了ではない
+        var creationLines = Has(HomeSection.Creation) && kind != HomePlanKind.Draft ? CellSheetLogic.CreationTopLines(nextTarget, ui.KeptPrevious, headlineTarget: nextTarget) : Array.Empty<string>();
         if (!PanelCache.Same(CreationHost, $"{FgSig(fgBrush)}|{string.Join("\n", creationLines)}"))
         {
             CreationHost.Children.Clear();

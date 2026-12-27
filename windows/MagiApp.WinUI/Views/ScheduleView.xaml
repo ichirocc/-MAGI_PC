@@ -151,7 +151,10 @@
                                                     <StackPanel x:Name="DayHead" x:Load="{x:Bind IsDay, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center">
                                                         <TextBlock Text="{x:Bind DayWeek, Mode=OneWay}" FontSize="14" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
                                                         <TextBlock Text="{x:Bind DayNumber, Mode=OneWay}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
-                                                        <TextBlock Text="{x:Bind DayMark, Mode=OneWay}" FontSize="14" FontWeight="{x:Bind FontWeight, Mode=OneWay}" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
+                                                        <!-- 「Cｱ▼+1」はセルの幅を超えるので、その日だけ縮めて全部見せる（行は高くしない＝低い画面で表の行が隠れる）。 -->
+                                                        <Viewbox Height="19" Stretch="Uniform" StretchDirection="DownOnly">
+                                                            <TextBlock Text="{x:Bind DayMark, Mode=OneWay}" FontSize="14" FontWeight="{x:Bind FontWeight, Mode=OneWay}" Foreground="{x:Bind Foreground, Mode=OneWay}" />
+                                                        </Viewbox>
                                                     </StackPanel>
                                                     <Rectangle Width="16" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{StaticResource MagiWishDoneBrush}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
                                                                Visibility="{x:Bind WishLineVisibility, Mode=OneWay}" IsHitTestVisible="False" />

@@ -884,7 +884,7 @@ public sealed partial class MagiViewModel
     public IReadOnlyList<FlowStep> MonthFlowNow() => MonthFlow.Steps(Ui.Running, Ui.HasResult, Ui.BestHard, AnalysisTriage.HardText(Ui.Breakdown, Ui.BestHard),
         MagiEngine.V6.SettingIssues.FixItems(Ui.SettingIssues).Count,
         CellSheetLogic.BoardStatusLines(Ui.EngineRan, Ui.HasResult, Ui.CheckRev > 0, Ui.BestHard, Ui.BestSoft, Ui.Breakdown, Ui.RanBeforeEdit).First,
-        _csvMark.SavedMatches(_state, _currentSchedule) == true);
+        _csvMark.SavedMatches(_state, _currentSchedule) == true, draft: Ui.DraftStage && Ui.EngineRan);
 
     public string? CsvSavedLine() => _csvMark.Line(Ui.CsvSavedAt, _state, _currentSchedule);
 

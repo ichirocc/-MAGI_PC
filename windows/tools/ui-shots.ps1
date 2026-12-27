@@ -124,6 +124,15 @@ function Test-ListPick([string]$list, [string]$combo) {
 }
 
 Shot "00_start"; Stop-IfDead "start"
+# 起動直後から、選んでいる「今月」の字が主色の上の白で読めるか（一度ほかの画面へ移ると直るので、起動直後に見る）。
+$home0 = (Get-MainWindow).FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::NameProperty, "今月"))
+if ($home0) {
+    $r = $home0.Current.BoundingRectangle; $bmp = New-Object System.Drawing.Bitmap ([int]$r.Width - 12), ([int]$r.Height - 12); $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.CopyFromScreen([int]$r.X + 6, [int]$r.Y + 6, 0, 0, $bmp.Size); $g.Dispose(); $white = 0
+    for ($y = 0; $y -lt $bmp.Height; $y++) { for ($x = 0; $x -lt $bmp.Width; $x++) { if ($bmp.GetPixel($x, $y).GetBrightness() -gt 0.9) { $white++ } } }
+    $bmp.Dispose(); Write-Host "NAV|今月 white=$white"
+    if ($white -lt 20) { Write-Host "::error::起動直後の「今月」の字が読めません"; $script:failed = $true }
+} else { Write-Host "::warning::not found: 今月（起動直後）" }
 $pages = [ordered]@{
     "今月" = @(); "勤務表" = @()
     "条件" = @("対象の月", "希望シフト", "日別の必要人数", "職員", "個人別の回数", "全体の確認・日数", "① シフト", "①② グループ・スキル", "① 担当できるシフト", "③ 適切回数", "④⑤ ルール")

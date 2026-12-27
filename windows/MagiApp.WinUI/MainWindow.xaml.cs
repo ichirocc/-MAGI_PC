@@ -252,8 +252,10 @@ public sealed partial class MainWindow : Window
         foreach (var item in Nav.Items.OfType<ListViewItem>())
         {
             if (item.Content is not Panel panel) continue;
-            var fg = (Brush)Application.Current.Resources[item.IsSelected ? "MagiOnPrimaryBrush" : "MagiOnSurfaceVariantBrush"];
-            var system = HighContrast.On && !item.IsSelected;
+            // 起動の途中は item.IsSelected がまだ立たないので、一覧の側の選択で見る。
+            var selected = Nav.Items.IndexOf(item) == Nav.SelectedIndex;
+            var fg = (Brush)Application.Current.Resources[selected ? "MagiOnPrimaryBrush" : "MagiOnSurfaceVariantBrush"];
+            var system = HighContrast.On && !selected;
             foreach (var child in panel.Children)
             {
                 if (child is FontIcon icon) { if (system) icon.ClearValue(IconElement.ForegroundProperty); else icon.Foreground = fg; }
