@@ -45,7 +45,6 @@ public static class MultiStart
         var canPolish = PolishGate.CpsatCohortPolish && CpsatBridge.Available;
         var results = new List<V6FinalPort.ActionResult>();
         V6FinalPort.ActionResult? best = null;
-        var problem = ScheduleUtil.CachedProblem(state, quantitativeRangeEval);
         var each = SearchSec(seconds, canPolish);
         var runsEndMs = startMs + (each + ReserveSec) * 1000L * Runs;
         for (var n = 0; n < MaxRuns; n++)
@@ -58,15 +57,14 @@ public static class MultiStart
             var r = await once(sec, seed is { } s ? s + 1000L * n : null, from, onProgress is null ? null : (phase, rep, iters, ms) =>
                 onProgress(phase, rep is not null && kept is not null && !UnifiedViolationChecker.BetterReport(rep, kept.Report) ? kept.Report : rep, iters, ms)).ConfigureAwait(false);
             results.Add(r);
-            // 崩した表から始めた回は、固定した回数がそれまでの一番良い表より外れていたら採らない（回の中の番兵は崩した表と比べるので見えない）。
-            if (kept is null || (UnifiedViolationChecker.BetterReport(r.Report, kept.Report) && !V6SearchOperators.ExactPinRegression(problem, kept.Schedule, r.Schedule))) { best = r; V6NativeOptimizer.KeepBest(r); }
+            if (kept is null || UnifiedViolationChecker.BetterReport(r.Report, kept.Report)) { best = r; V6NativeOptimizer.KeepBest(r); }
             // 違反が無い、または証明された下限に届いた表は、もう一度つくっても良くならない。
             if (r.Report.Total == 0 || r.Bound?.StoppedByGap == true) break;
         }
         var chosen = best!;
         var toldMs = 0L;
         // 解き直しは呼び出しの糸を待たせるので、裏で走らせる（画面の糸から呼ばれる）。
-        var polished = !canPolish ? null : await Task.Run(() => CpsatResolve.Polish(state, problem, chosen.Schedule,
+        var polished = !canPolish ? null : await Task.Run(() => CpsatResolve.Polish(state, ScheduleUtil.CachedProblem(state, quantitativeRangeEval), chosen.Schedule,
             chosen.Schedule, chosen.Report, endMs - EngineClock.NowMs(), seed ?? startMs, () => cancellationToken.IsCancellationRequested, () =>
             {
                 var now = EngineClock.NowMs();
