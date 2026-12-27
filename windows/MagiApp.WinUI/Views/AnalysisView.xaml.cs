@@ -188,9 +188,9 @@ public sealed partial class AnalysisView : UserControl
         OversightTitle.Text = OversightText.Heading;
         OversightNoneText.Text = OversightText.None;
         OversightNoneText.Visibility = lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        OversightList.Children.Clear();
-        foreach (var l in lines)
-            OversightList.Children.Add(new TextBlock { Text = $"・{l}", TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["MagiBodyMediumTextStyle"] });
+        if (PanelCache.Refill(OversightList, lines))
+            foreach (var l in lines)
+                OversightList.Children.Add(new TextBlock { Text = $"・{l}", TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["MagiBodyMediumTextStyle"] });
     }
 
     private void OnFixSearchClick(object sender, RoutedEventArgs e) => _vm.FindFixSuggestions();
@@ -228,7 +228,7 @@ public sealed partial class AnalysisView : UserControl
         TriageBlockersTitle.Text = CellSheetLogic.TriageHardHeading;
         TriageBlockersTitle.Visibility = hardRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         TriageBlockersList.Visibility = upper ? Visibility.Visible : Visibility.Collapsed;
-        TriageBlockersList.Children.Clear();
+        if (!PanelCache.Refill(TriageBlockersList, hardRows, otherBlockers)) return;
         foreach (var row in hardRows.Concat(otherBlockers))
         {
             if (row == otherBlockers.FirstOrDefault()) TriageBlockersList.Children.Add(SettingsHeading());
@@ -252,27 +252,28 @@ public sealed partial class AnalysisView : UserControl
         TriageSearchTitle.Visibility = mid ? Visibility.Visible : Visibility.Collapsed;
         TriageSearchPanel.Visibility = mid ? Visibility.Visible : Visibility.Collapsed;
         TriageSearchTitle.Text = t.Computed ? "作成後に残っている項目" : "作成で減らせる見込みの項目（まだ作成していません）";
-        TriageSearchList.Children.Clear();
-        foreach (var row in t.Searching)
+        if (PanelCache.Refill(TriageSearchList, t.Searching, t.SearchNote))
         {
-            var line = new Grid { ColumnSpacing = 8 };
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var label = new TextBlock { Text = "・" + row.Label, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis };
-            var count = new TextBlock { Text = $"{row.Count}{row.Unit}", FontSize = 14, Opacity = 0.8 };
-            Grid.SetColumn(label, 0); Grid.SetColumn(count, 1);
-            line.Children.Add(label); line.Children.Add(count);
-            TriageSearchList.Children.Add(line);
+            foreach (var row in t.Searching)
+            {
+                var line = new Grid { ColumnSpacing = 8 };
+                line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var label = new TextBlock { Text = "・" + row.Label, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis };
+                var count = new TextBlock { Text = $"{row.Count}{row.Unit}", FontSize = 14, Opacity = 0.8 };
+                Grid.SetColumn(label, 0); Grid.SetColumn(count, 1);
+                line.Children.Add(label); line.Children.Add(count);
+                TriageSearchList.Children.Add(line);
+            }
+            if (mid) TriageSearchList.Children.Add(new TextBlock { Text = "※" + t.SearchNote, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
         }
-        if (mid) TriageSearchList.Children.Add(new TextBlock { Text = "※" + t.SearchNote, FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
 
         // 0件の族は畳む（全19族を並べると画面の半分を占める）。
         var all = t.OkFamilies.Count + t.BusyFamilies.Count;
         TriageSummaryToggle.Content = CellSheetLogic.ConditionStatusTitle(t.OkFamilies.Count, t.BusyFamilies.Count) + "　" +
             (_triageSummaryOpen ? "閉じる ∧" : $"全{all}項目を展開 ∨");
         TriageSummaryList.Visibility = _triageSummaryOpen ? Visibility.Visible : Visibility.Collapsed;
-        TriageSummaryList.Children.Clear();
-        if (_triageSummaryOpen)
+        if (PanelCache.Refill(TriageSummaryList, _triageSummaryOpen, t.OkFamilies, t.BusyFamilies) && _triageSummaryOpen)
         {
             if (t.OkFamilies.Count > 0)
                 TriageSummaryList.Children.Add(BodyText($"✔ 守れている（{t.OkFamilies.Count}項目）: " + string.Join(" / ", t.OkFamilies), dim: true));
@@ -304,7 +305,7 @@ public sealed partial class AnalysisView : UserControl
         SoftPolishNoteText.Text = CellSheetLogic.SoftPolishNote;
         SoftPolishButton.Visibility = SoftPolishNoteText.Visibility = ui.PolishExhausted ? Visibility.Visible : Visibility.Collapsed;
 
-        FixList.Children.Clear();
+        if (!PanelCache.Refill(FixList, ui.FixSuggestions, ui.Consults, ui.FixSearching, ui.FixSearched)) return;
         foreach (var s in ui.FixSuggestions)
         {
             var row = new StackPanel { Spacing = 4 };
@@ -348,7 +349,7 @@ public sealed partial class AnalysisView : UserControl
         RestCapTitle.Text = RestCapText.Title;
         RestCapFooter.Text = RestCapText.Footer;
         RestCapButton.Content = ui.RestCapBusy ? RestCapText.Stop : v is null ? RestCapText.Start : RestCapText.Retry;
-        RestCapList.Children.Clear();
+        if (!PanelCache.Refill(RestCapList, v, days.Count, rest, ui.StartDate)) return;
         if (v is null) { RestCapList.Children.Add(BodyText(RestCapText.Intro(days.Count), dim: true)); return; }
         if (v.Stale) { RestCapList.Children.Add(BodyText(RestCapText.StaleText, dim: true)); return; }
         if (v.Running) RestCapList.Children.Add(BodyText(RestCapText.Progress(v), dim: true));
@@ -380,20 +381,22 @@ public sealed partial class AnalysisView : UserControl
         SummarySection.Visibility = Visibility.Visible;
         var summary = AnalysisTriage.AnalysisSummaryOf(ui, CellSheetLogic.AnalysisFixResolved(ui));
         // [Android 3.727.162] 件数の一文は「必須」側の数字だけ大きく描く（文言は同じ。読み上げは 1 文のまま）。
-        SummaryText.Inlines.Clear();
-        var at = 0;
-        foreach (var (from, to) in AnalysisTriage.AnalysisHeroDigits(summary.Sentence))
+        if (Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(SummaryText) != summary.Sentence)
         {
-            if (from > at) SummaryText.Inlines.Add(new Run { Text = summary.Sentence[at..from] });
-            var num = new Run { Text = summary.Sentence[from..(to + 1)], FontSize = 40, FontWeight = Microsoft.UI.Text.FontWeights.Bold };
-            Typography.SetNumeralAlignment(num, FontNumeralAlignment.Tabular);
-            SummaryText.Inlines.Add(num);
-            at = to + 1;
+            SummaryText.Inlines.Clear();
+            var at = 0;
+            foreach (var (from, to) in AnalysisTriage.AnalysisHeroDigits(summary.Sentence))
+            {
+                if (from > at) SummaryText.Inlines.Add(new Run { Text = summary.Sentence[at..from] });
+                var num = new Run { Text = summary.Sentence[from..(to + 1)], FontSize = 40, FontWeight = Microsoft.UI.Text.FontWeights.Bold };
+                Typography.SetNumeralAlignment(num, FontNumeralAlignment.Tabular);
+                SummaryText.Inlines.Add(num);
+                at = to + 1;
+            }
+            if (at < summary.Sentence.Length) SummaryText.Inlines.Add(new Run { Text = summary.Sentence[at..] });
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SummaryText, summary.Sentence);
         }
-        if (at < summary.Sentence.Length) SummaryText.Inlines.Add(new Run { Text = summary.Sentence[at..] });
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SummaryText, summary.Sentence);
-        SummaryPoints.Children.Clear();
-        foreach (var p in summary.Points) SummaryPoints.Children.Add(BodyText("・" + p));
+        if (PanelCache.Refill(SummaryPoints, summary.Points)) foreach (var p in summary.Points) SummaryPoints.Children.Add(BodyText("・" + p));
 
         // 補足（あるときだけ）: そもそも叶えられない希望の件数。
         var hints = new List<string>();
@@ -410,7 +413,6 @@ public sealed partial class AnalysisView : UserControl
     /// </summary>
     private void RenderLocations(UiState ui)
     {
-        LocationsList.Children.Clear();
         var locations = ui.ViolationCells
             .Select(kv => ParseLocation(kv.Key, kv.Value))
             .Where(l => l is not null)
@@ -421,9 +423,10 @@ public sealed partial class AnalysisView : UserControl
         LocationsSection.Visibility = locations.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (locations.Count == 0) return;
 
-        foreach (var loc in locations.Take(MaxLocationRows))
+        var shown = locations.Take(MaxLocationRows).Select(loc => (Loc: loc, Name: loc.I < ui.StaffNames.Count ? ui.StaffNames[loc.I] : $"#{loc.I}")).ToList();
+        if (!PanelCache.Refill(LocationsList, shown, locations.Count)) return;
+        foreach (var (loc, name) in shown)
         {
-            var name = loc.I < ui.StaffNames.Count ? ui.StaffNames[loc.I] : $"#{loc.I}";
             var i = loc.I; var j = loc.J;
             var row = ProblemItem.Create(new Border(), $"{name}　{loc.J + 1}日", LabelOf(loc.Family), "勤務を見る", BrushOf("MagiPrimaryBrush"), () => _jumpToCell(i, j));
             LocationsList.Children.Add(row);
@@ -449,7 +452,6 @@ public sealed partial class AnalysisView : UserControl
     /// </summary>
     private void RenderIssues(UiState ui)
     {
-        IssuesList.Children.Clear();
         var issues = ui.SettingIssues;
         IssuesSection.Visibility = issues.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (issues.Count == 0) return;
@@ -468,6 +470,7 @@ public sealed partial class AnalysisView : UserControl
         if (!_issuesOpen) return;
 
         var shown = _issuesAll ? issues.Count : Math.Min(issues.Count, MaxIssueRows);
+        if (!PanelCache.Refill(IssuesList, issues, shown, ui.Running)) return;
         foreach (var issue in issues.Take(shown))
         {
             var (tag, hex) = issue.Kind switch
@@ -547,11 +550,11 @@ public sealed partial class AnalysisView : UserControl
     {
         var diag = ui.C1Plateau;
         var show = diag is not null && (diag.CauseUnknown || diag.HasEntries);
-        C1List.Children.Clear();
         if (!show) return;
 
         if (diag!.CauseUnknown)
         {
+            PanelCache.Refill(C1List);
             C1Title.Text = "期間の制約が残っています（原因未確定）";
             C1UnknownText.Text = $"残り {diag.RemainingC1} 件。今回の整えでは、この残りについて直し方を試した記録が残っていません。" +
                 "原因は特定できていません。再作成すると記録が取れる場合があります。";
@@ -563,35 +566,38 @@ public sealed partial class AnalysisView : UserControl
         C1Title.Text = "期間の制約がなぜ直せなかったか";
         C1UnknownText.Visibility = Visibility.Collapsed;
         C1NoteText.Visibility = _c1DetailOpen ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var e in diag.Entries.Take(MaxC1Rows))
+        if (PanelCache.Refill(C1List, diag.Entries, _c1DetailOpen))
         {
-            var pin = e.Cause == C1PlateauCause.PinConstrained;
-            var fg = BrushOf(pin ? "MagiOnErrorContainerBrush" : "MagiOnSecondaryContainerBrush");
-            var box = new StackPanel { Spacing = 4 };
-            var head = new Grid { ColumnSpacing = 8 };
-            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var label = new TextBlock { Text = e.Label, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = fg, TextWrapping = TextWrapping.Wrap };
-            var chip = TagChip.Create(e.Cause switch
+            foreach (var e in diag.Entries.Take(MaxC1Rows))
             {
-                C1PlateauCause.PinConstrained => "回数固定で却下",
-                C1PlateauCause.ScoreTradeoff => "他とのトレードオフ",
-                _ => "この直し方では候補なし",
-            }, pin ? MagiAccent.Red : MagiAccent.Blue);
-            Grid.SetColumn(label, 0); Grid.SetColumn(chip, 1);
-            head.Children.Add(label); head.Children.Add(chip);
-            box.Children.Add(head);
-            if (_c1DetailOpen)
-            {
-                // 根拠の内訳。「試した手が何件あって、何で落ちたか」を数で示す（推測でなく観測）。
-                var parts = new List<string>();
-                if (e.RejectedByPin > 0) parts.Add($"回数固定で却下 {e.RejectedByPin}件");
-                if (e.RejectedByScore > 0) parts.Add($"総合評価で却下 {e.RejectedByScore}件");
-                if (e.NoCandidate > 0) parts.Add($"候補なし {e.NoCandidate}件");
-                box.Children.Add(new TextBlock { Text = string.Join(" ・ ", parts), FontSize = 14, Foreground = fg, TextWrapping = TextWrapping.Wrap });
+                var pin = e.Cause == C1PlateauCause.PinConstrained;
+                var fg = BrushOf(pin ? "MagiOnErrorContainerBrush" : "MagiOnSecondaryContainerBrush");
+                var box = new StackPanel { Spacing = 4 };
+                var head = new Grid { ColumnSpacing = 8 };
+                head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var label = new TextBlock { Text = e.Label, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = fg, TextWrapping = TextWrapping.Wrap };
+                var chip = TagChip.Create(e.Cause switch
+                {
+                    C1PlateauCause.PinConstrained => "回数固定で却下",
+                    C1PlateauCause.ScoreTradeoff => "他とのトレードオフ",
+                    _ => "この直し方では候補なし",
+                }, pin ? MagiAccent.Red : MagiAccent.Blue);
+                Grid.SetColumn(label, 0); Grid.SetColumn(chip, 1);
+                head.Children.Add(label); head.Children.Add(chip);
+                box.Children.Add(head);
+                if (_c1DetailOpen)
+                {
+                    // 根拠の内訳。「試した手が何件あって、何で落ちたか」を数で示す（推測でなく観測）。
+                    var parts = new List<string>();
+                    if (e.RejectedByPin > 0) parts.Add($"回数固定で却下 {e.RejectedByPin}件");
+                    if (e.RejectedByScore > 0) parts.Add($"総合評価で却下 {e.RejectedByScore}件");
+                    if (e.NoCandidate > 0) parts.Add($"候補なし {e.NoCandidate}件");
+                    box.Children.Add(new TextBlock { Text = string.Join(" ・ ", parts), FontSize = 14, Foreground = fg, TextWrapping = TextWrapping.Wrap });
+                }
+                box.Children.Add(new TextBlock { Text = e.RecommendedAction(LabelOf), FontSize = 14, Foreground = fg, TextWrapping = TextWrapping.Wrap });
+                C1List.Children.Add(Notice.Create(pin ? Notice.Kind.Error : Notice.Kind.Info, box));
             }
-            box.Children.Add(new TextBlock { Text = e.RecommendedAction(LabelOf), FontSize = 14, Foreground = fg, TextWrapping = TextWrapping.Wrap });
-            C1List.Children.Add(Notice.Create(pin ? Notice.Kind.Error : Notice.Kind.Info, box));
         }
         C1MoreText.Visibility = diag.Entries.Count > MaxC1Rows ? Visibility.Visible : Visibility.Collapsed;
         C1MoreText.Text = $"ほか {diag.Entries.Count - MaxC1Rows} 件（全件は「設定」の「ログ」から書き出せます）";
@@ -608,7 +614,6 @@ public sealed partial class AnalysisView : UserControl
     /// </summary>
     private void RenderPinTargets(UiState ui)
     {
-        PinList.Children.Clear();
         var attempts = ui.ObservedPinBlockedAttempts;
         if (attempts <= 0) return;
 
@@ -619,29 +624,32 @@ public sealed partial class AnalysisView : UserControl
         var targets = StopExplanation.OrderedPinTargets(ui.PinTargets, ui.StopSummary);
         var hasTargets = targets.Count > 0;
         PinTargetsTitle.Visibility = PinHintText.Visibility = hasTargets ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var t in targets.Take(MaxPinRows))
+        if (PanelCache.Refill(PinList, targets.Take(MaxPinRows).Select(t => (t, StopExplanation.PinTargetText(t, ui.StopSummary))), ui.Running))
         {
-            var fg = BrushOf("MagiOnSecondaryContainerBrush");
-            var box = new StackPanel { Spacing = 4 };
-            box.Children.Add(new TextBlock
+            foreach (var t in targets.Take(MaxPinRows))
             {
-                Text = StopExplanation.PinTargetText(t, ui.StopSummary),
-                FontSize = 14, Foreground = fg, TextWrapping = TextWrapping.Wrap,
-            });
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            var staff = t.Staff; var shift = t.Shift;
-            // 0回に固定されている行では「下限を1下げる」が 0 でクランプされて無操作になるので、下げられるときだけ出す。
-            if (t.PinnedCount > 0)
-            {
-                var lo = new Button { Content = $"下限を1下げる（{t.PinnedCount - 1}〜{t.PinnedCount}）", FontSize = 14, IsEnabled = !ui.Running };
-                lo.Click += (_, _) => _vm.RelaxStaffRangePin(staff, shift, -1, 0);
-                buttons.Children.Add(lo);
+                var fg = BrushOf("MagiOnSecondaryContainerBrush");
+                var box = new StackPanel { Spacing = 4 };
+                box.Children.Add(new TextBlock
+                {
+                    Text = StopExplanation.PinTargetText(t, ui.StopSummary),
+                    FontSize = 14, Foreground = fg, TextWrapping = TextWrapping.Wrap,
+                });
+                var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                var staff = t.Staff; var shift = t.Shift;
+                // 0回に固定されている行では「下限を1下げる」が 0 でクランプされて無操作になるので、下げられるときだけ出す。
+                if (t.PinnedCount > 0)
+                {
+                    var lo = new Button { Content = $"下限を1下げる（{t.PinnedCount - 1}〜{t.PinnedCount}）", FontSize = 14, IsEnabled = !ui.Running };
+                    lo.Click += (_, _) => _vm.RelaxStaffRangePin(staff, shift, -1, 0);
+                    buttons.Children.Add(lo);
+                }
+                var hi = new Button { Content = $"上限を1上げる（{t.PinnedCount}〜{t.PinnedCount + 1}）", FontSize = 14, IsEnabled = !ui.Running };
+                hi.Click += (_, _) => _vm.RelaxStaffRangePin(staff, shift, 0, 1);
+                buttons.Children.Add(hi);
+                box.Children.Add(buttons);
+                PinList.Children.Add(Notice.Create(Notice.Kind.Info, box));
             }
-            var hi = new Button { Content = $"上限を1上げる（{t.PinnedCount}〜{t.PinnedCount + 1}）", FontSize = 14, IsEnabled = !ui.Running };
-            hi.Click += (_, _) => _vm.RelaxStaffRangePin(staff, shift, 0, 1);
-            buttons.Children.Add(hi);
-            box.Children.Add(buttons);
-            PinList.Children.Add(Notice.Create(Notice.Kind.Info, box));
         }
         PinMoreText.Visibility = targets.Count > MaxPinRows ? Visibility.Visible : Visibility.Collapsed;
         PinMoreText.Text = $"ほか {targets.Count - MaxPinRows} 件（全件は「設定」の「ログ」から書き出せます）";
@@ -656,7 +664,6 @@ public sealed partial class AnalysisView : UserControl
     /// <summary>必須違反の原因（Kotlin原本 <c>HardCauseCard</c>）。原因の 1 件を押すと直す所（<see cref="GuidedFixRules.LandingForHardCause"/>、手動固定は勤務表のそのセル）へ移る。</summary>
     private void RenderHardCauses(UiState ui)
     {
-        HardCauseList.Children.Clear();
         var show = HasHardCauses(ui);
         HardCauseSection.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (!show) return;
@@ -670,27 +677,32 @@ public sealed partial class AnalysisView : UserControl
             Text = text, FontSize = size, Foreground = fg, TextWrapping = TextWrapping.Wrap,
             FontWeight = bold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
         };
-        foreach (var b in shown)
+        var landings = shown.SelectMany(b => b.Groups).SelectMany(g => g.Items).Select(x => x.Cause).Distinct()
+            .ToDictionary(c => c, c => GuidedFixRules.LandingForHardCause(c, GuidedFixRules.ExtWishDayOf(c.Staff, ui.Schedule, ui.ExtBanned)));
+        if (PanelCache.Refill(HardCauseList, shown, landings.Values))
         {
-            var box = new StackPanel { Spacing = 4 };
-            box.Children.Add(Line(b.Title, bold: true));
-            foreach (var g in b.Groups)
+            foreach (var b in shown)
             {
-                box.Children.Add(Line(g.Label, 12));
-                foreach (var x in g.Items)
+                var box = new StackPanel { Spacing = 4 };
+                box.Children.Add(Line(b.Title, bold: true));
+                foreach (var g in b.Groups)
                 {
-                    var cause = x.Cause;
-                    var landing = GuidedFixRules.LandingForHardCause(cause, GuidedFixRules.ExtWishDayOf(cause.Staff, ui.Schedule, ui.ExtBanned));
-                    var go = new HyperlinkButton { Content = new TextBlock { Text = $"{x.Text} ›", TextWrapping = TextWrapping.Wrap }, Foreground = fg, MinHeight = 44, Padding = new Thickness(8, 4, 8, 4) };
-                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(go, $"{x.Text}。{GuidedFixRules.HardCauseActionLabel(landing)}");
-                    var title = b.Title;
-                    go.Click += (_, _) => { if (landing is null) _jumpToCell(cause.Staff, cause.Day); else _goLanding?.Invoke(landing, title); };
-                    box.Children.Add(go);
+                    box.Children.Add(Line(g.Label, 12));
+                    foreach (var x in g.Items)
+                    {
+                        var cause = x.Cause;
+                        var landing = landings[cause];
+                        var go = new HyperlinkButton { Content = new TextBlock { Text = $"{x.Text} ›", TextWrapping = TextWrapping.Wrap }, Foreground = fg, MinHeight = 44, Padding = new Thickness(8, 4, 8, 4) };
+                        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(go, $"{x.Text}。{GuidedFixRules.HardCauseActionLabel(landing)}");
+                        var title = b.Title;
+                        go.Click += (_, _) => { if (landing is null) _jumpToCell(cause.Staff, cause.Day); else _goLanding?.Invoke(landing, title); };
+                        box.Children.Add(go);
+                    }
                 }
+                if (b.Note is { } note) box.Children.Add(Line(note, 12));
+                if (!b.Minimal) box.Children.Add(Line(HardCauseText.NotMinimal, 12));
+                HardCauseList.Children.Add(Notice.Create(Notice.Kind.Error, box));
             }
-            if (b.Note is { } note) box.Children.Add(Line(note, 12));
-            if (!b.Minimal) box.Children.Add(Line(HardCauseText.NotMinimal, 12));
-            HardCauseList.Children.Add(Notice.Create(Notice.Kind.Error, box));
         }
         HardCauseMoreButton.Visibility = shown.Count < ui.HardCauses.Count ? Visibility.Visible : Visibility.Collapsed;
         HardCauseMoreButton.Content = $"すべて表示（ほか {ui.HardCauses.Count - shown.Count}件）";
@@ -712,16 +724,17 @@ public sealed partial class AnalysisView : UserControl
     /// </summary>
     private void RenderForbiddenDiag(UiState ui)
     {
-        ForbiddenList.Children.Clear();
         var diag = ui.ForbiddenDiag;
         var blocked = diag?.Runs.Where(r => !r.Escapable).ToList() ?? new List<ForbiddenRunDiag>();
         if (diag is not { HasRuns: true }) return;
         ForbiddenNote.Text = CellSheetLogic.ForbiddenHeadline(diag);
         ForbiddenWallTitle.Visibility = ForbiddenWallText.Visibility = blocked.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var refill = PanelCache.Refill(ForbiddenList, blocked, ui.StartDate, ui.Running);
         if (blocked.Count == 0) return;
         ForbiddenWallTitle.Text = CellSheetLogic.ForbiddenWallHeading;
         ForbiddenWallText.Text = CellSheetLogic.ForbiddenWallNote(proven: blocked.All(r => r.Certified));
 
+        if (!refill) return;
         foreach (var run in blocked)
         {
             var row = new StackPanel { Spacing = 2 };

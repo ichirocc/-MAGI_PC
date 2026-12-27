@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using MagiApp.ViewModels;
 using Microsoft.UI.Xaml.Controls;
 
 namespace MagiApp.WinUI;
@@ -21,6 +22,16 @@ internal static class PanelCache
         if (box.Value == sig) return true;
         box.Value = sig;
         return false;
+    }
+
+    /// <summary>前回と違う中身なら、パネルを空にして true（呼び出し側が詰め直す）。同じなら触らず false。
+    /// <paramref name="inputs"/> は <see cref="PanelSignature"/> で比べる＝押したときに使う値も入れること。</summary>
+    public static bool Refill(Panel panel, params object?[] inputs)
+    {
+        if (Same(panel, PanelSignature.Of(inputs))) return false;
+        panel.Children.Clear();
+        if (panel is Grid grid) { grid.RowDefinitions.Clear(); grid.ColumnDefinitions.Clear(); }
+        return true;
     }
 
     /// <summary>パネルを外から空にしたとき、次の描画で必ず作り直すように記録を消す。</summary>

@@ -308,17 +308,16 @@ public sealed partial class EditView : UserControl
         RenderHeaderButtons(plan);
         static (string Label, string Value) Split(string point) => (point[..point.IndexOf(' ')], point[(point.IndexOf(' ') + 1)..]);
         var (issueLabel, issueValue) = Split(plan.Points[0]);
-        ChecklistHost.Children.Clear();
         var issues = SettingIssues.FixItems(ui.SettingIssues);
         var issueText = issueValue + (issues.Count == 0 ? "" : _checklistIssuesOpen ? " ▾" : " ▸");
-        ChecklistHost.Children.Add(ChecklistRow(issueLabel, issueText, ok: issues.Count == 0,
+        if (PanelCache.Refill(ChecklistHost, issueLabel, issueText, issues.Count)) ChecklistHost.Children.Add(ChecklistRow(issueLabel, issueText, ok: issues.Count == 0,
             onClick: issues.Count > 0 ? () => { _checklistIssuesOpen = !_checklistIssuesOpen; Render(); } : null));
 
-        ChecklistIssuesHost.Children.Clear();
         var open = _checklistIssuesOpen && issues.Count > 0;
         ChecklistIssuesHost.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         if (!open) return;
         var shown = _checklistIssuesAll ? issues.Count : Math.Min(issues.Count, ChecklistIssueRows);
+        if (!PanelCache.Refill(ChecklistIssuesHost, issues, shown)) return;
         foreach (var iss in issues.Take(shown))
         {
             ChecklistIssuesHost.Children.Add(new TextBlock
@@ -630,7 +629,6 @@ public sealed partial class EditView : UserControl
 
         RenderWishCalendar(ui, editable);
 
-        WishListHost.Children.Clear();
         var rows = _vm.WishOverrides();
         RenderWishStaffSummary(ui, rows);
         ApplyWishesButton.IsEnabled = editable && rows.Count > 0;
@@ -641,26 +639,30 @@ public sealed partial class EditView : UserControl
         // [2026-09-10, 可読性] このファイルのFontSizeはMagiThemeタイポスケールの本文最小(14)まで
         //   引き上げ済み（一覧行/密グリッド用に10〜13へ据え置いていたのを解消。Button.FontSizeは
         //   Style(TargetType=TextBlock)を型的に受け付けられずトークン化の対象外なのは変わらず）。
-        foreach (var v in rows.Take(MaxOverrideRows))
+        if (PanelCache.Refill(WishListHost, rows.Take(MaxOverrideRows), rows.Count, editable))
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            row.Children.Add(new TextBlock
+            foreach (var v in rows.Take(MaxOverrideRows))
             {
-                Text = $"{v.StaffName} {v.Day}日 → {v.Kigou}", FontSize = 14, VerticalAlignment = VerticalAlignment.Center,
-            });
-            var remove = new Button { Content = "削除", FontSize = 14, IsEnabled = editable };
-            var i = v.I; var j = v.J;
-            remove.Click += (_, _) => { MarkConditionEdited(); _vm.RemoveWish(i, j); };
-            row.Children.Add(remove);
-            WishListHost.Children.Add(row);
-        }
-        if (rows.Count > MaxOverrideRows)
-        {
-            WishListHost.Children.Add(new TextBlock { Text = $"ほか {rows.Count - MaxOverrideRows}件", FontSize = 14, Opacity = 0.8 });
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                row.Children.Add(new TextBlock
+                {
+                    Text = $"{v.StaffName} {v.Day}日 → {v.Kigou}", FontSize = 14, VerticalAlignment = VerticalAlignment.Center,
+                });
+                var remove = new Button { Content = "削除", FontSize = 14, IsEnabled = editable };
+                var i = v.I; var j = v.J;
+                remove.Click += (_, _) => { MarkConditionEdited(); _vm.RemoveWish(i, j); };
+                row.Children.Add(remove);
+                WishListHost.Children.Add(row);
+            }
+            if (rows.Count > MaxOverrideRows)
+            {
+                WishListHost.Children.Add(new TextBlock { Text = $"ほか {rows.Count - MaxOverrideRows}件", FontSize = 14, Opacity = 0.8 });
+            }
         }
 
-        ExtWishListHost.Children.Clear();
-        foreach (var e in _vm.ExtWishViews())
+        var extViews = _vm.ExtWishViews();
+        if (!PanelCache.Refill(ExtWishListHost, extViews, editable)) return;
+        foreach (var e in extViews)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             row.Children.Add(new TextBlock
@@ -692,39 +694,44 @@ public sealed partial class EditView : UserControl
         WishConflictLink.Visibility = Visibility.Visible;
     }
 
+    /// <summary>シフトの記号と色で決まるボタンの、中身を決める値。</summary>
+    private static object ShiftButtonInputs(UiState ui, bool editable) => new object[] { ui.ShiftSymbols, ui.ShiftColorHex, ui.ShiftTextHex, editable };
+
     /// <summary>拡張希望の入力: 禁止するシフトの選択（複数）。<see cref="_extWishSel"/> に出し入れする。</summary>
     private void RenderExtWishShiftToggles(UiState ui, bool editable)
     {
-        ExtWishShiftHost.Children.Clear();
-        for (var start = 0; start < ui.ShiftSymbols.Count; start += 4)
+        if (PanelCache.Refill(ExtWishShiftHost, ShiftButtonInputs(ui, editable), _extWishSel.Order()))
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            for (var k = start; k < Math.Min(start + 4, ui.ShiftSymbols.Count); k++)
+            for (var start = 0; start < ui.ShiftSymbols.Count; start += 4)
             {
-                var sel = _extWishSel.Contains(k);
-                var (bg, fg) = ColorHex.ShiftRaw(ui, k);
-                var b = new Button
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                for (var k = start; k < Math.Min(start + 4, ui.ShiftSymbols.Count); k++)
                 {
-                    // 選んだ＝この日に入れないシフト: 色を薄くし記号に取り消し線（枠の色だけでは選んだかどうか見分けにくい、Android 3.727.110）
-                    Content = StrikeIf(sel, new TextBlock
+                    var sel = _extWishSel.Contains(k);
+                    var (bg, fg) = ColorHex.ShiftRaw(ui, k);
+                    var b = new Button
                     {
-                        Text = (sel ? "× " : "") + ui.ShiftSymbols[k], FontWeight = sel ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
-                        Foreground = sel ? (Brush)Application.Current.Resources["MagiOnBackgroundBrush"] : new SolidColorBrush(fg),
-                    }),
-                    Background = new SolidColorBrush(sel ? Windows.UI.Color.FromArgb(0x59, bg.R, bg.G, bg.B) : bg), MinWidth = 72, MinHeight = 52,
-                    BorderThickness = new Thickness(sel ? 3 : 2),
-                    BorderBrush = sel ? (Brush)Application.Current.Resources["MagiPrimaryBrush"] : BrushOf("MagiOutlineBrush"),
-                    IsEnabled = editable,
-                };
-                var kk = k;
-                b.Click += (_, _) =>
-                {
-                    if (!_extWishSel.Add(kk)) _extWishSel.Remove(kk);
-                    RenderExtWishShiftToggles(_vm.Ui, editable);
-                };
-                row.Children.Add(b);
+                        // 選んだ＝この日に入れないシフト: 色を薄くし記号に取り消し線（枠の色だけでは選んだかどうか見分けにくい、Android 3.727.110）
+                        Content = StrikeIf(sel, new TextBlock
+                        {
+                            Text = (sel ? "× " : "") + ui.ShiftSymbols[k], FontWeight = sel ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
+                            Foreground = sel ? (Brush)Application.Current.Resources["MagiOnBackgroundBrush"] : new SolidColorBrush(fg),
+                        }),
+                        Background = new SolidColorBrush(sel ? Windows.UI.Color.FromArgb(0x59, bg.R, bg.G, bg.B) : bg), MinWidth = 72, MinHeight = 52,
+                        BorderThickness = new Thickness(sel ? 3 : 2),
+                        BorderBrush = sel ? (Brush)Application.Current.Resources["MagiPrimaryBrush"] : BrushOf("MagiOutlineBrush"),
+                        IsEnabled = editable,
+                    };
+                    var kk = k;
+                    b.Click += (_, _) =>
+                    {
+                        if (!_extWishSel.Add(kk)) _extWishSel.Remove(kk);
+                        RenderExtWishShiftToggles(_vm.Ui, editable);
+                    };
+                    row.Children.Add(b);
+                }
+                ExtWishShiftHost.Children.Add(row);
             }
-            ExtWishShiftHost.Children.Add(row);
         }
         var remain = CellSheetLogic.ExtWishRemainText(ui.ShiftSymbols, _extWishSel);
         ExtWishRemainTextBlock.Text = remain ?? "";
@@ -762,8 +769,8 @@ public sealed partial class EditView : UserControl
     /// 呼び出し口が無かった——既存の希望登録は<see cref="OnSetWishClick"/>の1日ずつ(SetWish)のみで、
     /// Kotlin原本の WishMonthGrid＋WishApplyPanel（複数日をまとめて選び、まとめて反映/クリア）に
     /// 相当する導線が無かった。<see cref="WishStaffCombo"/> で選択中の職員の月間カレンダー
-    /// （日曜始まり）を毎回まるごと作り直し（<see cref="ScheduleView"/> のグリッドと同じ方針。
-    /// フォーカスを保つ入力欄が無いセルのみのため差分更新は不要）、押すと
+    /// （日曜始まり）を、中身が変わったときだけまるごと作り直し（<see cref="PanelCache.Refill"/>。
+    /// フォーカスを保つ入力欄が無いセルのみのためマス単位の差分更新は不要）、押すと
     /// <see cref="_wishSelectedDays"/>（1始まりの日）へ出し入れする。1件以上選ぶと下の適用パネル
     /// （シフト選択＋「適用（N日）」/「選択した日を未設定に戻す」）を表示する。職員選択が変わったら
     /// （<see cref="_wishPick"/> で検知）選択日をリセットする（別人の選択を持ち越さない）。
@@ -778,11 +785,9 @@ public sealed partial class EditView : UserControl
             _extWishSel.Clear();
         }
 
-        WishCalendarHost.Children.Clear();
-        WishCalendarHost.RowDefinitions.Clear();
-        WishCalendarHost.ColumnDefinitions.Clear();
         if (!ui.Loaded || ui.Days <= 0)
         {
+            PanelCache.Refill(WishCalendarHost);
             WishApplyPanel.Visibility = Visibility.Collapsed;
             return;
         }
@@ -799,25 +804,6 @@ public sealed partial class EditView : UserControl
 
         var days = ui.Days;
         var rowCount = (dow0 + days + 6) / 7;
-        for (var c = 0; c < 7; c++) WishCalendarHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        for (var r = 0; r <= rowCount; r++) WishCalendarHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        string[] weekdayLabels = { "日", "月", "火", "水", "木", "金", "土" };
-        for (var c = 0; c < 7; c++)
-        {
-            var color = c == 0 ? HighContrast.Ink(Colors.Firebrick) : c == 6 ? HighContrast.Ink(Colors.RoyalBlue) : ((SolidColorBrush)Application.Current.Resources["MagiOnBackgroundBrush"]).Color;
-            var head = new TextBlock
-            {
-                Text = weekdayLabels[c], FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(color), HorizontalAlignment = HorizontalAlignment.Center,
-                // 2px は7段階スケール(XS=4が最小)に無い意図的な微調整値のため据え置き（トークン化するとサイズが変わる）。
-                Padding = new Thickness(2),
-            };
-            Grid.SetRow(head, 0);
-            Grid.SetColumn(head, c);
-            WishCalendarHost.Children.Add(head);
-        }
-
         // このスタッフが既に持っている希望: 日(1始まり) -> シフト記号（未反映/反映の別はここでは問わない）。
         var marked = new Dictionary<int, string>();
         if (staffIdx >= 0)
@@ -841,69 +827,91 @@ public sealed partial class EditView : UserControl
             }
         }
 
-        for (var d = 1; d <= days; d++)
+        if (PanelCache.Refill(WishCalendarHost, ui.StartDate, days, staffIdx, _wishSelectedDays.Order(), marked, extMarked, ShiftButtonInputs(ui, editable)))
         {
-            var col = (dow0 + d - 1) % 7;
-            var row = 1 + (dow0 + d - 1) / 7;
-            var selected = _wishSelectedDays.Contains(d);
+            for (var c = 0; c < 7; c++) WishCalendarHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            for (var r = 0; r <= rowCount; r++) WishCalendarHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            var content = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
-            content.Children.Add(new TextBlock
+            string[] weekdayLabels = { "日", "月", "火", "水", "木", "金", "土" };
+            for (var c = 0; c < 7; c++)
             {
-                Text = selected ? $"{d} ✓" : d.ToString(), FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center,
-                FontWeight = selected ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
-            });
-            // 登録済みの希望はシフト色のチップで（Kotlin原本と同じ＝色＋記号の二重符号化）。
-            if (marked.TryGetValue(d, out var kigou))
-            {
-                // IReadOnlyList には IndexOf が無いので手で探す（LINQ 版は無い）。
-                var kk = -1;
-                for (var q = 0; q < ui.ShiftSymbols.Count; q++) if (ui.ShiftSymbols[q] == kigou) { kk = q; break; }
-                var (chipBg, chipFg) = ColorHex.ShiftRaw(ui, kk);
-                content.Children.Add(new Border
+                var color = c == 0 ? HighContrast.Ink(Colors.Firebrick) : c == 6 ? HighContrast.Ink(Colors.RoyalBlue) : ((SolidColorBrush)Application.Current.Resources["MagiOnBackgroundBrush"]).Color;
+                var head = new TextBlock
                 {
-                    Background = new SolidColorBrush(chipBg), CornerRadius = new CornerRadius(4), Padding = new Thickness(4, 1, 4, 1),
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    Child = new TextBlock { Text = kigou, FontSize = 14, Foreground = new SolidColorBrush(chipFg) },
+                    Text = weekdayLabels[c], FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    Foreground = new SolidColorBrush(color), HorizontalAlignment = HorizontalAlignment.Center,
+                    // 2px は7段階スケール(XS=4が最小)に無い意図的な微調整値のため据え置き（トークン化するとサイズが変わる）。
+                    Padding = new Thickness(2),
+                };
+                Grid.SetRow(head, 0);
+                Grid.SetColumn(head, c);
+                WishCalendarHost.Children.Add(head);
+            }
+
+            for (var d = 1; d <= days; d++)
+            {
+                var col = (dow0 + d - 1) % 7;
+                var row = 1 + (dow0 + d - 1) / 7;
+                var selected = _wishSelectedDays.Contains(d);
+
+                var content = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
+                content.Children.Add(new TextBlock
+                {
+                    Text = selected ? $"{d} ✓" : d.ToString(), FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center,
+                    FontWeight = selected ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
                 });
-            }
-
-            if (extMarked.TryGetValue(d, out var ex))
-            {
-                content.Children.Add(new TextBlock { Text = ex.Count <= 2 ? "×" + string.Join("", ex) : $"×{ex.Count}種", FontSize = 14, Opacity = 0.8, HorizontalAlignment = HorizontalAlignment.Center });
-            }
-
-            var cellButton = new Button
-            {
-                Content = content,
-                Padding = new Thickness((double)Application.Current.Resources["MagiSpacingXS"]),
-                MinWidth = 0, MinHeight = 76, CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"],
-                HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Top,
-                Background = BrushOf(selected ? "MagiSecondaryContainerBrush" : "MagiSurfaceLowBrush"),
-                BorderThickness = new Thickness(selected ? 2 : 1),
-                BorderBrush = BrushOf(selected ? "MagiPrimaryBrush" : "MagiOutlineVariantBrush"),
-                IsEnabled = editable && staffIdx >= 0,
-            };
-            var day = d;
-            cellButton.Click += (_, _) =>
-            {
-                if (_syncingFromModel) return;
-                if (!_wishSelectedDays.Add(day)) _wishSelectedDays.Remove(day);
-                _syncingFromModel = true;
-                try
+                // 登録済みの希望はシフト色のチップで（Kotlin原本と同じ＝色＋記号の二重符号化）。
+                if (marked.TryGetValue(d, out var kigou))
                 {
-                    RenderWishCalendar(_vm.Ui, editable);
+                    // IReadOnlyList には IndexOf が無いので手で探す（LINQ 版は無い）。
+                    var kk = -1;
+                    for (var q = 0; q < ui.ShiftSymbols.Count; q++) if (ui.ShiftSymbols[q] == kigou) { kk = q; break; }
+                    var (chipBg, chipFg) = ColorHex.ShiftRaw(ui, kk);
+                    content.Children.Add(new Border
+                    {
+                        Background = new SolidColorBrush(chipBg), CornerRadius = new CornerRadius(4), Padding = new Thickness(4, 1, 4, 1),
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        Child = new TextBlock { Text = kigou, FontSize = 14, Foreground = new SolidColorBrush(chipFg) },
+                    });
                 }
-                finally
+
+                if (extMarked.TryGetValue(d, out var ex))
                 {
-                    _syncingFromModel = false;
+                    content.Children.Add(new TextBlock { Text = ex.Count <= 2 ? "×" + string.Join("", ex) : $"×{ex.Count}種", FontSize = 14, Opacity = 0.8, HorizontalAlignment = HorizontalAlignment.Center });
                 }
-                RefreshHeaderAndBar();
-            };
-            Grid.SetRow(cellButton, row);
-            Grid.SetColumn(cellButton, col);
-            WishCalendarHost.Children.Add(cellButton);
+
+                var cellButton = new Button
+                {
+                    Content = content,
+                    Padding = new Thickness((double)Application.Current.Resources["MagiSpacingXS"]),
+                    MinWidth = 0, MinHeight = 76, CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"],
+                    HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Top,
+                    Background = BrushOf(selected ? "MagiSecondaryContainerBrush" : "MagiSurfaceLowBrush"),
+                    BorderThickness = new Thickness(selected ? 2 : 1),
+                    BorderBrush = BrushOf(selected ? "MagiPrimaryBrush" : "MagiOutlineVariantBrush"),
+                    IsEnabled = editable && staffIdx >= 0,
+                };
+                var day = d;
+                cellButton.Click += (_, _) =>
+                {
+                    if (_syncingFromModel) return;
+                    if (!_wishSelectedDays.Add(day)) _wishSelectedDays.Remove(day);
+                    _syncingFromModel = true;
+                    try
+                    {
+                        RenderWishCalendar(_vm.Ui, editable);
+                    }
+                    finally
+                    {
+                        _syncingFromModel = false;
+                    }
+                    RefreshHeaderAndBar();
+                };
+                Grid.SetRow(cellButton, row);
+                Grid.SetColumn(cellButton, col);
+                WishCalendarHost.Children.Add(cellButton);
+            }
         }
 
         var hasSelection = staffIdx >= 0 && _wishSelectedDays.Count > 0;
@@ -928,33 +936,35 @@ public sealed partial class EditView : UserControl
         if (_wishSelK < 0 || _wishSelK >= all.Count) _wishSelK = primary.Count > 0 ? primary[0] : 0;
         void Fill(StackPanel host, List<int> idxs, bool warn)
         {
-            host.Children.Clear();
-            for (var start = 0; start < idxs.Count; start += 4)
+            if (PanelCache.Refill(host, idxs, warn, _wishSelK, staffIdx, ShiftButtonInputs(ui, editable)))
             {
-                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                foreach (var k in idxs.Skip(start).Take(4))
+                for (var start = 0; start < idxs.Count; start += 4)
                 {
-                    var sel = _wishSelK == k;
-                    // 1 つ選んだら他を薄くする（枠と ✓ だけでは選んだシフトが見分けにくい、Android 3.727.110）
-                    var dim = _wishSelK >= 0 && !sel;
-                    var (bg, fg) = ColorHex.ShiftRaw(ui, k);
-                    var b = new Button
+                    var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                    foreach (var k in idxs.Skip(start).Take(4))
                     {
-                        Content = new TextBlock
+                        var sel = _wishSelK == k;
+                        // 1 つ選んだら他を薄くする（枠と ✓ だけでは選んだシフトが見分けにくい、Android 3.727.110）
+                        var dim = _wishSelK >= 0 && !sel;
+                        var (bg, fg) = ColorHex.ShiftRaw(ui, k);
+                        var b = new Button
                         {
-                            Text = (sel ? "✓ " : "") + ui.ShiftSymbols[k] + (warn ? " ⚠" : ""), FontWeight = sel ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
-                            Foreground = dim ? (Brush)Application.Current.Resources["MagiOnBackgroundBrush"] : new SolidColorBrush(fg),
-                        },
-                        Background = new SolidColorBrush(dim ? Windows.UI.Color.FromArgb(0x59, bg.R, bg.G, bg.B) : bg), MinWidth = 72, MinHeight = 52,
-                        BorderThickness = new Thickness(sel ? 3 : 2),
-                        BorderBrush = warn ? (Brush)Application.Current.Resources["MagiErrorBrush"] : sel ? (Brush)Application.Current.Resources["MagiPrimaryBrush"] : BrushOf("MagiOutlineBrush"),
-                        IsEnabled = editable,
-                    };
-                    var kk = k;
-                    b.Click += (_, _) => { _wishSelK = kk; RenderWishShiftButtons(_vm.Ui, staffIdx, editable); };
-                    row.Children.Add(b);
+                            Content = new TextBlock
+                            {
+                                Text = (sel ? "✓ " : "") + ui.ShiftSymbols[k] + (warn ? " ⚠" : ""), FontWeight = sel ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
+                                Foreground = dim ? (Brush)Application.Current.Resources["MagiOnBackgroundBrush"] : new SolidColorBrush(fg),
+                            },
+                            Background = new SolidColorBrush(dim ? Windows.UI.Color.FromArgb(0x59, bg.R, bg.G, bg.B) : bg), MinWidth = 72, MinHeight = 52,
+                            BorderThickness = new Thickness(sel ? 3 : 2),
+                            BorderBrush = warn ? (Brush)Application.Current.Resources["MagiErrorBrush"] : sel ? (Brush)Application.Current.Resources["MagiPrimaryBrush"] : BrushOf("MagiOutlineBrush"),
+                            IsEnabled = editable,
+                        };
+                        var kk = k;
+                        b.Click += (_, _) => { _wishSelK = kk; RenderWishShiftButtons(_vm.Ui, staffIdx, editable); };
+                        row.Children.Add(b);
+                    }
+                    host.Children.Add(row);
                 }
-                host.Children.Add(row);
             }
         }
         Fill(WishShiftButtonsHost, primary, warn: false);
@@ -1147,11 +1157,9 @@ public sealed partial class EditView : UserControl
     {
         _needPick = SyncPick(NeedCalShiftCombo, ui.ShiftSymbols, ref _needCalShiftItems, _needPick, EditPick.PeriodOf(ui.StartDate, ui.Days), _needSelectedDays);
         var k = NeedCalShiftCombo.SelectedIndex;
-        NeedCalendarHost.Children.Clear();
-        NeedCalendarHost.RowDefinitions.Clear();
-        NeedCalendarHost.ColumnDefinitions.Clear();
         if (!ui.Loaded || ui.Days <= 0)
         {
+            PanelCache.Refill(NeedCalendarHost);
             NeedApplyPanel.Visibility = Visibility.Collapsed;
             return;
         }
@@ -1163,64 +1171,68 @@ public sealed partial class EditView : UserControl
         }
         var days = ui.Days;
         var rowCount = (dow0 + days + 6) / 7;
-        for (var c = 0; c < 7; c++) NeedCalendarHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        for (var r = 0; r <= rowCount; r++) NeedCalendarHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        string[] weekdayLabels = { "日", "月", "火", "水", "木", "金", "土" };
-        for (var c = 0; c < 7; c++)
-        {
-            var head = new TextBlock
-            {
-                Text = weekdayLabels[c], FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Foreground = c == 0 ? new SolidColorBrush(HighContrast.Ink(Colors.Firebrick)) : c == 6 ? new SolidColorBrush(HighContrast.Ink(Colors.RoyalBlue)) : BrushOf("MagiOnBackgroundBrush"),
-                HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(2),
-            };
-            Grid.SetRow(head, 0); Grid.SetColumn(head, c);
-            NeedCalendarHost.Children.Add(head);
-        }
         var individual = new HashSet<int>();
         if (k >= 0) foreach (var v in _vm.NeedDayOverrides()) if (v.K == k) individual.Add(v.J);
-        for (var d = 1; d <= days; d++)
+        var ranges = Enumerable.Range(0, days).Select(j => k >= 0 ? _vm.NeedCellLimits(k, j) : null).ToList();
+        if (PanelCache.Refill(NeedCalendarHost, ui.StartDate, days, k, editable, _needSelectedDays.Order(), individual.Order(), ranges))
         {
-            var col = (dow0 + d - 1) % 7;
-            var row = 1 + (dow0 + d - 1) / 7;
-            var selected = _needSelectedDays.Contains(d);
-            var range = k >= 0 ? _vm.NeedCellLimits(k, d - 1) : null;
-            var isIndividual = range is not null && individual.Contains(d - 1);
-            var rangeLabel = range is null ? "—" : range.Value.Lo == range.Value.Hi ? range.Value.Lo.ToString() : $"{range.Value.Lo}–{range.Value.Hi}";
-            var content = new StackPanel { Spacing = 0, HorizontalAlignment = HorizontalAlignment.Center };
-            content.Children.Add(new TextBlock
+            for (var c = 0; c < 7; c++) NeedCalendarHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            for (var r = 0; r <= rowCount; r++) NeedCalendarHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            string[] weekdayLabels = { "日", "月", "火", "水", "木", "金", "土" };
+            for (var c = 0; c < 7; c++)
             {
-                Text = selected ? $"{d} ✓" : isIndividual ? $"{d} ●" : d.ToString(), FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center,
-                FontWeight = selected ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
-            });
-            content.Children.Add(new TextBlock
+                var head = new TextBlock
+                {
+                    Text = weekdayLabels[c], FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    Foreground = c == 0 ? new SolidColorBrush(HighContrast.Ink(Colors.Firebrick)) : c == 6 ? new SolidColorBrush(HighContrast.Ink(Colors.RoyalBlue)) : BrushOf("MagiOnBackgroundBrush"),
+                    HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(2),
+                };
+                Grid.SetRow(head, 0); Grid.SetColumn(head, c);
+                NeedCalendarHost.Children.Add(head);
+            }
+            for (var d = 1; d <= days; d++)
             {
-                Text = rangeLabel, FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center,
-                Foreground = (Brush)Application.Current.Resources[range is null ? "MagiOnSurfaceVariantBrush" : "MagiOnBackgroundBrush"],   // 未設定の「—」も読める色（Android 3.727.162）
-                FontWeight = isIndividual ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
-            });
-            var cellButton = new Button
-            {
-                Content = content, Padding = new Thickness((double)Application.Current.Resources["MagiSpacingXS"]),
-                MinWidth = 0, MinHeight = 64, CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"],
-                HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Center,
-                Background = BrushOf(selected ? "MagiSecondaryContainerBrush" : "MagiSurfaceLowBrush"),
-                BorderThickness = new Thickness(selected ? 2 : 1), BorderBrush = BrushOf(selected ? "MagiPrimaryBrush" : "MagiOutlineVariantBrush"),
-                IsEnabled = editable && k >= 0,
-            };
-            var day = d;
-            cellButton.Click += (_, _) =>
-            {
-                if (_syncingFromModel) return;
-                if (!_needSelectedDays.Add(day)) _needSelectedDays.Remove(day);
-                _syncingFromModel = true;
-                try { RenderNeedCalendar(_vm.Ui, editable); }
-                finally { _syncingFromModel = false; }
-                RefreshHeaderAndBar();
-            };
-            Grid.SetRow(cellButton, row); Grid.SetColumn(cellButton, col);
-            NeedCalendarHost.Children.Add(cellButton);
+                var col = (dow0 + d - 1) % 7;
+                var row = 1 + (dow0 + d - 1) / 7;
+                var selected = _needSelectedDays.Contains(d);
+                var range = ranges[d - 1];
+                var isIndividual = range is not null && individual.Contains(d - 1);
+                var rangeLabel = range is null ? "—" : range.Value.Lo == range.Value.Hi ? range.Value.Lo.ToString() : $"{range.Value.Lo}–{range.Value.Hi}";
+                var content = new StackPanel { Spacing = 0, HorizontalAlignment = HorizontalAlignment.Center };
+                content.Children.Add(new TextBlock
+                {
+                    Text = selected ? $"{d} ✓" : isIndividual ? $"{d} ●" : d.ToString(), FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center,
+                    FontWeight = selected ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
+                });
+                content.Children.Add(new TextBlock
+                {
+                    Text = rangeLabel, FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center,
+                    Foreground = (Brush)Application.Current.Resources[range is null ? "MagiOnSurfaceVariantBrush" : "MagiOnBackgroundBrush"],   // 未設定の「—」も読める色（Android 3.727.162）
+                    FontWeight = isIndividual ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
+                });
+                var cellButton = new Button
+                {
+                    Content = content, Padding = new Thickness((double)Application.Current.Resources["MagiSpacingXS"]),
+                    MinWidth = 0, MinHeight = 64, CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"],
+                    HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    Background = BrushOf(selected ? "MagiSecondaryContainerBrush" : "MagiSurfaceLowBrush"),
+                    BorderThickness = new Thickness(selected ? 2 : 1), BorderBrush = BrushOf(selected ? "MagiPrimaryBrush" : "MagiOutlineVariantBrush"),
+                    IsEnabled = editable && k >= 0,
+                };
+                var day = d;
+                cellButton.Click += (_, _) =>
+                {
+                    if (_syncingFromModel) return;
+                    if (!_needSelectedDays.Add(day)) _needSelectedDays.Remove(day);
+                    _syncingFromModel = true;
+                    try { RenderNeedCalendar(_vm.Ui, editable); }
+                    finally { _syncingFromModel = false; }
+                    RefreshHeaderAndBar();
+                };
+                Grid.SetRow(cellButton, row); Grid.SetColumn(cellButton, col);
+                NeedCalendarHost.Children.Add(cellButton);
+            }
         }
         // [3.707.0 3a-7] このシフトの例外の件数。
         NeedCalStatusText.Text = $"例外 {_vm.NeedDayOverrides().Count(o => o.K == k)}件";
@@ -1304,10 +1316,10 @@ public sealed partial class EditView : UserControl
         SetNeedDayButton.IsEnabled = editable;
         NeedDayP2Box.PlaceholderText = MagiViewModel.NeedUpperLabel(ui.Use2, shortLabel: true);
 
-        NeedDayListHost.Children.Clear();
         var rows = _vm.NeedDayOverrides();
         // [3.707.0 3a-8] 例外が無ければ一覧の見出しを出さない（件数は見出しカードと必要人数の欄にある）。
         NeedDayListTitle.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (!PanelCache.Refill(NeedDayListHost, rows.Take(MaxOverrideRows), rows.Count, ui.StartDate, ui.Use2, editable)) return;
         foreach (var v in rows.Take(MaxOverrideRows))
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -1459,8 +1471,8 @@ public sealed partial class EditView : UserControl
         SyncItems(StaffRangeShiftCombo, _vm.Ui.ShiftSymbols, ref _staffRangeShiftItems);
         SetStaffRangeButton.IsEnabled = editable && StaffCombo.SelectedIndex >= 0;
 
-        StaffRangeListHost.Children.Clear();
         var rows = _vm.StaffCountRules().Where(v => v.HasRange).ToList();
+        if (!PanelCache.Refill(StaffRangeListHost, rows.Take(MaxOverrideRows), rows.Count, editable)) return;
         foreach (var v in rows.Take(MaxOverrideRows))
         {
             var target = v.AptEff >= 0 ? $"・目標{v.AptEff}" : "";
@@ -1507,8 +1519,8 @@ public sealed partial class EditView : UserControl
         SyncItems(GroupRangeShiftCombo, _vm.Ui.ShiftSymbols, ref _groupRangeShiftItems);
         SetGroupRangeButton.IsEnabled = editable && GroupRangeGroupCombo.SelectedIndex >= 0;
 
-        GroupRangeListHost.Children.Clear();
         var rows = _vm.GroupRangeSummary();
+        if (!PanelCache.Refill(GroupRangeListHost, rows.Take(MaxOverrideRows), rows.Count, editable)) return;
         var shownGroup = -1;
         foreach (var v in rows.Take(MaxOverrideRows))
         {
@@ -1578,8 +1590,7 @@ public sealed partial class EditView : UserControl
     {
         ConstraintHelpToggle.Content = _constraintHelpOpen ? "ⓘ 詳しい説明 ▾" : "ⓘ 詳しい説明（それぞれの条件の意味） ▸";
         ConstraintHelpHost.Visibility = _constraintHelpOpen ? Visibility.Visible : Visibility.Collapsed;
-        ConstraintHelpHost.Children.Clear();
-        if (!_constraintHelpOpen) return;
+        if (!_constraintHelpOpen || !PanelCache.Refill(ConstraintHelpHost, families.Select(f => (f.Key, f.Title)))) return;
         foreach (var f in families)
         {
             if (!ConstraintHelp.Bodies.TryGetValue(f.Key, out var body)) continue;
@@ -1606,7 +1617,7 @@ public sealed partial class EditView : UserControl
     {
         var rows = ui.Loaded ? _vm.StaffingReality() : System.Array.Empty<MagiViewModel.StaffingRealityRow>();
         StaffingRealityPanel.Visibility = rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        StaffingRealityHost.Children.Clear();
+        if (!PanelCache.Refill(StaffingRealityHost, rows)) return;
         foreach (var r in rows)
         {
             var slack = r.Q - r.MaxNeed;
@@ -1633,10 +1644,9 @@ public sealed partial class EditView : UserControl
     private void RenderMasterHeader(UiState ui)
     {
         MasterHeaderSubtitle.Text = CellSheetLogic.EditScopeMasterNote;
-        MasterHeaderPoints.Children.Clear();
-        if (!ui.Loaded) { MasterHeaderNotice.Visibility = Visibility.Collapsed; return; }
+        if (!ui.Loaded) { PanelCache.Refill(MasterHeaderPoints); MasterHeaderNotice.Visibility = Visibility.Collapsed; return; }
         var plan = CellSheetLogic.EditHeaderPlanOf(2, HeaderCountsNow(), false, ui.HasResult && (ui.RanBeforeEdit || (_window?.CondEdited ?? false)), ui.Running);
-        foreach (var p in plan.Points) MasterHeaderPoints.Children.Add(new TextBlock { Text = "・" + p, TextWrapping = TextWrapping.Wrap });
+        if (PanelCache.Refill(MasterHeaderPoints, plan.Points)) foreach (var p in plan.Points) MasterHeaderPoints.Children.Add(new TextBlock { Text = "・" + p, TextWrapping = TextWrapping.Wrap });
         MasterHeaderNotice.Text = plan.Notice ?? "";
         MasterHeaderNotice.Visibility = plan.Notice is null ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -1651,13 +1661,13 @@ public sealed partial class EditView : UserControl
 
     private void RenderReviewMemos(UiState ui)
     {
-        ReviewMemoListHost.Children.Clear();
         var memos = ui.ReviewMemos;
         var expanded = memos.Count > 0 || _reviewMemoInputOpen;
         ReviewMemoTitle.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         ReviewMemoNote.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         ReviewMemoInputRow.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         ShowReviewMemoInputButton.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
+        if (!PanelCache.Refill(ReviewMemoListHost, memos)) return;
         for (var idx = 0; idx < memos.Count; idx++)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -1858,27 +1868,29 @@ public sealed partial class EditView : UserControl
 
         // ルールの件数は族ごとに出す（GetSetupCounts().Constraints はスキル群の2族を含まない合計のため、
         // 表示は ConstraintFamilies/SkillConstraintFamilies の実 Rows 数を正とする）。
-        ConstraintListHost.Children.Clear();
         var families = _vm.ConstraintFamilies().Concat(_vm.SkillConstraintFamilies()).ToList();
         SyncConstraintFamilyItems(families);
         RenderConstraintHelp(families);
-        var total = 0;
-        foreach (var f in families)
+        if (PanelCache.Refill(ConstraintListHost, families.Select(f => (f.Title, f.Rows.Count))))
         {
-            total += f.Rows.Count;
+            var total = 0;
+            foreach (var f in families)
+            {
+                total += f.Rows.Count;
+                ConstraintListHost.Children.Add(new TextBlock
+                {
+                    Text = $"{f.Title}: {f.Rows.Count}件",
+                    FontSize = 14,
+                    Opacity = f.Rows.Count == 0 ? 0.5 : 1.0,
+                });
+            }
             ConstraintListHost.Children.Add(new TextBlock
             {
-                Text = $"{f.Title}: {f.Rows.Count}件",
+                Text = $"合計 {total}件",
                 FontSize = 14,
-                Opacity = f.Rows.Count == 0 ? 0.5 : 1.0,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             });
         }
-        ConstraintListHost.Children.Add(new TextBlock
-        {
-            Text = $"合計 {total}件",
-            FontSize = 14,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-        });
 
         SyncConstraintFields();
         var hasConstraintFamily = ConstraintFamilyCombo.SelectedIndex >= 0;
@@ -2525,7 +2537,7 @@ public sealed partial class EditView : UserControl
     {
         var overloaded = _vm.AptBalances().Where(b => b.Overloaded).ToList();
         AptOverloadPanel.Visibility = overloaded.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        AptOverloadList.Children.Clear();
+        if (!PanelCache.Refill(AptOverloadList, overloaded)) return;
         foreach (var b in overloaded)
         {
             var reason = b.IsRest
@@ -2550,12 +2562,10 @@ public sealed partial class EditView : UserControl
     /// 色は既存の 2 色言語（不足=赤系／超過=橙系）。目標(apt)のズレは薄く、個人上下限の逸脱は濃く。</summary>
     private void RenderStaffShiftMatrix(UiState ui, bool editable)
     {
-        StaffShiftMatrixHost.Children.Clear();
-        StaffShiftMatrixHost.RowDefinitions.Clear();
-        StaffShiftMatrixHost.ColumnDefinitions.Clear();
         var ws1 = _vm.Ws1();
         if (ws1 is null || ws1.Shifts.Count == 0 || ws1.Staff.Count == 0)
         {
+            PanelCache.Refill(StaffShiftMatrixHost);
             AptOverloadBanner.Visibility = Visibility.Collapsed;
             return;
         }
@@ -2575,6 +2585,22 @@ public sealed partial class EditView : UserControl
         var restIdx = _vm.RestShiftIndex();
         var shortC = ColorHex.Parse(ui.ViolationColorHex, ColorHex.Parse(ColorHex.DefaultHardVioHex, Colors.Crimson));
         var overC = ColorHex.Parse(ui.ViolationSoftColorHex, ColorHex.Parse(ColorHex.DefaultSoftVioHex, Colors.Orange));
+        string RowName(int i) => $"{ws1.Staff[i].Name} ({(ws1.Staff[i].GroupIdx is var g && g >= 0 && g < ws1.Groups.Count ? ws1.Groups[g].Kigou : "?")})";
+        var heads = ws1.Shifts.Select(s => KigouFormat.ToHankakuKigou(s.Kigou)).ToList();
+        var names = Enumerable.Range(0, S).Select(RowName).ToList();
+        var cells = Enumerable.Range(0, S).Select(i =>
+        {
+            var g = ws1.Staff[i].GroupIdx;
+            var counts = new int[K];
+            if (i < ui.Schedule.Count) foreach (var v in ui.Schedule[i]) if (v >= 0 && v < K) counts[v]++;
+            return Enumerable.Range(0, K).Select(k =>
+            {
+                var allowed = g >= 0 && g < ws1.GroupShift.Count && k < ws1.GroupShift[g].Count && ws1.GroupShift[g][k] == 1;
+                ui.CountViolations.TryGetValue($"{i},{k}", out var vio);
+                return (Allowed: allowed, Look: MatrixCell(allowed, counts[k], _vm.StaffCellLimits(i, k), vio, k == restIdx, shortC, overC));
+            }).ToList();
+        }).ToList();
+        if (!PanelCache.Refill(StaffShiftMatrixHost, heads, names, cells, editable)) return;
         for (var r = 0; r <= S; r++) StaffShiftMatrixHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         for (var c = 0; c <= K; c++) StaffShiftMatrixHost.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -2594,21 +2620,14 @@ public sealed partial class EditView : UserControl
             StaffShiftMatrixHost.Children.Add(b);
         }
         Header(0, 0, "職員 (グループ)", left: true);
-        for (var k = 0; k < K; k++) Header(0, k + 1, KigouFormat.ToHankakuKigou(ws1.Shifts[k].Kigou), left: false);
+        for (var k = 0; k < K; k++) Header(0, k + 1, heads[k], left: false);
 
         for (var i = 0; i < S; i++)
         {
-            var staff = ws1.Staff[i];
-            var g = staff.GroupIdx;
-            var gk = g >= 0 && g < ws1.Groups.Count ? ws1.Groups[g].Kigou : "?";
-            Header(i + 1, 0, $"{staff.Name} ({gk})", left: true);
-            var counts = new int[K];
-            if (i < ui.Schedule.Count) foreach (var v in ui.Schedule[i]) if (v >= 0 && v < K) counts[v]++;
+            Header(i + 1, 0, names[i], left: true);
             for (var k = 0; k < K; k++)
             {
-                var allowed = g >= 0 && g < ws1.GroupShift.Count && k < ws1.GroupShift[g].Count && ws1.GroupShift[g][k] == 1;
-                ui.CountViolations.TryGetValue($"{i},{k}", out var vio);
-                var (text, sub, bg, bold, bordered) = MatrixCell(allowed, counts[k], _vm.StaffCellLimits(i, k), vio, k == restIdx, shortC, overC);
+                var (allowed, (text, sub, bg, bold, bordered)) = cells[i][k];
                 var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
                 content.Children.Add(new TextBlock { Text = text, FontSize = 14, FontWeight = bold ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal, HorizontalAlignment = HorizontalAlignment.Center });
                 if (sub.Length > 0) content.Children.Add(new TextBlock { Text = sub, FontSize = 14, Opacity = 0.8, HorizontalAlignment = HorizontalAlignment.Center });
