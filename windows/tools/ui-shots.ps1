@@ -250,6 +250,14 @@ foreach ($d in @("希望シフト", "曜日や全職員でまとめて入れる�
     if (Invoke-Named $d[1]) { Stop-IfDead $d[1]; Dump $d[1]; Shot "70_bulk"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 2; Stop-IfDead "$($d[1]) を閉じた" }
 }
 
+# 登録済みのルールを一覧で押すと、右の欄にその行が入るか。
+if ((Pick "条件") -and (Pick "④⑤ ルール")) {
+    (Find-Part "id" "Rule_cons3n_1").GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Stop-IfDead "rule row"
+    $row = (Find-Part "id" "ConstraintRowCombo").GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection() | ForEach-Object { $_.Current.Name }
+    Write-Host "PICK|Rule_cons3n_1|form='$row'"; Shot "82_rule"
+    if (-not "$row".StartsWith("2: ")) { Write-Host "::error::一覧で押したルールが右の欄に入りません"; $script:failed = $true }
+}
+
 # 下書きを作って勤務表が変わったあとの画面と、セルを選んだときの欄も見る。
 $null = Pick "今月"
 $win = (Get-MainWindow)
@@ -273,6 +281,15 @@ if ($draft) {
             $opened++
         }
         if ($opened -eq 0) { Write-Host "::error::直せない理由の行がありません"; $script:failed = $true }
+        # 「今月」は縦に長いので、下まで送りながら撮る（診断を開き、理由も開いた状態）。
+        $canScroll = New-Object System.Windows.Automation.PropertyCondition $A::IsScrollPatternAvailableProperty, $true
+        $pane = (Get-MainWindow).FindAll([System.Windows.Automation.TreeScope]::Descendants, $canScroll) | Where-Object { $_.Current.BoundingRectangle.Width -gt 600 -and $_.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern).Current.VerticallyScrollable } | Select-Object -First 1
+        if ($pane) {
+            $sp = $pane.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern); $step = [Math]::Max(5, $sp.Current.VerticalViewSize)
+            $screens = [Math]::Min(8, [Math]::Ceiling((100 - $step) / $step))   # 1 画面ぶんずつ
+            for ($k = 1; $k -le $screens; $k++) { $sp.SetScrollPercent(-1, 100 * $k / $screens); Start-Sleep -Milliseconds 900; Shot "90_scroll_$k" }
+            Write-Host "SCROLL|今月|screens=$screens view=$step"; $sp.SetScrollPercent(-1, 0); Start-Sleep 1
+        } else { Write-Host "::warning::「今月」を送れません" }
         $null = Invoke-Named "くわしい診断"
     }
     foreach ($key in "^z", "^y") {
