@@ -32,7 +32,7 @@ namespace MagiApp.WinUI.Views;
 /// <see cref="HomeView"/> と同じ<b>表示上の</b>抑止＝<c>Ui.Loaded &amp;&amp; !Ui.Running</c> でボタンを無効化し、
 /// 押しても拒否されるだけのボタンを見せないことだけ。
 /// </summary>
-public sealed partial class EditView : UserControl
+public sealed partial class EditView : UserControl, ITabView
 {
     private readonly MagiViewModel _vm;
     private readonly UiSubscription _uiSub;
@@ -154,13 +154,8 @@ public sealed partial class EditView : UserControl
         foreach (var combo in new[] { StaffCombo, GroupCombo, GroupRangeGroupCombo, MasterShiftCombo, MasterGroupCombo, MasterSkillGroupCombo, ConstraintFamilyCombo, ConstraintRowCombo })
             combo.SelectionChanged += (_, _) => { if (!_syncingFromModel) _renderCoalescer.Request(); };
         _renderCoalescer = new CoalescedRender(DispatcherQueue, Render);
-        // [レビュー指摘 2026-09-04] タブはキャッシュされ再利用されるので、Unloaded で外した購読を Loaded で戻す
-        //   （旧: コンストラクタで一度だけ購読＝一度離れたタブは以後の状態変化を受け取らず、表示もボタンの活性も
-        //   古いままだった）。再表示時は見えていなかった間の変化をまとめて描く（UiSubscription の KDoc 参照）。
         _uiSub = new UiSubscription(_vm.Ui, OnUiChanged);
         _uiSub.Attach();
-        Loaded += (_, _) => { if (_uiSub.Attach()) Render(); };
-        Unloaded += (_, _) => _uiSub.Detach();
         Render();
     }
 
@@ -198,6 +193,13 @@ public sealed partial class EditView : UserControl
     {
         var weeks = Enumerable.Range(1, 6).Where(n => MagiEngine.V6.FreeDayRule.Windows($"第{n}週", _vm.Ui.StartDate, _vm.Ui.Days) is not null).Select(n => $"第{n}週");
         return weeks.Prepend("毎週").Concat(PickPad.Numbers(1, _vm.Ui.Days).Items).ToList();
+    }
+
+    /// <inheritdoc/>
+    public void SetShown(bool shown)
+    {
+        if (!shown) _uiSub.Detach();
+        else if (_uiSub.Attach()) Render();
     }
 
     // [2026-09-10, カクつき/フリーズ対策] CoalescedRender のKDoc参照。
@@ -1871,26 +1873,7 @@ public sealed partial class EditView : UserControl
         var families = _vm.ConstraintFamilies().Concat(_vm.SkillConstraintFamilies()).ToList();
         SyncConstraintFamilyItems(families);
         RenderConstraintHelp(families);
-        if (PanelCache.Refill(ConstraintListHost, families.Select(f => (f.Title, f.Rows.Count))))
-        {
-            var total = 0;
-            foreach (var f in families)
-            {
-                total += f.Rows.Count;
-                ConstraintListHost.Children.Add(new TextBlock
-                {
-                    Text = $"{f.Title}: {f.Rows.Count}件",
-                    FontSize = 14,
-                    Opacity = f.Rows.Count == 0 ? 0.5 : 1.0,
-                });
-            }
-            ConstraintListHost.Children.Add(new TextBlock
-            {
-                Text = $"合計 {total}件",
-                FontSize = 14,
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            });
-        }
+        RenderConstraintList(families);
 
         SyncConstraintFields();
         var hasConstraintFamily = ConstraintFamilyCombo.SelectedIndex >= 0;
@@ -1898,6 +1881,7 @@ public sealed partial class EditView : UserControl
         AddConstraintButton.IsEnabled = editable && hasConstraintFamily;
         UpdateConstraintButton.IsEnabled = editable && hasConstraintFamily && hasConstraintRow;
         RemoveConstraintButton.IsEnabled = editable && hasConstraintFamily && hasConstraintRow;
+        MarkConstraintRow();
         if (!editable)
             ConstraintHintText.Text = ui.Loaded ? "勤務表づくりの実行中はルールを変更できません。終わるか「やめる」を押してから、もう一度お試しください。" : "";
     }
@@ -2025,6 +2009,70 @@ public sealed partial class EditView : UserControl
         else
         {
             SyncItems(ConstraintRowCombo, rows, ref _constraintRowItems);
+        }
+    }
+
+    private readonly List<(Button Button, string Key, int Row)> _constraintRowButtons = new();
+
+    /// <summary>登録済みのルールを種類ごとに 1 件ずつ並べる。押すと右の欄に入り、そのまま変更・削除できる。</summary>
+    private void RenderConstraintList(IReadOnlyList<MagiViewModel.ConstraintFamilyView> families)
+    {
+        if (!PanelCache.Refill(ConstraintListHost, families.Select(f => (f.Key, f.Title, string.Join("\n", f.Rows))))) return;
+        _constraintRowButtons.Clear();
+        foreach (var f in families.Where(f => f.Rows.Count > 0))
+        {
+            ConstraintListHost.Children.Add(new TextBlock { Text = $"{f.Title}: {f.Rows.Count}件", FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 2) });
+            var longest = f.Rows.Max(r => r.Length);
+            var columns = longest <= 16 ? 3 : longest <= 24 ? 2 : 1;
+            var grid = new Grid { ColumnSpacing = 8, RowSpacing = 6 };
+            for (var c = 0; c < columns; c++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            for (var r = 0; r < f.Rows.Count; r++)
+            {
+                if (r % columns == 0) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var (key, row) = (f.Key, r);
+                var b = new Button
+                {
+                    Content = new TextBlock { Text = f.Rows[r], FontSize = 14, TextWrapping = TextWrapping.Wrap },
+                    HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
+                };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, $"{f.Title} {r + 1}件目 {f.Rows[r]}");
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(b, $"Rule_{key}_{row}");
+                b.Click += (_, _) => OpenConstraintRow(key, row);
+                Grid.SetColumn(b, r % columns); Grid.SetRow(b, r / columns);
+                grid.Children.Add(b);
+                _constraintRowButtons.Add((b, key, row));
+            }
+            ConstraintListHost.Children.Add(grid);
+        }
+        var empty = families.Where(f => f.Rows.Count == 0).Select(f => f.Title.Split('（')[0]).ToList();
+        ConstraintListHost.Children.Add(new TextBlock { Text = $"合計 {families.Sum(f => f.Rows.Count)}件", FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 0) });
+        if (empty.Count > 0)
+            ConstraintListHost.Children.Add(new TextBlock { Text = $"まだ入れていない種類: {string.Join("・", empty)}", FontSize = 14, TextWrapping = TextWrapping.Wrap, Opacity = 0.8 });
+    }
+
+    private void OpenConstraintRow(string key, int row)
+    {
+        var family = _constraintFamilyKeys.ToList().IndexOf(key);
+        if (family < 0) return;
+        ConstraintFamilyCombo.SelectedIndex = family;
+        if (row >= ConstraintRowCombo.Items.Count) return;
+        _syncedConstraintRowIndex = -1;   // 同じ行をもう一度押したら、書きかけを登録済みの内容に戻す
+        if (ConstraintRowCombo.SelectedIndex == row) OnConstraintRowSelectionChanged(ConstraintRowCombo, null!);
+        else ConstraintRowCombo.SelectedIndex = row;
+        ConstraintHintText.Text = "";
+        Render();
+        ConstraintFamilyCombo.StartBringIntoView();   // 幅が狭いと入力欄は一覧の下にある
+    }
+
+    /// <summary>右の欄に入っている行を一覧で示す。</summary>
+    private void MarkConstraintRow()
+    {
+        var key = ConstraintFamilyKey();
+        foreach (var (b, k, r) in _constraintRowButtons)
+        {
+            var on = k == key && r == ConstraintRowCombo.SelectedIndex;
+            b.BorderThickness = new Thickness(2);
+            b.BorderBrush = on ? BrushOf("MagiPrimaryBrush") : new SolidColorBrush(Colors.Transparent);
         }
     }
 

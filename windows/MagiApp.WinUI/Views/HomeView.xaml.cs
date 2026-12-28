@@ -14,7 +14,7 @@ using Microsoft.UI.Xaml.Media;
 namespace MagiApp.WinUI.Views;
 
 /// <summary>[フェーズ9] 「今月」の上半分（旧「ホーム」）。クラスKDoc（HomeView.xaml参照）。</summary>
-public sealed partial class HomeView : UserControl
+public sealed partial class HomeView : UserControl, ITabView
 {
     private readonly MagiViewModel _vm;
     private readonly MainWindow _window;
@@ -42,14 +42,16 @@ public sealed partial class HomeView : UserControl
         _window = window;
         InitializeComponent();
         _renderCoalescer = new CoalescedRender(DispatcherQueue, Render);
-        // [レビュー指摘 2026-09-04] タブはキャッシュされ再利用されるので、Unloaded で外した購読を Loaded で戻す
-        //   （旧: コンストラクタで一度だけ購読＝一度離れたタブは以後の状態変化を受け取らず、表示もボタンの活性も
-        //   古いままだった）。再表示時は見えていなかった間の変化をまとめて描く（UiSubscription の KDoc 参照）。
         _uiSub = new UiSubscription(_vm.Ui, OnUiChanged);
         _uiSub.Attach();
-        Loaded += (_, _) => { if (_uiSub.Attach()) Render(); };
-        Unloaded += (_, _) => _uiSub.Detach();
         Render();
+    }
+
+    /// <inheritdoc/>
+    public void SetShown(bool shown)
+    {
+        if (!shown) _uiSub.Detach();
+        else if (_uiSub.Attach()) Render();
     }
 
     // [2026-09-10, カクつき/フリーズ対策] CoalescedRender のKDoc参照。
@@ -482,8 +484,8 @@ public sealed partial class HomeView : UserControl
         var statusLines = CellSheetLogic.HomeStatusLines(kind, sentence, consultLine, savedLine, saveFailed);
 
         // CREATION: 作成の完了（見出しと同じ対象なら完了の 1 行だけ）。保存の失敗は状態の行へ（SF-1）。
-        CreationHost.Visibility = Vis(Has(HomeSection.Creation));
-        var creationLines = Has(HomeSection.Creation) ? CellSheetLogic.CreationTopLines(nextTarget, ui.KeptPrevious, headlineTarget: nextTarget) : Array.Empty<string>();
+        CreationHost.Visibility = Vis(Has(HomeSection.Creation) && kind != HomePlanKind.Draft);   // 下書きは作成の完了ではない
+        var creationLines = Has(HomeSection.Creation) && kind != HomePlanKind.Draft ? CellSheetLogic.CreationTopLines(nextTarget, ui.KeptPrevious, headlineTarget: nextTarget) : Array.Empty<string>();
         if (!PanelCache.Same(CreationHost, $"{FgSig(fgBrush)}|{string.Join("\n", creationLines)}"))
         {
             CreationHost.Children.Clear();

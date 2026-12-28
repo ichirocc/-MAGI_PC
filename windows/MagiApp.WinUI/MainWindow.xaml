@@ -5,7 +5,7 @@
 
     <!--
       [フェーズ9] Android版の4タブ（今月/勤務表/条件/設定、3.727.181）に対応するナビゲーション殻。
-      左端の画面切り替え（Nav）の選択に応じて HostContent（ContentControl）の内容を差し替える方式（Frame+Page方式ではなく、4タブとも同一の MagiViewModel インスタンスを
+      左端の画面切り替え（Nav）の選択に応じて HostContent の中の画面を出し隠しする方式（Frame+Page方式ではなく、4タブとも同一の MagiViewModel インスタンスを
       共有するため、コンストラクタ注入で足りる——MainWindow.xaml.cs 参照）。
       各タブの内容は初回選択時に構築してキャッシュする（未選択タブの ObservableObject 購読と
       無駄な再描画を避ける）。
@@ -145,7 +145,7 @@
 
         <!-- 本文の地。色はコードで入れる。 -->
         <Grid x:Name="HostGround" Grid.Row="2" Grid.Column="1">
-            <ContentControl x:Name="HostContent" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            <Grid x:Name="HostContent" />
         </Grid>
     </Grid>
 </Window>

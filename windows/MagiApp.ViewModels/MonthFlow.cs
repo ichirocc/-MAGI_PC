@@ -19,20 +19,20 @@ public static class MonthFlow
     public const string DetailHeading = "くわしい診断";
 
     /// <summary>
-    /// 今月の流れ（条件 → つくる → 直す → 配る）。いまの段は 1 つだけ: 作成中か結果が無ければ「つくる」、必須違反が残れば「直す」、0 件なら「配る」。
+    /// 今月の流れ（条件 → つくる → 直す → 配る）。いまの段は 1 つだけ: 作成中か、結果が無いか下書きのままなら「つくる」、必須違反が残れば「直す」、0 件なら「配る」。
     /// 条件に見直しが残っていれば、先へ進んでいても ✓ にしない。
     /// <paramref name="made"/> は自動作成の状態（<c>BoardStatusLines</c> の 1 つ目）、<paramref name="hard"/> は必須違反の語（<c>HardText</c>）、
     /// <paramref name="csvSaved"/> は今の内容の勤務表 CSV を保存済みか。
     /// </summary>
-    public static IReadOnlyList<FlowStep> Steps(bool running, bool hasResult, long hardCount, string hard, int issues, string made, bool csvSaved)
+    public static IReadOnlyList<FlowStep> Steps(bool running, bool hasResult, long hardCount, string hard, int issues, string made, bool csvSaved, bool draft = false)
     {
-        var now = running || !hasResult ? 1 : hardCount > 0 ? 2 : 3;
+        var now = running || !hasResult || draft ? 1 : hardCount > 0 ? 2 : 3;
         FlowState State(int i) => i == now ? FlowState.Now : i < now ? FlowState.Done : FlowState.Later;
         return new[]
         {
             new FlowStep(Cond, issues > 0 ? $"見直し {issues}件" : "見直しなし", issues > 0 ? FlowState.Check : State(0)),
-            new FlowStep(Make, running ? "作成中" : made, State(1)),
-            new FlowStep(Fix, running || !hasResult ? "このあと" : hardCount > 0 ? $"必須 {hard}" : "必須 0件", State(2)),
+            new FlowStep(Make, running ? "作成中" : draft ? "下書きまで" : made, State(1)),
+            new FlowStep(Fix, now == 1 ? "このあと" : hardCount > 0 ? $"必須 {hard}" : "必須 0件", State(2)),
             new FlowStep(Send, now == 3 ? csvSaved ? "保存済み" : "確認へ" : "このあと", State(3)),
         };
     }

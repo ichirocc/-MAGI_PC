@@ -19,6 +19,14 @@ public class MonthFlowTest
     }
 
     [Fact]
+    public void DraftStaysOnTheMakeStep()
+    {
+        var f = MonthFlow.Steps(false, true, 3, "3件", 0, "自動作成済み", false, draft: true);
+        Assert.Equal(new[] { FlowState.Done, FlowState.Now, FlowState.Later, FlowState.Later }, f.Select(s => s.State));
+        Assert.Equal(new[] { "見直しなし", "下書きまで", "このあと", "このあと" }, f.Select(s => s.Note));
+    }
+
+    [Fact]
     public void OpenSettingIssuesAreNeverTicked()
     {
         foreach (var f in new[] { Flow(issues: 2, hasResult: false), Flow(issues: 2, hard: 1), Flow(issues: 2) })

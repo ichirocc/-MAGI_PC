@@ -277,7 +277,7 @@
     <!-- 左の一覧（編集・設定の節）。選んだ行は淡い主色の地＋左の主色の線（ListView の既定の印）。 -->
     <Style x:Key="MagiSectionNavStyle" TargetType="ListView">
         <Setter Property="SelectionMode" Value="Single" />
-        <Setter Property="Width" Value="232" />
+        <Setter Property="Width" Value="256" />
         <Setter Property="Padding" Value="8,16" />
     </Style>
     <Style x:Key="MagiSectionNavHeaderStyle" TargetType="TextBlock">

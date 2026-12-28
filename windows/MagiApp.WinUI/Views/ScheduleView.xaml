@@ -2,16 +2,16 @@
     x:Class="MagiApp.WinUI.Views.ScheduleView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:MagiApp.WinUI.Controls"
     xmlns:local="using:MagiApp.WinUI.Views"
     KeyDown="OnViewKeyDown">
 
     <!--
       [フェーズ8→9] 「勤務表」タブ。S×T が可変でセルごとに違反色分けが要る。
       [2026-09-11, ItemsView化] マトリックス本体（ScheduleRows）は ItemsRepeater
-      （StackLayout・仮想化対応。ItemsView は行の根が ItemContainer でないと表示時に例外で落ちる）＋データバインディングで組む（ScheduleGridModels.cs の
-      ScheduleRowVm/ScheduleCellVm、ScheduleView.xaml.cs の RenderSchedule 参照）。行(職員)を
-      ItemsRepeater が仮想化し、行内の日セルは ItemsRepeater（横方向 StackLayout、列数が小さいため
-      仮想化不要）で並べる。RenderSchedule は行・セルのコレクション自体は使い回し、値だけを
+      （StackAllLayout＝全行を作ったまま並べる。ItemsView は行の根が ItemContainer でないと表示時に例外で落ちる）＋データバインディングで組む（ScheduleGridModels.cs の
+      ScheduleRowVm/ScheduleCellVm、ScheduleView.xaml.cs の RenderSchedule 参照）。
+      行内の日セルも ItemsRepeater（横方向の StackAllLayout）で並べる。RenderSchedule は行・セルのコレクション自体は使い回し、値だけを
       書き換える（ItemsSource を毎回差し替えるとスクロール位置を失うため）。Kotlin原本
       MagiScheduleViews.kt（1594行、ScheduleGrid/StaffCalendarCard/TallyCard 等）のうち
       シフト集計（TallyCard＝職員別・日別）は最小版のまま従来どおり Grid 直組み（RenderStaffTally/
@@ -106,13 +106,13 @@
                                AutomationProperties.Name="勤務表。矢印キーでセルを移動、Enter で変更"
                                HorizontalAlignment="Left" VerticalAlignment="Top">
                         <ItemsRepeater.Layout>
-                            <StackLayout Orientation="Vertical" Spacing="0" />
+                            <controls:StackAllLayout Orientation="Vertical" />
                         </ItemsRepeater.Layout>
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="local:ScheduleRowVm">
                                 <ItemsRepeater ItemsSource="{x:Bind Cells}">
                                     <ItemsRepeater.Layout>
-                                        <StackLayout Orientation="Horizontal" Spacing="0" />
+                                        <controls:StackAllLayout Orientation="Horizontal" />
                                     </ItemsRepeater.Layout>
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="local:ScheduleCellVm">
@@ -151,40 +151,43 @@
                                                     <StackPanel x:Name="DayHead" x:Load="{x:Bind IsDay, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center">
                                                         <TextBlock Text="{x:Bind DayWeek, Mode=OneWay}" FontSize="14" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
                                                         <TextBlock Text="{x:Bind DayNumber, Mode=OneWay}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
-                                                        <TextBlock Text="{x:Bind DayMark, Mode=OneWay}" FontSize="14" FontWeight="{x:Bind FontWeight, Mode=OneWay}" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
+                                                        <!-- 「Cｱ▼+1」はセルの幅を超えるので、その日だけ縮めて全部見せる（行は高くしない＝低い画面で表の行が隠れる）。 -->
+                                                        <Viewbox Height="19" Stretch="Uniform" StretchDirection="DownOnly">
+                                                            <TextBlock Text="{x:Bind DayMark, Mode=OneWay}" FontSize="14" FontWeight="{x:Bind FontWeight, Mode=OneWay}" Foreground="{x:Bind Foreground, Mode=OneWay}" />
+                                                        </Viewbox>
                                                     </StackPanel>
                                                     <Rectangle Width="16" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{StaticResource MagiWishDoneBrush}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                                                               Visibility="{x:Bind WishLineVisibility, Mode=OneWay}" IsHitTestVisible="False" />
+                                                               x:Name="MarkWishLine" x:Load="{x:Bind HasWishLine, Mode=OneWay}" IsHitTestVisible="False" />
                                                     <!-- [希望バッジ] 右下の丸。ShowWishDot でなく Visibility を直接持つ理由は
                                                          ScheduleGridModels.cs 参照（x:Bind の暗黙 bool→Visibility 変換に依存しない）。 -->
                                                     <Ellipse Width="8" Height="8"
                                                              Fill="{StaticResource MagiWishPendingBrush}"
-                                                             Visibility="{x:Bind WishDotVisibility, Mode=OneWay}"
+                                                             x:Name="MarkWishDot" x:Load="{x:Bind HasWishDot, Mode=OneWay}"
                                                              HorizontalAlignment="Right" VerticalAlignment="Bottom"
                                                              Margin="0,0,2,2" />
                                                     <Ellipse Width="8" Height="8"
                                                              Fill="{x:Bind SecondDotColor, Mode=OneWay}"
-                                                             Visibility="{x:Bind SecondDotVisibility, Mode=OneWay}"
+                                                             x:Name="MarkSecondDot" x:Load="{x:Bind HasSecondDot, Mode=OneWay}"
                                                              HorizontalAlignment="Left" VerticalAlignment="Top"
                                                              Margin="1,1,0,0" IsHitTestVisible="False" />
                                                     <Rectangle Height="2" VerticalAlignment="Bottom" Opacity="0.45"
                                                                Fill="{ThemeResource MagiOnSurfaceVariantBrush}"
-                                                               Visibility="{x:Bind BandVisibility, Mode=OneWay}" IsHitTestVisible="False" />
+                                                               x:Name="MarkBand" x:Load="{x:Bind HasBand, Mode=OneWay}" IsHitTestVisible="False" />
                                                     <Path Data="M1,1 L5,5 M5,1 L1,5" Width="6" Height="6"
                                                           Stroke="{x:Bind ExtBrush, Mode=OneWay}" StrokeThickness="1.6"
                                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                          Visibility="{x:Bind ExtVisibility, Mode=OneWay}"
+                                                          x:Name="MarkExt" x:Load="{x:Bind HasExt, Mode=OneWay}"
                                                           HorizontalAlignment="Center" VerticalAlignment="Top" IsHitTestVisible="False" />
                                                     <FontIcon Glyph="&#xE72E;" FontSize="9"
-                                                              Visibility="{x:Bind PinVisibility, Mode=OneWay}"
+                                                              x:Name="MarkPin" x:Load="{x:Bind HasPin, Mode=OneWay}"
                                                               HorizontalAlignment="Left" VerticalAlignment="Bottom"
                                                               Margin="1,0,0,1" IsHitTestVisible="False" />
                                                     <!-- [Android 3.702.0 G2-8] 重い要調整＝破線の枠、軽い要調整＝右上の角。押下フィードバックより前に置く（末尾は参照される）。 -->
                                                     <Rectangle Stroke="{x:Bind DashBrush, Mode=OneWay}" StrokeThickness="1.5" StrokeDashArray="3,2"
                                                                RadiusX="4" RadiusY="4"
-                                                               Visibility="{x:Bind DashVisibility, Mode=OneWay}" IsHitTestVisible="False" />
+                                                               x:Name="MarkDash" x:Load="{x:Bind HasDash, Mode=OneWay}" IsHitTestVisible="False" />
                                                     <Polygon Points="0,0 8,0 8,8" Fill="{x:Bind CornerBrush, Mode=OneWay}"
-                                                             Visibility="{x:Bind CornerVisibility, Mode=OneWay}"
+                                                             x:Name="MarkCorner" x:Load="{x:Bind HasCorner, Mode=OneWay}"
                                                              HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False" />
                                                     <!-- [押下フィードバック] コードビハインドが Children の末尾要素として直接
                                                          参照する（DataTemplate内のx:Nameはコードビハインドから素朴に

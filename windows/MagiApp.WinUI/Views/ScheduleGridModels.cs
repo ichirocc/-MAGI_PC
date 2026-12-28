@@ -48,32 +48,42 @@ public sealed partial class ScheduleCellVm : ObservableObject
     [ObservableProperty] private double opacity = 1.0;
     [ObservableProperty] private double width = 32;
     // [x:Bindの自動bool→Visibility変換に依存しないため、Visibility型そのものを持つ]
-    [ObservableProperty] private Visibility wishDotVisibility = Visibility.Collapsed;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasWishDot))] private Visibility wishDotVisibility = Visibility.Collapsed;
     /// <summary>希望が反映済み＝マスの下の短い緑の線（未反映の桃の丸とは形でも見分ける）。</summary>
-    [ObservableProperty] private Visibility wishLineVisibility = Visibility.Collapsed;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasWishLine))] private Visibility wishLineVisibility = Visibility.Collapsed;
     /// <summary>日の見出し: 曜日は小さく、日付は大きく、その下に人員の印。日の見出しでないセルでは部品ごと作らない。</summary>
     [ObservableProperty] private bool isDay;
     [ObservableProperty] private string dayWeek = "";
     [ObservableProperty] private string dayNumber = "";
     [ObservableProperty] private string dayMark = "";
     // 最重の族に隠れた別の族がある＝左上の小さな点（Kotlin FlatCell の secondDot）。
-    [ObservableProperty] private Visibility secondDotVisibility = Visibility.Collapsed;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSecondDot))] private Visibility secondDotVisibility = Visibility.Collapsed;
     [ObservableProperty] private Brush secondDotColor = new SolidColorBrush(Colors.Transparent);
     // 期間の制約の帯＝セルの下端の細い線（Kotlin FlatCell の band）。
-    [ObservableProperty] private Visibility bandVisibility = Visibility.Collapsed;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasBand))] private Visibility bandVisibility = Visibility.Collapsed;
     /// <summary>[#41] 手動固定の錠（左下。希望の丸は右下＝位置と形で区別）。</summary>
-    [ObservableProperty] private Visibility pinVisibility = Visibility.Collapsed;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPin))] private Visibility pinVisibility = Visibility.Collapsed;
     /// <summary>拡張希望の「×」（指定日は控えめ、割当が禁止のシフトなら違反色）。</summary>
-    [ObservableProperty] private Visibility extVisibility = Visibility.Collapsed;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasExt))] private Visibility extVisibility = Visibility.Collapsed;
     [ObservableProperty] private Brush? extBrush;
     [ObservableProperty] private string? tooltip;
     /// <summary>読み上げ名（<see cref="MagiApp.ViewModels.A11y.CellDescription"/>）。</summary>
     [ObservableProperty] private string? automationName;
     /// <summary>重い要調整の破線の枠／軽い要調整の右上の角（Android 3.702.0 G2-8。必須は Border の実線のまま）。</summary>
-    [ObservableProperty] private Visibility dashVisibility = Visibility.Collapsed;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasDash))] private Visibility dashVisibility = Visibility.Collapsed;
     [ObservableProperty] private Brush dashBrush = new SolidColorBrush(Colors.Transparent);
-    [ObservableProperty] private Visibility cornerVisibility = Visibility.Collapsed;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasCorner))] private Visibility cornerVisibility = Visibility.Collapsed;
     [ObservableProperty] private Brush cornerBrush = new SolidColorBrush(Colors.Transparent);
+
+    // 印の部品は、出すセルにだけ作る（x:Load。全マスに 10 個ずつ作ると、送るときに引っかかる）。
+    public bool HasWishDot => WishDotVisibility == Visibility.Visible;
+    public bool HasWishLine => WishLineVisibility == Visibility.Visible;
+    public bool HasSecondDot => SecondDotVisibility == Visibility.Visible;
+    public bool HasBand => BandVisibility == Visibility.Visible;
+    public bool HasPin => PinVisibility == Visibility.Visible;
+    public bool HasExt => ExtVisibility == Visibility.Visible;
+    public bool HasDash => DashVisibility == Visibility.Visible;
+    public bool HasCorner => CornerVisibility == Visibility.Visible;
 }
 
 /// <summary>[2026-09-11, ItemsView化] 勤務表の1行分（<see cref="ScheduleCellVm"/>の横並び）。

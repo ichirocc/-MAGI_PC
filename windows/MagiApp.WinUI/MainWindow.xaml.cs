@@ -57,6 +57,8 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         HighContrast.Watch(this);
         HighContrast.Changed += () => { PaintNav(); RenderShell(); };
+        // 作成の計算が全部のコアを使っている間も、画面の操作を先に通す。
+        System.Threading.Thread.CurrentThread.Priority = System.Threading.ThreadPriority.AboveNormal;
         Title = "MAGI ShiftOptimizer";
         Nav.SelectedIndex = 0;
         // 開いたときからパソコンの画面いっぱいに使う（利用者決定 2026-12-24）。元の大きさに戻すボタンは OS のまま。
@@ -66,7 +68,9 @@ public sealed partial class MainWindow : Window
         AddShortcut(Windows.System.VirtualKey.Z, _vm.Undo, () => _vm.Ui.CanUndo);
         AddShortcut(Windows.System.VirtualKey.Y, _vm.Redo, () => _vm.Ui.CanRedo);
         _vm.Ui.PropertyChanged += OnUiChangedForMessageBar;
-        _vm.Ui.PropertyChanged += (_, _) => RenderShell();
+        // 状態は 1 度の更新で何項目も変わる。上の帯は、まとめて 1 回だけ描く。
+        var shellRender = new CoalescedRender(DispatcherQueue, RenderShell);
+        _vm.Ui.PropertyChanged += (_, _) => shellRender.Request();
         // 代行役（AX）: 作成の直後に必須違反が残っていれば、勤務の変更だけを自動で当てる（条件と未見の盤面かは VM が判定）。
         _vm.Ui.PropertyChanged += (_, e) =>
         {
@@ -235,8 +239,24 @@ public sealed partial class MainWindow : Window
         // Ui.Running=true は「復元すべきものが見つかり LoadAsync が進行中」（LoadAsync 自身が
         // 読込開始時に同期的に立てる）、Ui.Loaded=true は「既に読み込み完了済み」。どちらも false なら
         // 復元対象が本当に無かった（自動保存も途中結果も無い、真の初回起動）と判断してよい。
-        if (_vm.Ui.Running || _vm.Ui.Loaded) return;
-        await LoadFixtureAsync();
+        if (!_vm.Ui.Running && !_vm.Ui.Loaded) await LoadFixtureAsync();
+        PrepareTabs(1);
+    }
+
+    /// <summary>まだ開いていない画面を、手の空いたときに 1 つずつ作っておく（最初に開くときの待ちを減らす）。</summary>
+    private void PrepareTabs(int index)
+    {
+        if (index >= TabTags.Length) return;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (!_tabCache.ContainsKey(TabTags[index]))
+            {
+                var tab = GetOrCreateTab(TabTags[index]);
+                tab.Visibility = Visibility.Collapsed;
+                (tab as ITabView)?.SetShown(false);
+            }
+            PrepareTabs(index + 1);
+        });
     }
 
     private void OnNavSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -252,8 +272,10 @@ public sealed partial class MainWindow : Window
         foreach (var item in Nav.Items.OfType<ListViewItem>())
         {
             if (item.Content is not Panel panel) continue;
-            var fg = (Brush)Application.Current.Resources[item.IsSelected ? "MagiOnPrimaryBrush" : "MagiOnSurfaceVariantBrush"];
-            var system = HighContrast.On && !item.IsSelected;
+            // 起動の途中は item.IsSelected がまだ立たないので、一覧の側の選択で見る。
+            var selected = Nav.Items.IndexOf(item) == Nav.SelectedIndex;
+            var fg = (Brush)Application.Current.Resources[selected ? "MagiOnPrimaryBrush" : "MagiOnSurfaceVariantBrush"];
+            var system = HighContrast.On && !selected;
             foreach (var child in panel.Children)
             {
                 if (child is FontIcon icon) { if (system) icon.ClearValue(IconElement.ForegroundProperty); else icon.Foreground = fg; }
@@ -276,7 +298,16 @@ public sealed partial class MainWindow : Window
         if (tag != "edit" && _tabCache.TryGetValue("edit", out var edit) && edit is EditView ev) ev.ClearReturn();
         _currentTag = tag;
         _vm.LogUi(new OpLogText.UiOp.Tab(Array.IndexOf(TabTags, tag)));   // [3.697.0] 画面の遷移を操作ログへ（同じタブの連続は VM が捨てる）
-        HostContent.Content = GetOrCreateTab(tag);
+        // 画面を外すと、戻るたびに部品を全部並べ直す（勤務表で 1 秒ほど固まる）。外さずに隠す。
+        var shown = GetOrCreateTab(tag);
+        foreach (var other in _tabCache.Values)
+        {
+            if (ReferenceEquals(other, shown)) continue;
+            other.Visibility = Visibility.Collapsed;
+            (other as ITabView)?.SetShown(false);
+        }
+        shown.Visibility = Visibility.Visible;
+        (shown as ITabView)?.SetShown(true);
         RenderShell();
     }
 
@@ -457,6 +488,7 @@ public sealed partial class MainWindow : Window
                 _ => PlaceholderTab(tag),
             };
             _tabCache[tag] = content;
+            HostContent.Children.Add(content);
         }
         return content;
     }
@@ -930,11 +962,11 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception e)
         {
-            HostContent.Content = new TextBlock
+            HostContent.Children.Add(new TextBlock
             {
                 Text = $"フィクスチャを読み込めませんでした: {e.GetType().Name}: {e.Message}（{path}）",
                 Margin = new Thickness(16),
-            };
+            });
             return;
         }
         _vm.LoadAsync(json);
