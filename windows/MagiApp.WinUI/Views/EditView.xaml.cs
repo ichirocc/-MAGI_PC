@@ -32,7 +32,7 @@ namespace MagiApp.WinUI.Views;
 /// <see cref="HomeView"/> と同じ<b>表示上の</b>抑止＝<c>Ui.Loaded &amp;&amp; !Ui.Running</c> でボタンを無効化し、
 /// 押しても拒否されるだけのボタンを見せないことだけ。
 /// </summary>
-public sealed partial class EditView : UserControl
+public sealed partial class EditView : UserControl, ITabView
 {
     private readonly MagiViewModel _vm;
     private readonly UiSubscription _uiSub;
@@ -154,13 +154,8 @@ public sealed partial class EditView : UserControl
         foreach (var combo in new[] { StaffCombo, GroupCombo, GroupRangeGroupCombo, MasterShiftCombo, MasterGroupCombo, MasterSkillGroupCombo, ConstraintFamilyCombo, ConstraintRowCombo })
             combo.SelectionChanged += (_, _) => { if (!_syncingFromModel) _renderCoalescer.Request(); };
         _renderCoalescer = new CoalescedRender(DispatcherQueue, Render);
-        // [レビュー指摘 2026-09-04] タブはキャッシュされ再利用されるので、Unloaded で外した購読を Loaded で戻す
-        //   （旧: コンストラクタで一度だけ購読＝一度離れたタブは以後の状態変化を受け取らず、表示もボタンの活性も
-        //   古いままだった）。再表示時は見えていなかった間の変化をまとめて描く（UiSubscription の KDoc 参照）。
         _uiSub = new UiSubscription(_vm.Ui, OnUiChanged);
         _uiSub.Attach();
-        Loaded += (_, _) => { if (_uiSub.Attach()) Render(); };
-        Unloaded += (_, _) => _uiSub.Detach();
         Render();
     }
 
@@ -198,6 +193,13 @@ public sealed partial class EditView : UserControl
     {
         var weeks = Enumerable.Range(1, 6).Where(n => MagiEngine.V6.FreeDayRule.Windows($"第{n}週", _vm.Ui.StartDate, _vm.Ui.Days) is not null).Select(n => $"第{n}週");
         return weeks.Prepend("毎週").Concat(PickPad.Numbers(1, _vm.Ui.Days).Items).ToList();
+    }
+
+    /// <inheritdoc/>
+    public void SetShown(bool shown)
+    {
+        if (!shown) _uiSub.Detach();
+        else if (_uiSub.Attach()) Render();
     }
 
     // [2026-09-10, カクつき/フリーズ対策] CoalescedRender のKDoc参照。

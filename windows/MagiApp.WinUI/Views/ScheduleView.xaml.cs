@@ -58,7 +58,7 @@ namespace MagiApp.WinUI.Views;
 /// フィルタ選択で複数セルへ一括代入）の最小移植——対象範囲(期間全体/この曜日)・対象（全職員/職員を選ぶ）・
 /// シフトを選ばせ、canDo で担当外を自動除外したセル集合を <see cref="MagiViewModel.SetCells"/> へ渡す。
 /// </summary>
-public sealed partial class ScheduleView : UserControl
+public sealed partial class ScheduleView : UserControl, ITabView
 {
     private readonly MagiViewModel _vm;
     private readonly UiSubscription _uiSub;
@@ -81,6 +81,9 @@ public sealed partial class ScheduleView : UserControl
     /// <see cref="RenderSchedule"/> はこのコレクション自体を使い回し、値だけを書き換える
     /// （<see cref="ScheduleCellVm"/> のKDoc参照）。</summary>
     private readonly ObservableCollection<ScheduleRowVm> _rows = new();
+    /// <summary>画面に出した行。初めて開くときは <see cref="_rows"/> を数行ずつ移す（<see cref="ShowRows"/>）。</summary>
+    private readonly ObservableCollection<ScheduleRowVm> _shownRows = new();
+    private bool _shown, _addingRows;
 
     /// <summary>[2026-09-11, ItemsView化] 実体化済みセルの(行,列)→<see cref="Border"/>逆引き
     /// （<see cref="OnScheduleCellLoaded"/>/<see cref="OnScheduleCellUnloaded"/>が自己登録・解除する）。
@@ -160,15 +163,10 @@ public sealed partial class ScheduleView : UserControl
         _goEditLanding = goEditLanding;
         _showRelax = showRelax;
         InitializeComponent();
-        ScheduleRows.ItemsSource = _rows;
+        ScheduleRows.ItemsSource = _shownRows;
         _renderCoalescer = new CoalescedRender(DispatcherQueue, Render);
-        // [レビュー指摘 2026-09-04] タブはキャッシュされ再利用されるので、Unloaded で外した購読を Loaded で戻す
-        //   （旧: コンストラクタで一度だけ購読＝一度離れたタブは以後の状態変化を受け取らず、表示もボタンの活性も
-        //   古いままだった）。再表示時は見えていなかった間の変化をまとめて描く（UiSubscription の KDoc 参照）。
         _uiSub = new UiSubscription(_vm.Ui, OnUiChanged);
         _uiSub.Attach();
-        Loaded += (_, _) => { if (_uiSub.Attach()) Render(); };
-        Unloaded += (_, _) => _uiSub.Detach();
         // [Android 3.718.0] 勤務表の前に出す画面は画面の 1/3 まで（この View の高さ＝勤務表タブの表示域）。
         SizeChanged += (_, e) => PlacePanel(e.NewSize.Width);
         GridScroll.SizeChanged += (_, _) => FitCells();
@@ -246,9 +244,27 @@ public sealed partial class ScheduleView : UserControl
 
     private double DialogMaxHeight(double fallback) => CellSheetLogic.PanelMaxHeight(ActualHeight, fallback);
 
+    /// <inheritdoc/>
+    public void SetShown(bool shown)
+    {
+        _shown = shown;
+        ShowRows();
+        if (!shown) _uiSub.Detach();
+        else if (_uiSub.Attach()) Render();
+    }
+
     // [2026-09-10, カクつき/フリーズ対策] 進捗バーストで Render() が連打されないよう CoalescedRender で間引く
     //   （CoalescedRender のKDoc参照）。
-    private void OnUiChanged(object? sender, PropertyChangedEventArgs e) => _renderCoalescer.Request();
+    private void OnUiChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // 作成中の経過や知らせの文では、930 マスを計算し直さない。
+        if (!RunTick.Skips(e, _vm.Ui)) _renderCoalescer.Request();
+        else if (e.PropertyName == nameof(UiState.Message)) DispatcherQueue.TryEnqueue(() => RenderStatusText(_vm.Ui));
+    }
+
+    private void RenderStatusText(UiState ui) => StatusText.Text = ui.Loaded
+        ? (ui.Message is { Length: > 0 } said ? said + " ・ " : "") + $"{ui.Staff}名 × {ui.Days}日 × {ui.Shifts}シフト"
+        : ui.Message ?? "読込中…";
 
     /// <summary>
     /// [違反箇所へのジャンプ] 今月タブの「違反の場所」からの遷移先。Kotlin原本の
@@ -264,6 +280,7 @@ public sealed partial class ScheduleView : UserControl
     {
         _focusCell = (i, j);
         Render();
+        if (_shown) ShowRows(all: true);
         DispatcherQueue.TryEnqueue(() => { if (i < 0) ScrollToDay(j); else _focusCellElement?.StartBringIntoView(); });
 
         _focusTimer?.Stop();
@@ -536,7 +553,15 @@ public sealed partial class ScheduleView : UserControl
         NextWeekButton.IsEnabled = cur < _weeks.Count - 1 && CanScrollForward();
     }
 
-    private void OnGridScrollViewChanged(object? sender, ScrollViewerViewChangedEventArgs e) => UpdateNavLabel(_vm.Ui);
+    private (double Offset, double Range) _navAt = (double.NaN, double.NaN);
+
+    private void OnGridScrollViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
+    {
+        var at = (GridScroll.HorizontalOffset, GridScroll.ScrollableWidth);
+        if (at == _navAt) return;   // 縦に送っても週は変わらない
+        _navAt = at;
+        UpdateNavLabel(_vm.Ui);
+    }
 
     private void OnPrevWeekClick(object sender, RoutedEventArgs e)
     {
@@ -879,9 +904,7 @@ public sealed partial class ScheduleView : UserControl
     private void Render()
     {
         var ui = _vm.Ui;
-        StatusText.Text = ui.Loaded
-            ? (ui.Message is { Length: > 0 } said ? said + " ・ " : "") + $"{ui.Staff}名 × {ui.Days}日 × {ui.Shifts}シフト"
-            : ui.Message ?? "読込中…";
+        RenderStatusText(ui);
         // [一括操作] SetCell と同じ二重防御——EditBlockedNow が最終防御、ここは押せるのに拒否されるだけの
         // ボタンを見せないための表示上の抑止（EditView/HomeView と同じ方針）。
         BulkAssignButton.IsEnabled = ui.Loaded && ui.Schedule.Count > 0 && !ui.Running;
@@ -909,11 +932,30 @@ public sealed partial class ScheduleView : UserControl
         while (coll.Count > count) coll.RemoveAt(coll.Count - 1);
     }
 
+    /// <summary>足りない行を画面に足す。930 マスを 1 度に作ると画面が止まって見えるので、1 コマに 3 行ずつ足す。隠れている間は足さない。</summary>
+    private void ShowRows(bool all = false)
+    {
+        while (_shownRows.Count > _rows.Count) _shownRows.RemoveAt(_shownRows.Count - 1);
+        if (all) while (_shownRows.Count < _rows.Count) _shownRows.Add(_rows[_shownRows.Count]);
+        if (_addingRows || !_shown || _shownRows.Count == _rows.Count) return;
+        _addingRows = true;
+        CompositionTarget.Rendering += AddRows;
+    }
+
+    private void AddRows(object? sender, object e)
+    {
+        for (var n = 0; n < 3 && _shownRows.Count < _rows.Count; n++) _shownRows.Add(_rows[_shownRows.Count]);
+        if (_shown && _shownRows.Count < _rows.Count) return;
+        CompositionTarget.Rendering -= AddRows;
+        _addingRows = false;
+    }
+
     private void RenderSchedule(UiState ui)
     {
         if (!ui.Loaded || ui.Schedule.Count == 0)
         {
             _rows.Clear();
+            _shownRows.Clear();
             return;
         }
 
@@ -963,13 +1005,13 @@ public sealed partial class ScheduleView : UserControl
             cell.IsHeader = true;
             cell.I = -1;
             cell.J = -1;
-            cell.Text = text;
-            cell.AutomationName = text;
-            cell.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            // 途中の値を入れると、そのたびに画面の部品が更新される。値を決めてから、最後に 1 度だけ入れる。
+            var (label, spoken, weight, tip, mark) = (text, text, Microsoft.UI.Text.FontWeights.SemiBold, (string?)null, "");
+            var ink = (Brush)Application.Current.Resources["MagiOnBackgroundBrush"];
+            Brush edge = SolidBrushes.Of(Colors.Transparent);
+            var edgeWidth = new Thickness(0);
             cell.Width = col == 0 ? _nameWidth : _cellWidth;
             cell.TextAlignment = TextAlignment.Center;
-            cell.Foreground = (Brush)Application.Current.Resources["MagiOnBackgroundBrush"];
-            cell.Tooltip = null;
             cell.WishDotVisibility = cell.WishLineVisibility = Visibility.Collapsed;
             cell.SecondDotVisibility = Visibility.Collapsed;
             cell.BandVisibility = Visibility.Collapsed;
@@ -978,8 +1020,8 @@ public sealed partial class ScheduleView : UserControl
             // 回数の族（下限・上限・適切回数・個人の合計）はセルを持たないので名前の横に小さく ▼/▲（Kotlin と同じ）。
             if (col == 0 && row > 0 && _countBadges.TryGetValue(row - 1, out var badge))
             {
-                cell.Text = $"{text} {badge.Glyph}";
-                cell.Tooltip = "回数・偏り: 押すと内訳";
+                label = $"{text} {badge.Glyph}";
+                tip = "回数・偏り: 押すと内訳";
             }
             // [phase9 #9] 日ヘッダ＝日番号＋曜日。祝日と日曜は赤、土曜は青の淡い地（Kotlin原本 DayHeader、祝日は日曜と同じ扱い）。
             //   今日は濃緑の太字で、地色は重ねない（混同回避）。祝日名はツールチップへ。
@@ -989,57 +1031,54 @@ public sealed partial class ScheduleView : UserControl
                 var date = d0.AddDays(col - 1);
                 var dow = ((int)date.DayOfWeek + 6) % 7;
                 var holiday = JapanHolidays.NameOf(date);
-                cell.Text = "";
+                label = "";
                 cell.IsDay = true;
                 cell.DayWeek = WeekdayJa[dow];
                 cell.DayNumber = $"{col}";
-                cell.DayMark = "";
-                cell.AutomationName = $"{col}日 {WeekdayJa[dow]}曜日";
+                spoken = $"{col}日 {WeekdayJa[dow]}曜日";
                 var isToday = date == today;
                 if (holiday is not null || dow == 6) tint = ColorHex.Parse(MagiAccent.Red, Colors.Red);
                 else if (dow == 5) tint = ColorHex.Parse(MagiAccent.Blue, Colors.Blue);
                 if (highContrast) tint = null;   // 土日は曜日の字で分かる
                 if (isToday)
                 {
-                    cell.Foreground = (Brush)Application.Current.Resources["MagiTertiaryBrush"];
-                    cell.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
+                    ink = (Brush)Application.Current.Resources["MagiTertiaryBrush"];
+                    weight = Microsoft.UI.Text.FontWeights.Bold;
                 }
                 else if (tint is { } tc)
                 {
-                    cell.Foreground = SolidBrushes.Of(tc);
+                    ink = SolidBrushes.Of(tc);
                 }
                 if (isToday) tint = null;
-                if (holiday is not null) cell.Tooltip = $"{col}日 {WeekdayJa[dow]}曜日 {holiday}";
+                if (holiday is not null) tip = $"{col}日 {WeekdayJa[dow]}曜日 {holiday}";
                 var marks = _covMarks[col - 1];
                 if (marks.Count > 0)
                 {
-                    cell.DayMark = GridDisplayMarks.CoverageHeaderLabel(ui, marks);
-                    cell.AutomationName += "・" + cell.DayMark;
-                    if (!isToday) cell.Foreground = marks[0].Under ? (Brush)Application.Current.Resources["MagiErrorBrush"] : CoverageOverBrush(ui, tint);
-                    cell.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
-                    cell.Tooltip = string.Join("\n", GridDisplayMarks.DayCoverageLines(ui, col - 1, marks, LabelOf)) + "\n押すと内訳";
+                    mark = GridDisplayMarks.CoverageHeaderLabel(ui, marks);
+                    spoken += "・" + mark;
+                    if (!isToday) ink = marks[0].Under ? (Brush)Application.Current.Resources["MagiErrorBrush"] : CoverageOverBrush(ui, tint);
+                    weight = Microsoft.UI.Text.FontWeights.Bold;
+                    tip = string.Join("\n", GridDisplayMarks.DayCoverageLines(ui, col - 1, marks, LabelOf)) + "\n押すと内訳";
                 }
             }
             // [検索] 一致する職員名を太字＋青で強調（行は隠さず＝被覆の文脈を保つ）。
             if (col == 0 && row > 0 && _nameQuery.Length > 0 && text.Contains(_nameQuery, StringComparison.OrdinalIgnoreCase))
             {
-                cell.Foreground = SolidBrushes.Of(HighContrast.Ink(ColorHex.Parse(MagiAccent.Blue, Colors.RoyalBlue)));
-                cell.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
+                ink = SolidBrushes.Of(HighContrast.Ink(ColorHex.Parse(MagiAccent.Blue, Colors.RoyalBlue)));
+                weight = Microsoft.UI.Text.FontWeights.Bold;
             }
             // [2026-09-11] Kotlin原本 FlatCell は既定で無枠・角丸6dp・セル間は罫線でなく余白で分離
             // （plainBorder既定false）。旧実装は全セルに常時1dp灰色罫線を引いており、原本に無い
             // 「表計算ソフトの格子線」的な見た目のズレ＝張りぼて感・バラツキの主因だった。
-            cell.BorderBrush = SolidBrushes.Of(Colors.Transparent);
-            cell.BorderThickness = new Thickness(0);
             // 名前の左の 4px はグループの色（出てきた順に黄金角で割り当てる。Kotlin groupBandColor）。
             if (col == 0 && row > 0)
             {
-                cell.BorderBrush = SolidBrushes.Of(GroupBandColor(Math.Max(0, row - 1 < ui.StaffGroupSymbols.Count ? groupOrder.IndexOf(ui.StaffGroupSymbols[row - 1]) : 0)));
-                cell.BorderThickness = new Thickness(4, 0, 0, 0);
+                edge = SolidBrushes.Of(GroupBandColor(Math.Max(0, row - 1 < ui.StaffGroupSymbols.Count ? groupOrder.IndexOf(ui.StaffGroupSymbols[row - 1]) : 0)));
+                edgeWidth = new Thickness(4, 0, 0, 0);
             }
             cell.DashVisibility = Visibility.Collapsed;
             cell.CornerVisibility = Visibility.Collapsed;
-            cell.Background = tint is { } tintColor
+            var ground = tint is { } tintColor
                 ? SolidBrushes.Of(Color.FromArgb(HeaderTintAlpha, tintColor.R, tintColor.G, tintColor.B))
                 : SolidBrushes.Of(Colors.Transparent);
             // [クロスハイライト／違反ジャンプ] 行=職員名は淡い主色地、列=日付は主色の太枠（Kotlin原本と同じ）。
@@ -1048,14 +1087,23 @@ public sealed partial class ScheduleView : UserControl
                 ((_focusCell is { } fc && fc.I < 0 && fc.J == dayIdx) || (_tapped is { } tp && tp.J == dayIdx));
             if (dayFocused)
             {
-                cell.BorderBrush = (Brush)Application.Current.Resources["MagiPrimaryBrush"];
-                cell.BorderThickness = new Thickness(3);
+                edge = (Brush)Application.Current.Resources["MagiPrimaryBrush"];
+                edgeWidth = new Thickness(3);
             }
             if (col == 0 && row > 0 && _tapped is { } tp2 && tp2.I == row - 1)
             {
                 var c = ((SolidColorBrush)Application.Current.Resources["MagiPrimaryBrush"]).Color;
-                cell.Background = SolidBrushes.Of(Color.FromArgb(31, c.R, c.G, c.B));
+                ground = SolidBrushes.Of(Color.FromArgb(31, c.R, c.G, c.B));
             }
+            cell.Text = label;
+            cell.DayMark = mark;
+            cell.AutomationName = spoken;
+            cell.FontWeight = weight;
+            cell.Foreground = ink;
+            cell.Tooltip = tip;
+            cell.BorderBrush = edge;
+            cell.BorderThickness = edgeWidth;
+            cell.Background = ground;
             cell.Opacity = 1.0;
         }
 
@@ -1158,6 +1206,7 @@ public sealed partial class ScheduleView : UserControl
         UpdateHeaderCell(0, 0, "");
         for (var j = 0; j < dayCount; j++) UpdateHeaderCell(0, j + 1, $"{j + 1}");
 
+        ShowRows();
         for (var i = 0; i < staffCount; i++)
         {
             var name = i < ui.StaffNames.Count ? ui.StaffNames[i] : $"#{i}";

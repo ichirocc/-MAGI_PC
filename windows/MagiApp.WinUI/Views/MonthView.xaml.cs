@@ -10,7 +10,7 @@ using Microsoft.UI.Xaml.Media;
 namespace MagiApp.WinUI.Views;
 
 /// <summary>「今月」の画面（Android 3.727.181 の今月タブ）。流れの帯と 1 本のスクロールを持ち、中身は <see cref="HomeView"/> と <see cref="AnalysisView"/>。</summary>
-public sealed partial class MonthView : UserControl
+public sealed partial class MonthView : UserControl, ITabView
 {
     private readonly MagiViewModel _vm;
     private readonly MainWindow _window;
@@ -33,9 +33,16 @@ public sealed partial class MonthView : UserControl
         _renderCoalescer = new CoalescedRender(DispatcherQueue, Render);
         _uiSub = new UiSubscription(_vm.Ui, OnUiChanged);
         _uiSub.Attach();
-        Loaded += (_, _) => { if (_uiSub.Attach()) Render(); };
-        Unloaded += (_, _) => _uiSub.Detach();
         Render();
+    }
+
+    /// <inheritdoc/>
+    public void SetShown(bool shown)
+    {
+        if (!shown) _uiSub.Detach();
+        else if (_uiSub.Attach()) Render();
+        Home.SetShown(shown);
+        _problems.SetShown(shown);
     }
 
     private void OnUiChanged(object? sender, PropertyChangedEventArgs e) { if (!RunTick.Skips(e, _vm.Ui)) _renderCoalescer.Request(); }

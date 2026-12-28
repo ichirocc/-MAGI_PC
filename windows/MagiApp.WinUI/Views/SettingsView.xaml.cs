@@ -49,7 +49,7 @@ namespace MagiApp.WinUI.Views;
 /// この画面から一度も呼べなかった（<c>ImportCsvVariantAsync</c>/<c>ExportCsvVariantAsync</c> が
 /// 共通のファイルI/Oエラーハンドリングを提供する）。
 /// </summary>
-public sealed partial class SettingsView : UserControl
+public sealed partial class SettingsView : UserControl, ITabView
 {
     private readonly MagiViewModel _vm;
     private readonly UiSubscription _uiSub;
@@ -65,14 +65,16 @@ public sealed partial class SettingsView : UserControl
         SectionNav.SelectedIndex = 0;
         RenderWeightTable();
         _renderCoalescer = new CoalescedRender(DispatcherQueue, Render);
-        // [レビュー指摘 2026-09-04] タブはキャッシュされ再利用されるので、Unloaded で外した購読を Loaded で戻す
-        //   （旧: コンストラクタで一度だけ購読＝一度離れたタブは以後の状態変化を受け取らず、表示もボタンの活性も
-        //   古いままだった）。再表示時は見えていなかった間の変化をまとめて描く（UiSubscription の KDoc 参照）。
         _uiSub = new UiSubscription(_vm.Ui, OnUiChanged);
         _uiSub.Attach();
-        Loaded += (_, _) => { if (_uiSub.Attach()) Render(); };
-        Unloaded += (_, _) => _uiSub.Detach();
         Render();
+    }
+
+    /// <inheritdoc/>
+    public void SetShown(bool shown)
+    {
+        if (!shown) _uiSub.Detach();
+        else if (_uiSub.Attach()) Render();
     }
 
     // [2026-09-10, カクつき/フリーズ対策] CoalescedRender のKDoc参照。

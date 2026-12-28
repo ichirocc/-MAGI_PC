@@ -5,9 +5,9 @@ namespace MagiApp.ViewModels;
 /// <summary>
 /// [レビュー指摘 2026-09-04] 画面（タブ）の <see cref="INotifyPropertyChanged.PropertyChanged"/> 購読を
 /// 多重購読なしに付け外しする。WinUI3 のタブはキャッシュされて再利用されるため、
-/// 「コンストラクタで購読・Unloaded で解除」だけだと一度離れたタブは以後の状態変化を受け取らない
-/// （最適化の完了・停止・設定変更後も表示とボタンの活性が古いまま）。Loaded で <see cref="Attach"/>、
-/// Unloaded で <see cref="Detach"/> を呼ぶ。<see cref="Attach"/> が true を返したときだけ再描画すれば、
+/// 「コンストラクタで購読・離れたら解除」だけだと一度離れたタブは以後の状態変化を受け取らない
+/// （最適化の完了・停止・設定変更後も表示とボタンの活性が古いまま）。画面を出すとき <see cref="Attach"/>、
+/// 隠すとき <see cref="Detach"/> を呼ぶ。<see cref="Attach"/> が true を返したときだけ再描画すれば、
 /// 見えていなかった間の変化をまとめて描ける。WinUI に依存しないのでここで単体テストできる。
 /// </summary>
 public sealed class UiSubscription
