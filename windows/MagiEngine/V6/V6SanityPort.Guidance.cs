@@ -1205,7 +1205,7 @@ public static partial class V6SanityPort
             {
                 outList.Add(new SettingIssue(IssueKind.Constraint, $"要調整の合計点が大きすぎます（{soft}）",
                     $"要調整の合計点が上限の {Evaluator.SCORE_HARD_UNIT.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} に近く、必須違反を0件にすることを最優先する計算が崩れるおそれがあります",
-                    $"{Place.Edit}{Place.Rule}の解けない決まり（日数より回数が多い期間の制約など）や、多数のグループペア禁止・広すぎる範囲の決まりを見直して、要調整を減らしてください"));
+                    $"{Place.Edit}{Place.Rule}の解けない決まり（日数より回数が多い期間の制約など）や、{Place.Rule}の多数のグループペア禁止・広すぎる範囲の決まりを見直して、要調整を減らしてください"));
             }
         }
 
