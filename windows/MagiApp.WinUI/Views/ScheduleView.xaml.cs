@@ -125,7 +125,7 @@ public sealed partial class ScheduleView : UserControl, ITabView
         var soft = ui.Display is { } d && d.FreshFor(ui) ? d.SoftText : AnalysisTriage.UnitTotals(ui.Breakdown, MirrorKeys.Soft) ?? "なし";
         var next = first is null ? null
             : $"{DayMD(ui.StartDate, first.Days[0])} {(first.Staff < ui.StaffNames.Count ? ui.StaffNames[first.Staff] : $"職員{first.Staff + 1}")}";
-        var line = CellSheetLogic.ScheduleStateLineOf(ui.HasResult, ui.Running, ui.BestHard, DisplaySnapshots.DisplayHardText(ui), soft, next, ui.Equalizing);
+        var line = CellSheetLogic.ScheduleStateLineOf(ui.HasResult, ui.Running, ui.BestHard, DisplaySnapshots.DisplayHardText(ui), soft, next, ui.Equalizing, max: 80);   // 名前まで見せる（スマホは 1 行に入る長さで切る）
         StateLineButton.Visibility = Visibility.Visible;
         StateLineButton.IsHitTestVisible = line.TourFirst;
         StateLineText.Text = line.Text;
