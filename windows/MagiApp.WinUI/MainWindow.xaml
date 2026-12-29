@@ -92,8 +92,17 @@
             </StackPanel>
         </Grid>
 
-        <InfoBar x:Name="GlobalMessageBar" Grid.Row="1" Grid.Column="1" Margin="20,10,20,0" CornerRadius="{StaticResource MagiCornerXS}" AutomationProperties.LiveSetting="Polite"
-                 IsOpen="False" IsClosable="True" Closed="OnMessageBarClosed" />
+        <StackPanel Grid.Row="1" Grid.Column="1">
+            <InfoBar x:Name="GlobalMessageBar" Margin="20,10,20,0" CornerRadius="{StaticResource MagiCornerXS}" AutomationProperties.LiveSetting="Polite"
+                     IsOpen="False" IsClosable="True" Closed="OnMessageBarClosed" />
+            <!-- 新しい版の知らせ。勝手には閉じない（×を押すと、次に開くまで出さない）。MainWindow.Update.cs。 -->
+            <InfoBar x:Name="UpdateBar" Margin="20,10,20,0" CornerRadius="{StaticResource MagiCornerXS}" AutomationProperties.LiveSetting="Polite"
+                     Visibility="Collapsed" IsOpen="False" IsClosable="True" Closed="OnUpdateBarClosed">
+                <InfoBar.ActionButton>
+                    <Button x:Name="UpdateButton" Content="更新して開き直す" MinHeight="44" Click="OnUpdateClick" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+        </StackPanel>
 
         <!-- 左端の画面切り替え。選んだ画面は主色の塗り（字の色は MainWindow.xaml.cs の PaintNav）。 -->
         <ListView x:Name="Nav" Grid.Row="1" Grid.RowSpan="2" SelectionMode="Single" SelectionChanged="OnNavSelectionChanged" Padding="8,10"

@@ -59,3 +59,11 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: deskto
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; アプリの「更新して開き直す」（MainWindow.Update.cs）は /SILENT /RELAUNCH=1 で呼ぶ＝入れ替えのあとアプリを開く。
+Filename: "{app}\{#AppExeName}"; Flags: nowait; Check: RelaunchRequested
+
+[Code]
+function RelaunchRequested: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
+end;

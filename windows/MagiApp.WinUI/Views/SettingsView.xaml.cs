@@ -54,10 +54,10 @@ public sealed partial class SettingsView : UserControl, ITabView
     private readonly MagiViewModel _vm;
     private readonly UiSubscription _uiSub;
     private readonly CoalescedRender _renderCoalescer;
-    private readonly Window _window;
+    private readonly MainWindow _window;
     private bool _syncingFromModel;
 
-    public SettingsView(MagiViewModel vm, Window window)
+    public SettingsView(MagiViewModel vm, MainWindow window)
     {
         _vm = vm;
         _window = window;
@@ -68,6 +68,29 @@ public sealed partial class SettingsView : UserControl, ITabView
         _uiSub = new UiSubscription(_vm.Ui, OnUiChanged);
         _uiSub.Attach();
         Render();
+        _window.AppUpdate.PropertyChanged += (_, _) => RenderUpdate();
+        RenderUpdate();
+    }
+
+    private void RenderUpdate()
+    {
+        var update = _window.AppUpdate;
+        AppVersionRow.Title = $"今の版 {update.CurrentText}";
+        AppVersionRow.Note = update.Supported ? update.StatusText : "この版は更新を調べません（インストーラで入れた版だけが対象です）";
+        CheckUpdateButton.IsEnabled = update.Supported && update.Stage is not (UpdateStage.Checking or UpdateStage.Downloading);
+        _syncingFromModel = true;
+        AutoUpdateToggle.IsOn = update.Supported && update.AutoCheck;
+        AutoUpdateToggle.IsEnabled = update.Supported;
+        _syncingFromModel = false;
+    }
+
+    private void OnCheckUpdateClick(object sender, RoutedEventArgs e) => _window.CheckForUpdate();
+
+    private void OnAutoUpdateToggled(object sender, RoutedEventArgs e)
+    {
+        if (_syncingFromModel) return;
+        if (!_window.AppUpdate.SetAutoCheck(AutoUpdateToggle.IsOn)) _vm.Notify("設定を保存できませんでした。PCの空き容量を確かめてください", "W");
+        RenderUpdate();
     }
 
     /// <inheritdoc/>
@@ -84,7 +107,7 @@ public sealed partial class SettingsView : UserControl, ITabView
     {
         if (SectionNav.SelectedItem is null) SectionNav.SelectedItem = e.RemovedItems.FirstOrDefault();   // Ctrl＋クリックで選択を外せない
         if ((SectionNav.SelectedItem as ListViewItem)?.Tag is not string key) return;
-        foreach (var (pane, tag) in new (FrameworkElement, string)[] { (CalcPane, "calc"), (DisplayPane, "display"), (DataPane, "data"), (AdvancedPane, "advanced"), (LogPane, "log") })
+        foreach (var (pane, tag) in new (FrameworkElement, string)[] { (CalcPane, "calc"), (DisplayPane, "display"), (DataPane, "data"), (AdvancedPane, "advanced"), (LogPane, "log"), (UpdatePane, "update") })
             pane.Visibility = tag == key ? Visibility.Visible : Visibility.Collapsed;
         RootScroll.ChangeView(null, 0, null, true);
     }
