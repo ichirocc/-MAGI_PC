@@ -139,10 +139,14 @@ jobs:
         # SelfContained=true … .NET ランタイムも同梱。
         # Platform=x64 は windows-app-build.yml と同じ理由で必須（AnyCPU では apphost が作れない）。
         # PublishDir は working-directory(windows/) 絶対パス＝installer\MagiApp.iss の ..\publish\win-x64 と一致。
+        # MagiVersion … exe に版を入れる。アプリが自分の版と公開済みの最新版を比べる（AppUpdate）。
         shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.ver.outputs.version }}
         run: >
           msbuild MagiApp.WinUI/MagiApp.WinUI.csproj
           /restore /t:Publish
+          /p:MagiVersion=$env:APP_VERSION
           /p:Configuration=Release
           /p:Platform=x64
           /p:RuntimeIdentifier=win-x64
@@ -230,6 +234,13 @@ jobs:
           CERT_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
           CERT_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: ./installer/sign-files.ps1 -Paths @("$PWD\installer-out") -RequireSignature:($env:REQUIRE_SIGNING -eq 'true')
+
+      - name: Check in-app update path (silent install, relaunch, version)
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.ver.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/check-update-install.ps1 -Setup (Get-ChildItem installer-out\*.exe | Select-Object -First 1).FullName -Version $env:APP_VERSION
 
       - name: Upload artifact (setup.exe)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

@@ -77,10 +77,12 @@ public sealed partial class MainWindow : Window
             if (e.PropertyName is nameof(UiState.Running) or nameof(UiState.EngineRan) or nameof(UiState.BestHard) or nameof(UiState.CheckRev)) _vm.MaybeRunAgent();
         };
         _vm.RunFinished += new RunDoneNotifier(this).Show;
+        AppUpdate.PropertyChanged += (_, _) => RenderUpdateBar();
         ShowTab("home");
         UpdateMessageBar();
         RenderShell();
         _ = InitializeAsync();
+        if (AppUpdate.AutoCheck) _ = AppUpdate.CheckAsync();
     }
 
     /// <summary>
@@ -329,6 +331,7 @@ public sealed partial class MainWindow : Window
     {
         var ui = _vm.Ui;
         ShellRoot.Background = HostGround.Background = (Brush)Application.Current.Resources["MagiBackgroundBrush"];
+        RenderUpdateBar();
         SectionTitleText.Text = Array.IndexOf(TabTags, _currentTag) is >= 0 and var tab ? MonthFlow.TabLabels[tab] : "";
 
         StatusBadgeButton.Visibility = ui.Loaded ? Visibility.Visible : Visibility.Collapsed;

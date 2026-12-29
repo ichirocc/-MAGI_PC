@@ -32,6 +32,9 @@
     <!-- [2026-09-04 起動診断] 生成される Program.g.cs の Main を無効化し、Program.cs の Main（try/catch＋
          %LOCALAPPDATA%\Magi\startup_error.log＋MessageBox）で起動失敗を必ず見えるようにする。
          旧: 起動時の例外（ランタイム DLL 欠落・XAML リソース解決失敗）は無言のプロセス終了＝「画面が出ない」。 -->
+    <!-- 版はインストーラを作るとき（windows-installer.yml の MagiVersion）だけ入る。0.0.0 のままのビルドは更新を調べない（AppUpdate.Supported）。 -->
+    <Version Condition="'$(MagiVersion)' == ''">0.0.0</Version>
+    <Version Condition="'$(MagiVersion)' != ''">$(MagiVersion)</Version>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
   </PropertyGroup>
 
