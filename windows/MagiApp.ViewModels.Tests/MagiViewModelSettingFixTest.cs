@@ -210,7 +210,7 @@ public class MagiViewModelSettingFixTest
 
         Assert.Single(vm._state!.Cons3n);   // 空白を詰めた別の規則とは照合しない
         Assert.True(vm.Ui.MessageIsError);
-        Assert.Equal("禁止の並び「A→休」 の重複は見つかりませんでした（すでに変更されています）。条件タブ＞年間マスター＞⑤ 並び・期間の制約で確かめてください", vm.Ui.Message);
+        Assert.Equal("禁止の並び「A→休」 の重複は見つかりませんでした（すでに変更されています）。条件タブ＞年間マスター＞ルールで確かめてください", vm.Ui.Message);
     }
 
     [Fact]

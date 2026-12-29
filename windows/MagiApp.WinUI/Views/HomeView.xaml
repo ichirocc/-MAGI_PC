@@ -184,7 +184,7 @@
                         <StackPanel Spacing="4">
                             <TextBlock Text="解けるようにするには（担当追加の案）" Style="{StaticResource MagiTitleSmallTextStyle}" />
                             <StackPanel x:Name="RelaxationListHost" Spacing="2" />
-                            <TextBlock Text="※ 担当追加の提案です（設定は変えません）。採用するなら年間マスター①で追加してください。"
+                            <TextBlock Text="※ 担当追加の提案です（設定は変えません）。採用するなら「条件」の「担当できるシフト」で追加してください。"
                                        TextWrapping="Wrap" Style="{StaticResource MagiLabelMediumTextStyle}" Opacity="0.8" />
                         </StackPanel>
                     </Border>

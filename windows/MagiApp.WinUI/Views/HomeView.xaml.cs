@@ -1136,7 +1136,7 @@ public sealed partial class HomeView : UserControl, ITabView
                 panel.Children.Add(new TextBlock { Text = $"いまの希望・担当のままでは埋められない日が {plan.Blocked.Select(sf => sf.DayIndex).Distinct().Count()}日 残っています。", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
                 foreach (var sf in plan.Blocked.Take(4))
                     panel.Children.Add(new TextBlock { Text = $"・{CellSheetLogic.ShortageRowLine(sf.DayLabel, sf.ShiftSymbol, sf.Miss)}　{CellSheetLogic.ShortageRowTag(sf.Verdict == CoverageVerdict.Infeasible, sf.BlockedNow)}", FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
-                panel.Children.Add(new TextBlock { Text = "再作成しても同じ結果です。希望を1件調整するか（月次条件）、担当を増やしてください（年間マスター①）。", FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+                panel.Children.Add(new TextBlock { Text = "再作成しても同じ結果です。希望を1件調整するか（月次条件）、担当を増やしてください（担当できるシフト）。", FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
                 panel.Children.Add(LandingButton(plan.Blocked.Select(sf => GuidedFixRules.LandingFor(sf)).FirstOrDefault(l => l is not null)));
             }
             else
@@ -1277,16 +1277,16 @@ public sealed partial class HomeView : UserControl, ITabView
         ShortageHeadline.Visibility = _coverageDetails ? Visibility.Visible : Visibility.Collapsed;
         ShortageHeadline.Text = diag.AllInfeasible
             ? $"不足 {diag.TotalShortfall} 人はすべて、担当できる人が足りません。今のデータでは満たせません。" +
-                "担当できる職員を確認すると直せます（条件タブ＞年間マスター①）。"
+                "担当できる職員を確認すると直せます（条件タブ＞担当できるシフト）。"
             : diag.AllBlockedNow && diag.SearchMissSlots == 0
                 ? $"不足 {diag.TotalShortfall} 人は、いまの希望・担当のままでは埋められません。" +
-                    "希望を1件調整する（条件タブ＞月次条件）か、担当を追加してください（条件タブ＞年間マスター①）。"
+                    "希望を1件調整する（条件タブ＞月次条件）か、担当を追加してください（条件タブ＞担当できるシフト）。"
             : diag.AllBlockedNow
                 ? $"不足 {diag.TotalShortfall} 人は、試した入れ替えでは埋まりませんでした（埋められないと決まったわけではありません）。" +
-                    "再作成するか、希望を1件調整するか（月次条件）、担当を増やすと埋まりやすくなります（年間マスター①）。"
+                    "再作成するか、希望を1件調整するか（月次条件）、担当を増やすと埋まりやすくなります（担当できるシフト）。"
                 : diag.ProvenBlockedSlots > 0
                     ? $"不足 {diag.TotalShortfall} 人。うち {diag.ProvenBlockedSlots} 枠は" +
-                        "いまの希望のままでは埋まりません。希望を1件調整するか（月次条件）、担当を増やしてください（年間マスター①）。" +
+                        "いまの希望のままでは埋まりません。希望を1件調整するか（月次条件）、担当を増やしてください（担当できるシフト）。" +
                         "残りは再作成すると解消する場合があります。"
                 : diag.SearchMissSlots > 0
                     ? $"不足 {diag.TotalShortfall} 人。うち {diag.SearchMissSlots} 枠は試した入れ替えでは埋まりませんでした。" +
@@ -1294,7 +1294,7 @@ public sealed partial class HomeView : UserControl, ITabView
                     : diag.InfeasibleSlots == 0
                         ? $"不足 {diag.TotalShortfall} 人。{CellSheetLogic.ShortageEnoughText}"
                         : $"不足 {diag.TotalShortfall} 人。{CellSheetLogic.ShortageLabelInfeasible} {diag.InfeasibleSlots} 枠、{CellSheetLogic.ShortageLabelFixable} {diag.FixableSlots} 枠。" +
-                            "動かせば埋まる枠は再作成で解消する場合があります。担当できる人が足りない枠は、担当を見直してください（年間マスター①）。";
+                            "動かせば埋まる枠は再作成で解消する場合があります。担当できる人が足りない枠は、担当を見直してください（担当できるシフト）。";
         foreach (var s in diag.Shortfalls.Take(MaxCoverageSlots))
         {
             var infeasible = s.Verdict == CoverageVerdict.Infeasible;

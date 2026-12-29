@@ -64,12 +64,12 @@
             <ListViewItem Tag="staffRange" Content="個人別の回数" FontSize="16" MinHeight="44" />
             <ListViewItem IsEnabled="False" IsHitTestVisible="False" MinHeight="36"><TextBlock Text="年間マスター" Style="{StaticResource MagiSectionNavHeaderStyle}" /></ListViewItem>
             <ListViewItem Tag="master" Content="全体の確認・日数" FontSize="16" MinHeight="44" />
-            <!-- 番号は診断や知らせの文が場所を言うときの番号（「年間マスターの③」など、Android の節と同じ）。 -->
-            <ListViewItem Tag="shift" Content="① シフト" FontSize="16" MinHeight="44" />
-            <ListViewItem Tag="group" Content="①② グループ・スキル" FontSize="16" MinHeight="44" />
-            <ListViewItem Tag="canDo" Content="① 担当できるシフト" FontSize="16" MinHeight="44" />
-            <ListViewItem Tag="apt" Content="③ 適切回数" FontSize="16" MinHeight="44" />
-            <ListViewItem Tag="rule" Content="④⑤ ルール" FontSize="16" MinHeight="44" />
+            <!-- 番号は付けない: Android の節の番号は、分け方の違うこの一覧では重なる。文は名前で場所を言う（V6SanityPort.Guidance の Place）。 -->
+            <ListViewItem Tag="shift" Content="シフト" FontSize="16" MinHeight="44" />
+            <ListViewItem Tag="group" Content="グループ・スキル" FontSize="16" MinHeight="44" />
+            <ListViewItem Tag="canDo" Content="担当できるシフト" FontSize="16" MinHeight="44" />
+            <ListViewItem Tag="apt" Content="適切回数" FontSize="16" MinHeight="44" />
+            <ListViewItem Tag="rule" Content="ルール" FontSize="16" MinHeight="44" />
         </ListView>
         <Grid Grid.Column="1" Padding="20,16,0,0" RowDefinitions="Auto,*">
             <!-- [3.707.0 3a-6] 着地の呼出元へ戻る帯はスクロールの外に固定（2 行まで）。理由の 1 文を先に言う。MainWindow.GoEditLandingFrom が出し、タブを離れたら消す。 -->
@@ -109,7 +109,7 @@
                                     <!-- [UI-S5] よく使う 3 つ目の「回数の目標」は入口だけ（中身は年間マスター③＝制度の設定。Android 3.727.12）。 -->
                                     <Button x:Name="EditCountRow" Content="回数の目標 ›" MinHeight="52" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                             AutomationProperties.Name="回数の目標" Click="OnEditCountRowClick" />
-                                    <TextBlock Text="個人別の回数を開きます。グループの目標は、年間マスターの「③ 適切回数」です（毎月は変えません）。" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap" />
+                                    <TextBlock Text="個人別の回数を開きます。グループの目標は、年間マスターの「適切回数」です（毎月は変えません）。" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" TextWrapping="Wrap" />
                                 </StackPanel>
                             </StackPanel>
                         </controls:ResponsiveColumns>

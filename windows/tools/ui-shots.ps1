@@ -48,10 +48,10 @@ if ($Scale -ne 100) {
 }
 
 function Shot([string]$name) {
-    $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-    $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+    # Screen の広さは倍率で割った値なので、それで撮ると 125% では右と下が欠ける。
+    $bmp = New-Object System.Drawing.Bitmap $Width, $Height
     $g = [System.Drawing.Graphics]::FromImage($bmp)
-    $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+    $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size)
     $bmp.Save((Join-Path $Out "$name.png")); $g.Dispose(); $bmp.Dispose()
 }
 function Stop-IfDead([string]$at) {
@@ -135,10 +135,10 @@ if ($home0) {
 } else { Write-Host "::warning::not found: 今月（起動直後）" }
 $pages = [ordered]@{
     "今月" = @(); "勤務表" = @()
-    "条件" = @("対象の月", "希望シフト", "日別の必要人数", "職員", "個人別の回数", "全体の確認・日数", "① シフト", "①② グループ・スキル", "① 担当できるシフト", "③ 適切回数", "④⑤ ルール")
+    "条件" = @("対象の月", "希望シフト", "日別の必要人数", "職員", "個人別の回数", "全体の確認・日数", "シフト", "グループ・スキル", "担当できるシフト", "適切回数", "ルール")
     "設定" = @("データ", "計算", "表示", "詳細設定（上級者向け）", "ログ", "アプリの更新")
 }
-$lists = @{ "職員" = @("StaffListView", "StaffCombo"); "① シフト" = @("ShiftListView", "MasterShiftCombo"); "①② グループ・スキル" = @("GroupListView", "MasterGroupCombo") }
+$lists = @{ "職員" = @("StaffListView", "StaffCombo"); "シフト" = @("ShiftListView", "MasterShiftCombo"); "グループ・スキル" = @("GroupListView", "MasterGroupCombo") }
 $n = 1
 foreach ($page in $pages.Keys) {
     $ok = Pick $page; Stop-IfDead $page
@@ -244,14 +244,14 @@ if ($Width -eq 1280 -and (Pick "勤務表")) {
 }
 
 # まとめて入れるダイアログ（中身が出ること・閉じられること）。
-foreach ($d in @("希望シフト", "曜日や全職員でまとめて入れる・消す"), @("職員", "職員をまとめて追加する"), @("① シフト", "シフトをまとめて追加する")) {
+foreach ($d in @("希望シフト", "曜日や全職員でまとめて入れる・消す"), @("職員", "職員をまとめて追加する"), @("シフト", "シフトをまとめて追加する")) {
     if (-not ((Pick "条件") -and (Pick $d[0]))) { continue }
     $win = (Get-MainWindow)
     if (Invoke-Named $d[1]) { Stop-IfDead $d[1]; Dump $d[1]; Shot "70_bulk"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 2; Stop-IfDead "$($d[1]) を閉じた" }
 }
 
 # 登録済みのルールを一覧で押すと、右の欄にその行が入るか。
-if ((Pick "条件") -and (Pick "④⑤ ルール")) {
+if ((Pick "条件") -and (Pick "ルール")) {
     (Find-Part "id" "Rule_cons3n_1").GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2; Stop-IfDead "rule row"
     $row = (Find-Part "id" "ConstraintRowCombo").GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection() | ForEach-Object { $_.Current.Name }
     Write-Host "PICK|Rule_cons3n_1|form='$row'"; Shot "82_rule"
@@ -300,6 +300,13 @@ if ($draft) {
     Stop-IfDead "undo keys"
 }
 $null = Pick "勤務表"; Stop-IfDead "schedule after draft"
+# 画面の大きさ: Ctrl＋「−」で左の切り替えが縮み、Ctrl＋0 で元へ戻るか（表のマスは広さに合わせて広がるので、縮んだかの目印にならない）。
+function Get-RailWidth { [Math]::Round((Find-Part "name" "今月").Current.BoundingRectangle.Width, 1) }
+$w0 = Get-RailWidth
+[System.Windows.Forms.SendKeys]::SendWait("^-"); Start-Sleep 2; Stop-IfDead "zoom out"; $w1 = Get-RailWidth; Shot "90_zoom_out"; Write-MonthFit "勤務表（縮小）"
+[System.Windows.Forms.SendKeys]::SendWait("^0"); Start-Sleep 2; Stop-IfDead "zoom auto"; $w2 = Get-RailWidth
+Write-Host "ZOOM|rail auto=$w0 out=$w1 back=$w2"
+if (-not ($w1 -lt $w0 -and $w2 -eq $w0)) { Write-Host "::error::画面の縮小か自動へ戻す操作が効きません"; $script:failed = $true }
 $isCell = New-Object System.Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([System.Windows.Automation.ControlType]::DataItem)
 $cell = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, $isCell) | Where-Object { $_.Current.Name -like "*Enterで変更" } | Select-Object -Index 3
 if ($cell) {
@@ -328,11 +335,11 @@ if ($cell) {
 
 $script:treeMayBeEmpty = $true
 # 道具のヒントや一覧が開いて閉じたあとは部品の一覧が空になることがあるので、マウスの確認はほかの画面を見終えてから行う。
-if ((Pick "条件") -and (Pick "③ 適切回数")) {
+if ((Pick "条件") -and (Pick "適切回数")) {
     Click-Part "id" "GroupRangeLoBox"; Dump "数字を押して選ぶ"; Shot "80_pick"; Click-Part "name" "12"
     Expect "下限" "12" (Text-Of "GroupRangeLoBox")
 }
-if (Pick "④⑤ ルール") {
+if (Pick "ルール") {
     # 選択欄の一覧をマウスで閉じると、画面は動いているのに部品の一覧（UI オートメーション）が空になり、続きを確かめられない。種類だけは一覧を開かずに選ぶ。
     (Find-Part "id" "ConstraintFamilyCombo").SetFocus()
     $isPeriod = New-Object System.Windows.Automation.PropertyCondition $A::NameProperty, "期間（毎週・第3週・14-20）"

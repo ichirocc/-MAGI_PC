@@ -1,7 +1,8 @@
 <Window
     x:Class="MagiApp.WinUI.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:MagiApp.WinUI.Controls">
 
     <!--
       [フェーズ9] Android版の4タブ（今月/勤務表/条件/設定、3.727.181）に対応するナビゲーション殻。
@@ -21,6 +22,7 @@
          ボタン/スクロールバー等の chrome）だけダーク化し、MagiTheme.xaml のブランド色（明るい配色だけ）と混ざって一貫性のない見た目になっていたと考えられる。
          ルートへ RequestedTheme="Light" を明示し、Android と同じ「システム設定に関わらず常に同じ配色」
          を強制する。 -->
+    <controls:ZoomHost x:Name="Zoom">
     <Grid x:Name="ShellRoot" RequestedTheme="Light" Background="{StaticResource MagiBackgroundBrush}">
         <Grid.Resources>
             <Style x:Key="RailItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
@@ -157,4 +159,5 @@
             <Grid x:Name="HostContent" />
         </Grid>
     </Grid>
+    </controls:ZoomHost>
 </Window>

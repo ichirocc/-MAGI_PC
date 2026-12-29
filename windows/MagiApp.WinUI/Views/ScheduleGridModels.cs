@@ -44,9 +44,13 @@ public sealed partial class ScheduleCellVm : ObservableObject
     [ObservableProperty] private Brush foreground = new SolidColorBrush(Colors.Black);
     [ObservableProperty] private Brush background = new SolidColorBrush(Colors.Transparent);
     [ObservableProperty] private Brush borderBrush = new SolidColorBrush(Colors.Transparent);
-    [ObservableProperty] private Thickness borderThickness = new(0);
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Edge)), NotifyPropertyChangedFor(nameof(NameEdge))] private Thickness borderThickness = new(0);
+    /// <summary>四辺の枠の太さ。職員名の列は左の帯だけ（<see cref="NameEdge"/>）なので 0。</summary>
+    public double Edge => Col == 0 ? 0 : BorderThickness.Left;
+    public Thickness NameEdge => Col == 0 ? BorderThickness : new Thickness(0);
     [ObservableProperty] private double opacity = 1.0;
     [ObservableProperty] private double width = 32;
+    [ObservableProperty] private double textSize = 14;
     // [x:Bindの自動bool→Visibility変換に依存しないため、Visibility型そのものを持つ]
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasWishDot))] private Visibility wishDotVisibility = Visibility.Collapsed;
     /// <summary>希望が反映済み＝マスの下の短い緑の線（未反映の桃の丸とは形でも見分ける）。</summary>
@@ -88,7 +92,9 @@ public sealed partial class ScheduleCellVm : ObservableObject
 
 /// <summary>[2026-09-11, ItemsView化] 勤務表の1行分（<see cref="ScheduleCellVm"/>の横並び）。
 /// row=0がヘッダー行（<see cref="ScheduleView"/>のItemsSourceの先頭要素）。</summary>
-public sealed class ScheduleRowVm
+public sealed partial class ScheduleRowVm : ObservableObject
 {
+    /// <summary>行の高さの下限（0＝中身の高さ）。</summary>
+    [ObservableProperty] private double height;
     public ObservableCollection<ScheduleCellVm> Cells { get; } = new();
 }

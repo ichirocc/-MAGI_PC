@@ -1815,7 +1815,7 @@ public static class CellSheetLogic
     /// 状態の 1 行（G2-1）。未作成・組んでいます・必須あり（巡回の先頭を添える）・必須は人員不足だけ・必須 0 の 5 通り。
     /// <paramref name="next"/> は巡回の先頭の「M/D 名」（無ければ人員不足だけ）。必須の数は単位ごと（INV-07）の <paramref name="hardText"/> をそのまま使う。
     /// </summary>
-    public static ScheduleStateLine ScheduleStateLineOf(bool hasResult, bool running, long bestHard, string hardText, string softText, string? next, bool equalizing = false)
+    public static ScheduleStateLine ScheduleStateLineOf(bool hasResult, bool running, long bestHard, string hardText, string softText, string? next, bool equalizing = false, int max = ScheduleStateMax)
     {
         var (text, hard, tour) =
             running && equalizing ? (EqualizeRunningWord, false, false)
@@ -1824,7 +1824,7 @@ public static class CellSheetLogic
             : bestHard > 0L && next != null ? ($"必須違反 {hardText}（次：{next}さん）", true, true)
             : bestHard > 0L ? ($"必須違反 {hardText}（日の印から開けます）", true, false)
             : ($"必須違反はありません · 要調整 {softText}", false, false);
-        return new ScheduleStateLine(CapStateLine(text), hard, tour);
+        return new ScheduleStateLine(CapStateLine(text, max), hard, tour);
     }
 
     public static string CapStateLine(string text, int max = ScheduleStateMax) =>
@@ -1851,7 +1851,7 @@ public static class CellSheetLogic
     public static bool ShortSideFilled(IEnumerable<string> families) => families.All(f => f == "covU");
 
     public const string EditScopeMasterNote = "制度が変わったときだけ";
-    public const string EditMasterEmptyNote = "まず①でシフトを追加しましょう";
+    public const string EditMasterEmptyNote = "まず「シフト」でシフトを追加しましょう";
     /// <summary>条件タブの左の一覧の 2 行（入れた人数・例外の件数つき。Android は切り替えの札＝<c>condPicks</c>）。</summary>
     public static (string Wish, string Need) CondNavLabels(WishEntryCounts wish, bool needStdOk, int needExceptions) =>
         ($"希望シフト（{wish.Entered}人）", "日別の必要人数" + (!needStdOk ? "（未設定）" : needExceptions == 0 ? "" : $"（例外{needExceptions}件）"));

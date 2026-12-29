@@ -30,7 +30,7 @@
       [phase9 #6] 週送り（Kotlin原本 ScheduleNavBar, 3.481.0/3.483.0）＝前週/次週の横スクロールジャンプ・
       違反のある日の巡回（日ヘッダを約2.5秒強調）。セルをタップした行の職員名と列の日付も約2.5秒強調（3.444.0 クロスハイライト）。
     -->
-    <Grid Padding="20,14" RowSpacing="10">
+    <Grid Padding="12,8" RowSpacing="6">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -87,16 +87,23 @@
                 <HyperlinkButton x:Name="ShowAllButton" Grid.Column="2" Content="すべて表示" Click="OnShowAllVioClick" />
                 <ToggleButton x:Name="FocusToggle" Grid.Column="3" Content="集中" Click="OnFocusToggleClick" />
             </Grid>
-            <TextBlock x:Name="StatusText" FontSize="14" TextWrapping="Wrap" Foreground="{StaticResource MagiOnSurfaceVariantBrush}" AutomationProperties.LiveSetting="Polite" />
-            <Button x:Name="StateLineButton" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                    Background="Transparent" BorderThickness="0" Click="OnStateLineClick">
-                <TextBlock x:Name="StateLineText" MaxLines="1" TextTrimming="CharacterEllipsis" FontSize="14" />
-            </Button>
+            <!-- 状態と知らせは 1 行に並べる（表の高さを空ける）。 -->
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="StateLineButton" Padding="0" MinHeight="32" HorizontalContentAlignment="Left"
+                        Background="Transparent" BorderThickness="0" Click="OnStateLineClick">
+                    <TextBlock x:Name="StateLineText" MaxLines="1" TextTrimming="CharacterEllipsis" FontSize="14" />
+                </Button>
+                <TextBlock x:Name="StatusText" Grid.Column="1" VerticalAlignment="Center" FontSize="14" TextWrapping="Wrap" Foreground="{StaticResource MagiOnSurfaceVariantBrush}" AutomationProperties.LiveSetting="Polite" />
+            </Grid>
         </StackPanel>
 
         <!-- 表のカード。日のセルの幅は、月の全日が入るように表の幅から決める（FitCells）。 -->
         <Border Grid.Row="2" Background="{StaticResource MagiSurfaceBrush}" BorderBrush="{StaticResource MagiOutlineVariantBrush}" BorderThickness="1"
-                CornerRadius="{StaticResource MagiCornerMD}" Padding="10">
+                CornerRadius="{StaticResource MagiCornerMD}" Padding="6">
             <ScrollViewer x:Name="GridScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                           ViewChanged="OnGridScrollViewChanged">
                 <StackPanel Spacing="24">
@@ -110,7 +117,7 @@
                         </ItemsRepeater.Layout>
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="local:ScheduleRowVm">
-                                <ItemsRepeater ItemsSource="{x:Bind Cells}">
+                                <ItemsRepeater ItemsSource="{x:Bind Cells}" MinHeight="{x:Bind Height, Mode=OneWay}">
                                     <ItemsRepeater.Layout>
                                         <controls:StackAllLayout Orientation="Horizontal" />
                                     </ItemsRepeater.Layout>
@@ -121,10 +128,9 @@
                                                                     UseSystemFocusVisuals="False"
                                                                     AutomationProperties.Name="{x:Bind AutomationName, Mode=OneWay}"
                                                                     GotFocus="OnScheduleCellGotFocus">
-                                            <Border Tag="{x:Bind}" Background="{x:Bind Background, Mode=OneWay}"
+                                            <Border Tag="{x:Bind}" Background="Transparent"
                                                     BorderBrush="{x:Bind BorderBrush, Mode=OneWay}"
-                                                    BorderThickness="{x:Bind BorderThickness, Mode=OneWay}"
-                                                    CornerRadius="8"
+                                                    BorderThickness="{x:Bind NameEdge, Mode=OneWay}"
                                                     Margin="1"
                                                     Padding="2,0,2,4"
                                                     Width="{x:Bind Width, Mode=OneWay}"
@@ -140,17 +146,21 @@
                                                 <!-- [Android 3.651.0/外部レビュー] 上の余白 4px をセルの中へ移し（Padding 上 0＋記号の Margin 上 5）、
                                                      上端に拡張希望の×だけの帯を作る。旧: × は記号と同じ行の範囲の上端に置かれ、記号の上半分に重なった。 -->
                                                 <Grid>
+                                                    <!-- 塗りと枠は Rectangle で描く: Border の CornerRadius は 1 マスごとに角を切り抜くので、送る間の画面の更新が倍ほど遅くなった（windows/README.md 2026-12-30）。
+                                                         Margin は Border の Padding を打ち消す。 -->
+                                                    <Rectangle Fill="{x:Bind Background, Mode=OneWay}" Stroke="{x:Bind BorderBrush, Mode=OneWay}" StrokeThickness="{x:Bind Edge, Mode=OneWay}"
+                                                               RadiusX="8" RadiusY="8" Margin="-2,0,-2,-4" IsHitTestVisible="False" />
                                                     <TextBlock Text="{x:Bind Text, Mode=OneWay}"
                                                                TextAlignment="{x:Bind TextAlignment, Mode=OneWay}"
                                                                FontWeight="{x:Bind FontWeight, Mode=OneWay}"
                                                                Foreground="{x:Bind Foreground, Mode=OneWay}"
-                                                               FontSize="14" TextTrimming="CharacterEllipsis"
+                                                               FontSize="{x:Bind TextSize, Mode=OneWay}" TextTrimming="CharacterEllipsis"
                                                                Margin="0,5,0,0"
                                                                HorizontalAlignment="Center"
                                                                VerticalAlignment="Center" />
                                                     <StackPanel x:Name="DayHead" x:Load="{x:Bind IsDay, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                        <TextBlock Text="{x:Bind DayWeek, Mode=OneWay}" FontSize="14" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
-                                                        <TextBlock Text="{x:Bind DayNumber, Mode=OneWay}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
+                                                        <TextBlock Text="{x:Bind DayWeek, Mode=OneWay}" FontSize="16" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
+                                                        <TextBlock Text="{x:Bind DayNumber, Mode=OneWay}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
                                                         <!-- 「Cｱ▼+1」はセルの幅を超えるので、その日だけ縮めて全部見せる（行は高くしない＝低い画面で表の行が隠れる）。 -->
                                                         <Viewbox Height="19" Stretch="Uniform" StretchDirection="DownOnly">
                                                             <TextBlock Text="{x:Bind DayMark, Mode=OneWay}" FontSize="14" FontWeight="{x:Bind FontWeight, Mode=OneWay}" Foreground="{x:Bind Foreground, Mode=OneWay}" />
@@ -247,7 +257,7 @@
             <HyperlinkButton x:Name="SearchLegendToggle" Click="OnSearchLegendToggleClick" Padding="0" MinHeight="44" />
             <ScrollViewer x:Name="SearchLegendPanel" MaxHeight="200" VerticalScrollBarVisibility="Auto">
                 <StackPanel Spacing="8">
-                    <StackPanel x:Name="ViolationLegendHost" Orientation="Horizontal" Spacing="16" />
+                    <controls:WrapRow x:Name="ViolationLegendHost" />
                     <TextBlock x:Name="ShiftLegendTitle" Text="シフトの色" Style="{StaticResource MagiLabelMediumTextStyle}" Opacity="0.8" />
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                         <StackPanel x:Name="ShiftLegendHost" Orientation="Horizontal" Spacing="6" />

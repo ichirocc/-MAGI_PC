@@ -171,7 +171,8 @@ public static partial class V6FinalPort
               $"最適化は上限0の勤務を置かないため、必須{HardBefore}件まで戻らないことがあります。" +
               string.Join("か", new[]
               {
-                  Personal + AptZero > 0 ? "条件タブの『年間マスター』の『③ 回数（1人あたり）』" : null,
+                  Personal > 0 ? "条件タブの『職員管理』の『個人別の回数』" : null,
+                  AptZero > 0 ? "条件タブの『年間マスター』の『適切回数』" : null,
                   DayCap > 0 ? "その日の必要人数の『上限人数』" : null,
               }.Where(s => s is not null)) + "で上限を見直すか、このまま使えます";
     }

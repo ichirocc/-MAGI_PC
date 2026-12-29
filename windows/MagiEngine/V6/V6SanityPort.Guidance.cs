@@ -137,22 +137,23 @@ public static class WishDiagnosis
 /// </summary>
 public static partial class V6SanityPort
 {
-    /// <summary>直す場所＝条件タブの区分と節の見出し（Android <c>MagiApp.kt</c> の区分・各カードの題と同じ名前。見出しを変えたらここも）。
+    /// <summary>直す場所＝条件タブの区分と節の見出し（<c>EditView.xaml</c> の左の一覧と同じ名前。一覧を変えたらここも。Android とは節の分け方が違う）。
     /// 文の最初の場所だけ <see cref="Edit"/> を前に付け、同じ文の 2 つ目からは区分から書く。</summary>
     private static class Place
     {
         public const string Tab = "条件タブ";
         public const string Edit = "条件タブの";
-        public const string Wish = "『月次条件』の『希望シフト登録』";
-        public const string Need = "『月次条件』の『必要人数設定』";
-        public const string NeedDays = "『月次条件』の『日別の必要人数（例外）一覧』";
-        public const string Month = "『月次条件』のいちばん上";
-        public const string Staff = "『職員管理』";
-        public const string Shift = "『年間マスター』の『① シフト・グループ』";
-        public const string Skill = "『年間マスター』の『② スキルグループ』";
-        public const string Count = "『年間マスター』の『③ 回数（1人あたり）』";
-        public const string Head = "『年間マスター』の『④ 人数と組み合わせ』";
-        public const string Rule = "『年間マスター』の『⑤ 並び・期間の制約』";
+        public const string Wish = "『月次条件』の『希望シフト』";
+        public const string Need = "『月次条件』の『日別の必要人数』";
+        public const string NeedDays = "『月次条件』の『日別の必要人数』の一覧";
+        public const string Month = "『月次条件』の『対象の月』";
+        public const string Staff = "『職員管理』の『職員』";
+        public const string Shift = "『年間マスター』の『シフト』";
+        public const string Group = "『年間マスター』の『グループ・スキル』";
+        public const string CanDo = "『年間マスター』の『担当できるシフト』";
+        public const string Count = "『職員管理』の『個人別の回数』";
+        public const string Apt = "『年間マスター』の『適切回数』";
+        public const string Rule = "『年間マスター』の『ルール』";
         public const string Pin = "勤務表タブ";
     }
 
@@ -218,7 +219,7 @@ public static partial class V6SanityPort
         {
             var where = $"{w.StaffName} {SafeDayLabel(state.StartDate, w.DayIndex)} 希望「{w.ShiftSymbol}」";
             string fix = w.Reason.Contains("担当不可")
-                ? $"本人と相談してこの希望を調整する（希望は外れます。元に戻せます）か、{Place.Edit}{Place.Shift}の担当可否で、グループ「{w.GroupSymbol}」が「{w.ShiftSymbol}」を担当できるようにしてください"
+                ? $"本人と相談してこの希望を調整する（希望は外れます。元に戻せます）か、{Place.Edit}{Place.CanDo}で、グループ「{w.GroupSymbol}」が「{w.ShiftSymbol}」を担当できるようにしてください"
                 : w.Reason.Contains("範囲外")
                     ? $"{Place.Edit}{Place.Wish}で、この希望のシフトと日付が今の勤務表の範囲内かを確かめてください"
                     : $"{Place.Edit}{Place.Wish}で、この希望を入れ直してください";
@@ -302,10 +303,10 @@ public static partial class V6SanityPort
         ReportDup(p.Cons1, c => $"{c.Day1},{c.ShiftIdx},{c.Day2}", c => $"期間の制約「{Sym(c.ShiftIdx)} {c.Day1}日で{c.Day2}回以上」", $"{Place.Rule}の「期間の制約」");
         ReportDup(p.Cons2, c => $"{c.ShiftIdx},{c.Count}", c => $"個人の合計「{Sym(c.ShiftIdx)} 合計{c.Count}回以上」", $"{Place.Rule}の「個人の合計」");
         ReportDup(p.Cons3w, c => $"{c.WishIdx},{c.PrevIdx}", c => $"希望の前日に禁止「{Sym(c.WishIdx)} の希望の前日は {Sym(c.PrevIdx)}」", $"{Place.Rule}の「希望の前日に禁止」", counted: false);
-        ReportDup(p.Cons41, c => $"{c.GroupIdx},{c.ShiftIdx},{c.L},{c.U}", c => $"グループのレンジ「{GSym(c.GroupIdx)}・{Sym(c.ShiftIdx)} {Bound(c.L, c.U)}」", $"{Place.Head}の「グループのレンジ」");
-        ReportDup(p.Cons42, c => $"{c.G1},{c.S1},{c.G2},{c.S2}", c => $"グループペア禁止「{GSym(c.G1)}の{Sym(c.S1)} ✕ {GSym(c.G2)}の{Sym(c.S2)}」", $"{Place.Head}の「グループペア禁止」");
-        ReportDup(p.Cons41s, c => $"{c.GroupIdx},{c.ShiftIdx},{c.L},{c.U}", c => $"スキルグループのレンジ「{SSym(c.GroupIdx)}・{Sym(c.ShiftIdx)} {Bound(c.L, c.U)}」", $"{Place.Head}の「スキルグループのレンジ」");
-        ReportDup(p.Cons42s, c => $"{c.G1},{c.S1},{c.G2},{c.S2}", c => $"スキルグループペア禁止「{SSym(c.G1)}の{Sym(c.S1)} ✕ {SSym(c.G2)}の{Sym(c.S2)}」", $"{Place.Head}の「スキルグループペア禁止」");
+        ReportDup(p.Cons41, c => $"{c.GroupIdx},{c.ShiftIdx},{c.L},{c.U}", c => $"グループのレンジ「{GSym(c.GroupIdx)}・{Sym(c.ShiftIdx)} {Bound(c.L, c.U)}」", $"{Place.Rule}の「グループのレンジ」");
+        ReportDup(p.Cons42, c => $"{c.G1},{c.S1},{c.G2},{c.S2}", c => $"グループペア禁止「{GSym(c.G1)}の{Sym(c.S1)} ✕ {GSym(c.G2)}の{Sym(c.S2)}」", $"{Place.Rule}の「グループペア禁止」");
+        ReportDup(p.Cons41s, c => $"{c.GroupIdx},{c.ShiftIdx},{c.L},{c.U}", c => $"スキルグループのレンジ「{SSym(c.GroupIdx)}・{Sym(c.ShiftIdx)} {Bound(c.L, c.U)}」", $"{Place.Rule}の「スキルグループのレンジ」");
+        ReportDup(p.Cons42s, c => $"{c.G1},{c.S1},{c.G2},{c.S2}", c => $"スキルグループペア禁止「{SSym(c.G1)}の{Sym(c.S1)} ✕ {SSym(c.G2)}の{Sym(c.S2)}」", $"{Place.Rule}の「スキルグループペア禁止」");
 
         // 2'') [3.534.0/経緯は Android docs/history/3.4xx.md] 必須(c3)/推奨(c3m)はrun-deficit（L以上連続で満たす）、
         //   禁止(c3n,HARD)は窓マッチ（N連続の窓が1つでもあれば発火）。同じシフトでL>=Nなら必須を満たす
@@ -592,7 +593,7 @@ public static partial class V6SanityPort
                 var sym = Sym(c.ShiftIdx);
                 outList.Add(new SettingIssue(IssueKind.Constraint, $"個人の合計「{sym} 合計{c.Count}回以上」",
                     "このシフトを担当できる職員がいないため、この制約は事実上無効です",
-                    $"{Place.Edit}{Place.Shift}の担当可否でどれかのグループが「{sym}」を担当できるようにするか、{Place.Rule}の「個人の合計」でこの行を削除してください"));
+                    $"{Place.Edit}{Place.CanDo}でどれかのグループが「{sym}」を担当できるようにするか、{Place.Rule}の「個人の合計」でこの行を削除してください"));
             }
         }
 
@@ -633,11 +634,10 @@ public static partial class V6SanityPort
         foreach (var (famJp, rowStr) in p.UnresolvedRows)
         {
             // グループ／スキルグループの族は④、期間の制約・個人の合計・希望の前日に禁止は⑤にある。
-            var section = famJp.Contains("グループ") ? Place.Head : Place.Rule;
             outList.Add(new SettingIssue(IssueKind.Constraint, $"{famJp}「{rowStr}」",
                 "この行は評価されていません。〈〉で囲んだ記号が今の一覧にないか、日数・回数が空か数値でない" +
                     "ためです（シフトやグループを改名・削除するとこうなります）",
-                $"{Place.Edit}{section}の「{famJp}」で、この行を今ある記号・正しい数値に直すか、行を削除してください"));
+                $"{Place.Edit}{Place.Rule}の「{famJp}」で、この行を今ある記号・正しい数値に直すか、行を削除してください"));
         }
 
         // 2g) [backlog#24] 休(ShiftRole.Rest)がどのシフトにも付与されていない＝最適化/検査の入口
@@ -648,7 +648,7 @@ public static partial class V6SanityPort
             outList.Add(new SettingIssue(IssueKind.Constraint, "「休」のシフトがありません",
                 "休みとして扱うシフトが無いため、勤務表をつくることも問題がないか調べることもできません" +
                     "（曜日の偏りや休み関連の診断も休を前提に動きます）",
-                $"{Place.Edit}{Place.Shift}のシフト種別で休みにするシフトを開き、「休みとして扱う」をオンにしてください"));
+                $"{Place.Edit}{Place.Shift}で休みにするシフトを開き、「休みとして扱う」をオンにしてください"));
         }
 
         // 2j) 期間/職員数の上限
@@ -689,7 +689,7 @@ public static partial class V6SanityPort
             outList.Add(new SettingIssue(IssueKind.Constraint, $"必要人数「{sh.Kigou}」",
                 $"最低人数「{sh.Need1}」上限人数「{sh.Need2}」に数値でない値があります。その側は" +
                     "未設定（要件なし）として扱われます",
-                $"{Place.Edit}{Place.Shift}のシフト種別で「{sh.Kigou}」の最低人数・上限人数を数値で入れ直すか、設定しないなら空欄にしてください"));
+                $"{Place.Edit}{Place.Shift}で「{sh.Kigou}」の最低人数・上限人数を数値で入れ直すか、設定しないなら空欄にしてください"));
         }
         void CheckRange(string famJp, string fam, IReadOnlyList<C41Row> rows)
         {
@@ -700,7 +700,7 @@ public static partial class V6SanityPort
                     outList.Add(new SettingIssue(IssueKind.Constraint, $"{famJp}「{c.GroupKigou} {c.ShiftKigou}」",
                         $"下限「{c.L}」上限「{c.U}」に数値でない値または負の値があります。その側は制限なしとして" +
                             "扱われるため、意図より弱い条件で計算されます",
-                        $"{Place.Edit}{Place.Head}の「{famJp}」でこの行を数値で入れ直すか、制限しないなら空欄にしてください"));
+                        $"{Place.Edit}{Place.Rule}の「{famJp}」でこの行を数値で入れ直すか、制限しないなら空欄にしてください"));
                     continue;
                 }
                 if (RangeOrderConflict(c.L, c.U) is (int lo, int hi))
@@ -708,7 +708,7 @@ public static partial class V6SanityPort
                     outList.Add(new SettingIssue(IssueKind.Constraint, $"{famJp}「{c.GroupKigou} {c.ShiftKigou}」",
                         $"下限{lo} > 上限{hi} で矛盾しています。この組み合わせは期間の全日が違反になり、" +
                             "勤務表をどう組んでも消えません",
-                        $"{Place.Edit}{Place.Head}の「{famJp}」で下限を上限以下に直してください",
+                        $"{Place.Edit}{Place.Rule}の「{famJp}」で下限を上限以下に直してください",
                         Action: SettingFixAction.ClampGroupRangeLo,
                         ActionLabel: $"下限を{hi}に下げる",
                         NewLo: hi.ToString(), GroupRangeFamily: fam, GroupRangeRow: c));
@@ -758,7 +758,7 @@ public static partial class V6SanityPort
                 outList.Add(new SettingIssue(IssueKind.Constraint, "適切回数（1人あたりの目標）",
                     $"{bad.Count}件（{string.Join("・", bad.Take(3))}{(bad.Count > 3 ? " ほか" : "")}）が" +
                         "数値ではありません。目標なしとして扱われます",
-                    $"{Place.Edit}{Place.Count}で目標を数値で入れ直すか、目標にしないなら空欄にしてください"));
+                    $"{Place.Edit}{Place.Apt}で目標を数値で入れ直すか、目標にしないなら空欄にしてください"));
             }
         }
 
@@ -817,7 +817,7 @@ public static partial class V6SanityPort
             outList.Add(new SettingIssue(IssueKind.Constraint, "担当できるシフト",
                 $"グループ「{gname}」（{members}名）は担当できるシフトが1つもありません。この職員は休しか置けず、" +
                     "必要人数のある日はすべて人員不足になります",
-                $"{Place.Edit}{Place.Shift}の担当可否で、グループ「{gname}」が担当するシフトを選んでください"));
+                $"{Place.Edit}{Place.CanDo}で、グループ「{gname}」が担当するシフトを選んでください"));
         }
 
         // 3) 需要>担当可能人数
@@ -849,7 +849,7 @@ public static partial class V6SanityPort
                 var need = shortDays[0].Need;
                 outList.Add(new SettingIssue(IssueKind.Demand, $"全日 {sym}",
                     $"必要{need}人ですが担当できるのは{capable}人だけです",
-                    $"{Place.Edit}{Place.Need}で「{sym}」の標準の必要人数を{capable}人以下に下げるか、{Place.Shift}の担当可否で担当できる職員を増やしてください",
+                    $"{Place.Edit}{Place.Shift}で「{sym}」の標準の必要人数を{capable}人以下に下げるか、{Place.CanDo}で担当できる職員を増やしてください",
                     Action: SettingFixAction.CapDemand, ActionLabel: $"必要数を{capable}人に下げる",
                     DemandShiftIdx: k, DemandCap: capable));
                 continue;
@@ -858,7 +858,7 @@ public static partial class V6SanityPort
             {
                 outList.Add(new SettingIssue(IssueKind.Demand, $"{SafeDayLabel(state.StartDate, j)} {sym}",
                     $"必要{need}人ですが担当できるのは{capable}人だけです",
-                    $"{Place.Edit}{Place.Need}で「{sym}」のこの日の必要人数を{capable}人以下に下げるか、{Place.Shift}の担当可否で担当できる職員を増やしてください",
+                    $"{Place.Edit}{Place.Need}で「{sym}」のこの日の必要人数を{capable}人以下に下げるか、{Place.CanDo}で担当できる職員を増やしてください",
                     Action: SettingFixAction.CapDemand, ActionLabel: $"必要数を{capable}人に下げる",
                     DemandShiftIdx: k, DemandCap: capable, DemandDayIdx: j));
             }
@@ -889,7 +889,7 @@ public static partial class V6SanityPort
             {
                 var gsym = p.Sgrp[iVal] >= 0 && p.Sgrp[iVal] < state.Groups.Count ? state.Groups[p.Sgrp[iVal]].Kigou : "?";
                 outList.Add(new SettingIssue(IssueKind.Range, $"{name} の「{sym}」回数", $"担当できないシフトに下限{loVal}が設定されています",
-                    $"{Place.Edit}{Place.Count}で下限を0にするか、{Place.Shift}の担当可否でグループ「{gsym}」が「{sym}」を担当できるようにしてください",
+                    $"{Place.Edit}{Place.Count}で下限を0にするか、{Place.CanDo}でグループ「{gsym}」が「{sym}」を担当できるようにしてください",
                     Action: SettingFixAction.ZeroRangeLo, ActionLabel: "下限を0にする", RangeKey: key, NewLo: "0"));
             }
             if (lo is int loVal2 && loVal2 > p.T)
@@ -967,7 +967,7 @@ public static partial class V6SanityPort
                     $"必要数の合計は{seatsLo}回ですが、担当{capable}人の上限の合計は{capSum}回しかありません。" +
                         $"個人上限を守る限り{gap}回ぶんは埋まりません（実際には人員不足と上限超過が" +
                         $"合わせて{gap}回ぶん必ず残ります。どちらに出るかは他の条件との兼ね合いで決まります）",
-                    $"{Place.Edit}{Place.Count}で「{sym}」の個人上限を上げるか、{Place.Shift}の担当可否で担当者を増やすか、{Place.Need}で必要人数を下げてください"));
+                    $"{Place.Edit}{Place.Count}で「{sym}」の個人上限を上げるか、{Place.CanDo}で担当者を増やすか、{Place.Need}で必要人数を下げてください"));
             }
         }
         foreach (var b in AptBalances(state, p))
@@ -979,8 +979,8 @@ public static partial class V6SanityPort
                         $"最大可能日数の合計は{b.Capacity}回しかありません。全員の目標は同時に満たせず、目標割れか過剰配置が必ず出ます"
                     : $"担当者の適切回数（1人あたりの目標）の合計が{b.AptSum}回ですが、必要数の合計は{b.Capacity}回しかありません。" +
                         "全員の目標は同時に満たせず、目標割れか人員過剰が必ず出ます",
-                b.IsRest ? $"{Place.Edit}{Place.Count}で「{b.Kigou}」の適切回数を下げるか、他シフトの個人下限を見直してください"
-                    : $"{Place.Edit}{Place.Count}で「{b.Kigou}」の適切回数を下げるか、{Place.Need}で「{b.Kigou}」の必要人数を増やしてください"));
+                b.IsRest ? $"{Place.Edit}{Place.Apt}で「{b.Kigou}」の適切回数を下げるか、他シフトの個人下限を見直してください"
+                    : $"{Place.Edit}{Place.Apt}で「{b.Kigou}」の適切回数を下げるか、{Place.Need}で「{b.Kigou}」の必要人数を増やしてください"));
         }
 
         // 6b) [幻のapt目標検知] 担当できるシフトの構成上、他の担当シフトの個人上限を守る限り強制される
@@ -1002,7 +1002,7 @@ public static partial class V6SanityPort
                     outList.Add(new SettingIssue(IssueKind.Range, $"{name} の「{sym}」適切回数",
                         $"担当できるシフトの構成上、他の担当シフトの個人上限（合計{otherHiSum}回）を守る限り「{sym}」は最低{forcedMin}回になります（{p.T}日を埋めきれないぶんが必ず回ってくる）。" +
                             $"設定の適切回数{t}回には届かないため、計算では{p.Apt[i][k]}回を目標として扱っています（差{forcedMin - t}回は違反には出ません）",
-                        $"{Place.Edit}{Place.Count}で「{sym}」の適切回数を{forcedMin}回以上にするか空欄にする、または他シフトの担当・上限を見直してください"));
+                        $"{Place.Edit}{Place.Apt}で「{sym}」の適切回数を{forcedMin}回以上にするか空欄にする、または他シフトの担当・上限を見直してください"));
                 }
             }
         }
@@ -1024,7 +1024,7 @@ public static partial class V6SanityPort
                     outList.Add(new SettingIssue(IssueKind.Range, $"{name} の「{sym}」適切回数と希望",
                         $"「{sym}」の希望が{wished}件（{DaysText(days)}）あり、適切回数の目標{t}回を超えています。希望どおりに配置する限り" +
                             $"「{sym}」は必ず{wished}回以上になります。計算では{p.Apt[i][k]}回を目標として扱うため差{wished - t}回は違反には出ませんが、設定の目標には届きません",
-                        $"{Place.Edit}{Place.Count}で「{sym}」の適切回数を{wished}回以上にするか、{Place.Wish}で{name}さんと相談して「{sym}」の希望を{wished - t}件減らしてください"));
+                        $"{Place.Edit}{Place.Apt}で「{sym}」の適切回数を{wished}回以上にするか、{Place.Wish}で{name}さんと相談して「{sym}」の希望を{wished - t}件減らしてください"));
                 }
             }
         }
@@ -1092,7 +1092,7 @@ public static partial class V6SanityPort
             outList.Add(new SettingIssue(IssueKind.Demand, $"「{fc.ShiftSymbol}」の担当者不足（{ForcedShortMark}）",
                 $"{fc.Cells}日（{DaysText(days)}）で、「{fc.ShiftSymbol}」を担当できる人数より必要人数が多く、「{fc.ShiftSymbol}」の人員不足が合計{fc.Amount}人必ず残ります" +
                     (ZeroCapInShortfall(p, fc) ? "。" + ZeroCapShortfallNote : ""),
-                $"{Place.Edit}{Place.Shift}の担当可否で「{fc.ShiftSymbol}」を担当できる職員を増やすか、{Place.Need}でその日の「{fc.ShiftSymbol}」の必要人数を下げてください"));
+                $"{Place.Edit}{Place.CanDo}で「{fc.ShiftSymbol}」を担当できる職員を増やすか、{Place.Need}でその日の「{fc.ShiftSymbol}」の必要人数を下げてください"));
         }
 
         // 8) 重複定義
@@ -1119,19 +1119,19 @@ public static partial class V6SanityPort
             {
                 outList.Add(new SettingIssue(IssueKind.Constraint, $"シフト記号の重複「{d}」",
                     "同じ記号のシフトが複数あります。制約とCSV取込は最初の1件に解決され、2件目以降は参照されません",
-                    $"{Place.Edit}{Place.Shift}のシフト種別で記号を一意にしてください"));
+                    $"{Place.Edit}{Place.Shift}で記号を一意にしてください"));
             }
             foreach (var d in Dups(state.Groups.Select(g => g.Kigou.Trim())))
             {
                 outList.Add(new SettingIssue(IssueKind.Constraint, $"グループ記号の重複「{d}」",
                     "同じ記号のグループが複数あります。制約とCSV取込は最初の1件に解決されます",
-                    $"{Place.Edit}{Place.Shift}のグループで記号を一意にしてください"));
+                    $"{Place.Edit}{Place.Group}で記号を一意にしてください"));
             }
             foreach (var d in Dups(state.SkillGroups.Select(g => g.Kigou.Trim())))
             {
                 outList.Add(new SettingIssue(IssueKind.Constraint, $"スキルグループ記号の重複「{d}」",
                     "同じ記号のスキルグループが複数あります。制約とCSV取込は最初の1件に解決されます",
-                    $"{Place.Edit}{Place.Skill}で記号を一意にしてください"));
+                    $"{Place.Edit}{Place.Group}で記号を一意にしてください"));
             }
         }
 
@@ -1205,7 +1205,7 @@ public static partial class V6SanityPort
             {
                 outList.Add(new SettingIssue(IssueKind.Constraint, $"要調整の合計点が大きすぎます（{soft}）",
                     $"要調整の合計点が上限の {Evaluator.SCORE_HARD_UNIT.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} に近く、必須違反を0件にすることを最優先する計算が崩れるおそれがあります",
-                    $"{Place.Edit}{Place.Rule}の解けない決まり（日数より回数が多い期間の制約など）や、{Place.Head}の多数のグループペア禁止・広すぎる範囲の決まりを見直して、要調整を減らしてください"));
+                    $"{Place.Edit}{Place.Rule}の解けない決まり（日数より回数が多い期間の制約など）や、{Place.Rule}の多数のグループペア禁止・広すぎる範囲の決まりを見直して、要調整を減らしてください"));
             }
         }
 

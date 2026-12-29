@@ -1249,7 +1249,7 @@ public class MagiViewModelEditingTest
         Assert.Empty(vm._state!.Wishes);
         Assert.Equal(0, vm.UndoStackCount);
         Assert.True(vm.Ui.MessageIsError);
-        Assert.Equal("職員Aさんの 12/1〜12/2 は拡張希望の指定日なので、「A」の希望は入れられません（2件・変更なし）。拡張希望を消すと入れられます（条件タブの「月次条件」の『希望シフト登録』）", vm.Ui.Message);
+        Assert.Equal("職員Aさんの 12/1〜12/2 は拡張希望の指定日なので、「A」の希望は入れられません（2件・変更なし）。拡張希望を消すと入れられます（条件タブの「月次条件」の『希望シフト』）", vm.Ui.Message);
     }
 
     [Fact]

@@ -70,6 +70,9 @@
                         <StackPanel Spacing="20">
                             <StackPanel Style="{StaticResource MagiCardStackStyle}">
                                 <TextBlock Text="操作" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                                <controls:SettingRow Title="画面の大きさ" Note="自動は、Windows の拡大で大きくなった分を縮め、1 か月と右の欄が並ぶようにします。Ctrl＋「−」で縮小、Ctrl＋「+」で拡大、Ctrl＋0 で自動に戻ります">
+                                    <ComboBox x:Name="ZoomCombo" MinWidth="160" SelectionChanged="OnZoomChanged" />
+                                </controls:SettingRow>
                                 <controls:SettingRow Title="セル編集の利き手">
                                     <ToggleSwitch x:Name="LeftHandToggle" OnContent="左手" OffContent="右手" Toggled="OnLeftHandToggled" />
                                 </controls:SettingRow>

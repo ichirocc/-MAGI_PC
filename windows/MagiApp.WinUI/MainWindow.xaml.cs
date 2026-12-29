@@ -55,6 +55,8 @@ public sealed partial class MainWindow : Window
         _vm = vm;
         _vm.FamilyLabelOf = AnalysisView.LabelOf;
         InitializeComponent();
+        Zoom.Attach(UiZoom);
+        AddZoomKeys();
         HighContrast.Watch(this);
         HighContrast.Changed += () => { PaintNav(); RenderShell(); };
         // 作成の計算が全部のコアを使っている間も、画面の操作を先に通す。

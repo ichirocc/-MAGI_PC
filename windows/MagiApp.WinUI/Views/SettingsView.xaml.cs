@@ -69,6 +69,10 @@ public sealed partial class SettingsView : UserControl, ITabView
         _uiSub.Attach();
         Render();
         _window.AppUpdate.PropertyChanged += (_, _) => RenderUpdate();
+        ZoomCombo.Items.Add("自動（おすすめ）");
+        foreach (var p in UiZoom.Steps) ZoomCombo.Items.Add($"{p}%");
+        _window.UiZoom.Changed += RenderZoom;
+        RenderZoom();
         RenderUpdate();
     }
 
@@ -748,6 +752,14 @@ public sealed partial class SettingsView : UserControl, ITabView
         _vm.SetBudget(chosen);
     }
 
+
+    private void RenderZoom() => ZoomCombo.SelectedIndex = _window.UiZoom.Percent == UiZoom.Auto ? 0 : UiZoom.Steps.ToList().IndexOf(_window.UiZoom.Percent) + 1;
+
+    private void OnZoomChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ZoomCombo.SelectedIndex < 0) return;
+        _window.SetZoom(ZoomCombo.SelectedIndex == 0 ? UiZoom.Auto : UiZoom.Steps[ZoomCombo.SelectedIndex - 1]);
+    }
 
     private void OnLeftHandToggled(object sender, Microsoft.UI.Xaml.RoutedEventArgs e) => _vm.Ui.LeftHand = LeftHandToggle.IsOn;
 
