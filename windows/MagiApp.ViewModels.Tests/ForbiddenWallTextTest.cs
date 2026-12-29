@@ -70,12 +70,12 @@ public class ForbiddenWallTextTest
         foreach (var other in new[] { Pinned, hand, either })
             Assert.EndsWith("件すべて）。勤務表で手の固定を外し、希望（条件タブ＞月次条件）も調整してください。", Detail(Diag(other, both)));
         Assert.EndsWith("件すべて）。勤務表で手の固定を外し、希望（条件タブ＞月次条件）も調整してください。", Detail(Diag(Pinned, hand)));
-        Assert.Contains("担当（条件タブ＞年間マスター①）", Detail(Diag(Pinned, Tried)));
+        Assert.Contains("担当（条件タブ＞担当できるシフト）", Detail(Diag(Pinned, Tried)));
         // 1 か所外すだけでは崩せない並びは担当も案内する。希望の無い並びに「希望を見直す」とは言わない。
         static ForbiddenRunDiag Stuck(ForbiddenRunDiag run) => run with { Cells = run.Cells.Select(c => c with { Stuck = true }).ToList() };
-        Assert.EndsWith("件すべて）。希望（条件タブ＞月次条件）か担当（条件タブ＞年間マスター①）を見直してください。", Detail(Diag(Stuck(Pinned))));
-        Assert.EndsWith("件すべて）。手の固定（勤務表）か担当（条件タブ＞年間マスター①）を見直してください。", Detail(Diag(Stuck(hand))));
-        Assert.EndsWith("件すべて）。希望（条件タブ＞月次条件）か手の固定（勤務表）か担当（条件タブ＞年間マスター①）を見直してください。", Detail(Diag(Stuck(either))));
+        Assert.EndsWith("件すべて）。希望（条件タブ＞月次条件）か担当（条件タブ＞担当できるシフト）を見直してください。", Detail(Diag(Stuck(Pinned))));
+        Assert.EndsWith("件すべて）。手の固定（勤務表）か担当（条件タブ＞担当できるシフト）を見直してください。", Detail(Diag(Stuck(hand))));
+        Assert.EndsWith("件すべて）。希望（条件タブ＞月次条件）か手の固定（勤務表）か担当（条件タブ＞担当できるシフト）を見直してください。", Detail(Diag(Stuck(either))));
         Assert.Equal("「Dﾃ→Aｱ」の禁止を全員について外します（崩す手が見つからない並び 2件）。元に戻せます。", CellSheetLogic.ForbiddenRelaxText("Dﾃ→Aｱ", 2));
     }
 

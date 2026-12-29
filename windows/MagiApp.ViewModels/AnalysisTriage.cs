@@ -241,7 +241,7 @@ public sealed record AnalysisTriage(
     /// 直し方の違う並びが混ざったら、全部に効く直し方を言う（片方で足りる並びと、両方が要る並び＝両方）。</summary>
     private static string C3nWallFix(IReadOnlyList<ForbiddenRunDiag> runs) =>
         !runs.All(r => r.OneRelease) ? (runs.Any(r => r.Cells.Any(c => !c.ByHand || c.AlsoWish)) ? "希望（条件タブ＞月次条件）か" : "") +
-            (runs.Any(r => r.Cells.Any(c => c.ByHand)) ? "手の固定（勤務表）か" : "") + "担当（条件タブ＞年間マスター①）を見直してください。"
+            (runs.Any(r => r.Cells.Any(c => c.ByHand)) ? "手の固定（勤務表）か" : "") + "担当（条件タブ＞担当できるシフト）を見直してください。"
         : runs.All(r => r.FreedByWish && r.FreedByUnpin) ? "希望（条件タブ＞月次条件）を調整するか、勤務表で手の固定を外してください。"
         : runs.All(r => r.FreedByWish) ? "希望（条件タブ＞月次条件）を調整してください。"
         : runs.All(r => r.FreedByUnpin) ? "勤務表で手の固定を外してください。"

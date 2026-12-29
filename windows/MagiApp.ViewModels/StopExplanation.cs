@@ -57,7 +57,7 @@ public sealed record StopExplanation(string Line, StopNext Next)
     {
         StopNext.None => null,
         StopNext.MoreTime => "設定タブの「組む時間を変える」で組む時間を延ばし、再作成する",
-        StopNext.ReviewStaffing => "条件タブの「年間マスター」①で、担当できる職員を確認する",
+        StopNext.ReviewStaffing => "条件タブの「担当できるシフト」で、担当できる職員を確認する",
         StopNext.ReviewWishes => "条件タブの「月次条件」で希望を見直す",
         StopNext.RelaxPin => "今月タブの「くわしい診断」で回数の固定をゆるめる",
         _ => "今月タブの「残っている問題」で直し方を探す",

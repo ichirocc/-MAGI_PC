@@ -173,27 +173,29 @@ public sealed partial class ScheduleView : UserControl, ITabView
         Render();
     }
 
-    /// <summary>勤務表の前に出す画面の高さの上限（ダイアログ・フライアウトも同じ 1/3。測れていなければ従来の値）。</summary>
     private bool _sidePanel;
     private bool _panelPlaced;
 
     private const double SidePanelWidth = 340, SidePanelGap = 16;
 
-    /// <summary>右の欄を出しても月の全日が横スクロールなしで入るか（利用者決定 2026-12-24: 1 か月が見えることを優先）。</summary>
-    private bool MonthFitsBeside(double width)
+    /// <summary>右の欄を押したときに出しても月の全日が入るマスの幅と、いつも出しておくマスの幅。</summary>
+    private const double BesideCell = 38, RoomyCell = 56;
+
+    /// <summary>右の欄を出しても、月の全日が <paramref name="comfortable"/> の幅のマスで横スクロールなしに入るか（利用者決定 2026-12-24: 1 か月が見えることを優先）。</summary>
+    private bool MonthFitsBeside(double width, double comfortable)
     {
-        const double viewPadding = 40, cardEdge = 22, scrollBar = 16, cellMargin = 2, comfortable = 38;
+        const double viewPadding = 24, cardEdge = 14, scrollBar = 16, cellMargin = 2;
         return width - viewPadding - SidePanelWidth - SidePanelGap - cardEdge - scrollBar >= _nameWidth + cellMargin + Math.Max(DayCount(), 28) * (comfortable + cellMargin);
     }
 
-    /// <summary>問題一覧／セルの編集の置き場所: 月の全日が入る幅があれば右の欄（最初から開く）、無ければ表の下（押したときだけ開く）。</summary>
+    /// <summary>問題一覧／セルの編集の置き場所: 月の全日が入る幅があれば右の欄（マスが大きいままなら最初から、ふだんは押したときだけ開く）、無ければ表の下（押したときだけ開く）。</summary>
     private void PlacePanel(double width)
     {
         if (width <= 0) return;
-        var side = MonthFitsBeside(width);
+        var side = MonthFitsBeside(width, BesideCell);
         if (!_panelPlaced || side != _sidePanel)
         {
-            if (_panelCell is null) _panelList = side;
+            if (_panelCell is null) _panelList = side && MonthFitsBeside(width, RoomyCell);
             _panelPlaced = true;
             _sidePanel = side;
             Grid.SetColumn(ProblemPanel, side ? 1 : 0);
@@ -213,7 +215,15 @@ public sealed partial class ScheduleView : UserControl, ITabView
     private const double MaxCellWidth = 64;
     private double _cellWidth = MinCellWidth;
 
-    /// <summary>月の全日が横スクロールなしで入るよう、表の幅を日数で分ける（広い画面ではセルを広げて横いっぱいに使う）。</summary>
+    /// <summary>職員の行の高さの上限と、行のほかに取っておく高さ（日付の行と、下に集計があると分かる見出しの分）。</summary>
+    private const double MaxRowHeight = 72, AroundRows = 130;
+    private double _cellText = BaseText;
+    private const double BaseText = 14, MaxCellText = 24, NameText = 16;
+
+    /// <summary>
+    /// マスを表の広さいっぱいに広げる: 幅は月の全日が横スクロールなしで入るまで、高さは職員の全員が縦に入るまで（人数が多く入りきらないときは、
+    /// 字の高さのまま縦に送る）。字はマスに合わせて大きくする。
+    /// </summary>
     private void FitCells()
     {
         var days = DayCount();
@@ -221,10 +231,15 @@ public sealed partial class ScheduleView : UserControl, ITabView
         const double cellMargin = 2, scrollBar = 16;
         var name = _nameWidth;
         var fit = Math.Clamp(Math.Floor((GridScroll.ActualWidth - scrollBar - name - cellMargin) / days - cellMargin), MinCellWidth, MaxCellWidth);
-        if (Math.Abs(fit - _cellWidth) < 0.5) return;
-        _cellWidth = fit;
-        foreach (var row in _rows)
-            for (var c = 1; c < row.Cells.Count; c++) row.Cells[c].Width = _cellWidth;
+        var staff = _rows.Count - 1;
+        var high = staff > 0 ? Math.Clamp(Math.Floor((GridScroll.ActualHeight - AroundRows) / staff), 0, MaxRowHeight) : 0;
+        // 半角 2 字＋余白、または全角 2 字がマスの幅に入り、行の高さの半分を超えない大きさ。
+        var text = Math.Clamp(Math.Floor(Math.Min((fit - 6) / 2, high / 2)), BaseText, MaxCellText);
+        for (var r = 1; r < _rows.Count; r++) _rows[r].Height = high;
+        if (Math.Abs(fit - _cellWidth) < 0.5 && text == _cellText) return;
+        (_cellWidth, _cellText) = (fit, text);
+        for (var r = 0; r < _rows.Count; r++)
+            for (var c = 1; c < _rows[r].Cells.Count; c++) (_rows[r].Cells[c].Width, _rows[r].Cells[c].TextSize) = (_cellWidth, r == 0 ? BaseText : _cellText);
         AlignDayTally();
     }
 
@@ -236,13 +251,14 @@ public sealed partial class ScheduleView : UserControl, ITabView
             DayTallyGridHost.ColumnDefinitions[c].Width = new GridLength((c == 0 ? _nameWidth : _cellWidth) + cellMargin);
     }
 
-    /// <summary>職員名の列の幅。どの行も同じ幅でないと日の列が縦にそろわないので、いちばん長い名前（全角 15・半角 8 の見積もり＋▼▲と余白）に合わせる。</summary>
+    /// <summary>職員名の列の幅。どの行も同じ幅でないと日の列が縦にそろわないので、いちばん長い名前（字の大きさ 16 で全角 17・半角 9 の見積もり＋▼▲と余白）に合わせる。</summary>
     private double _nameWidth = 112;
 
     private static double NameWidthFor(IEnumerable<string> names) =>
-        Math.Clamp(names.Select(n => n.Sum(ch => ch < 0x100 || (ch >= 0xFF61 && ch <= 0xFF9F) ? 8.0 : 15.0)).DefaultIfEmpty(0).Max() + 32, 112, 220);
+        Math.Clamp(names.Select(n => n.Sum(ch => ch < 0x100 || (ch >= 0xFF61 && ch <= 0xFF9F) ? 9.0 : 17.0)).DefaultIfEmpty(0).Max() + 32, 100, 240);
 
-    private double DialogMaxHeight(double fallback) => CellSheetLogic.PanelMaxHeight(ActualHeight, fallback);
+    /// <summary>確認の画面と小窓の中身の高さの上限。パソコンの画面は広いので、題とボタンの分だけ残して使う（利用者 2026-12-30。Android は 1/3 まで）。</summary>
+    private double DialogMaxHeight(double fallback) => XamlRoot is { Size.Height: > 0 } root ? Math.Max(320, root.Size.Height - 220) : fallback;
 
     /// <inheritdoc/>
     public void SetShown(bool shown)
@@ -1011,6 +1027,7 @@ public sealed partial class ScheduleView : UserControl, ITabView
             Brush edge = SolidBrushes.Of(Colors.Transparent);
             var edgeWidth = new Thickness(0);
             cell.Width = col == 0 ? _nameWidth : _cellWidth;
+            cell.TextSize = col == 0 && row > 0 ? NameText : BaseText;
             cell.TextAlignment = TextAlignment.Center;
             cell.WishDotVisibility = cell.WishLineVisibility = Visibility.Collapsed;
             cell.SecondDotVisibility = Visibility.Collapsed;
@@ -1115,6 +1132,7 @@ public sealed partial class ScheduleView : UserControl, ITabView
             cell.J = j;
             cell.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             cell.Width = _cellWidth;
+            cell.TextSize = _cellText;
             cell.TextAlignment = TextAlignment.Center;
             cell.Tooltip = null;
             var key = $"{i},{j}";
@@ -2712,6 +2730,8 @@ public sealed partial class ScheduleView : UserControl, ITabView
         return row;
     }
 
+    private const double CellSheetWidth = 520;
+
     private void ShowCellEditor(FrameworkElement anchor, int i, int j, int mode = 0, int step = 0, int? pickTo = null)
     {
         if (_vm.EditBlockedNow()) return;
@@ -2726,7 +2746,7 @@ public sealed partial class ScheduleView : UserControl, ITabView
         var dilemma = CellSheetLogic.IsWishDilemma(wish, cur, status.Severity);
         var relax = _vm.RelaxTrialFor();
         var handoff = CellSheetLogic.RelaxHandoffOf(relax?.Result, ui.RelaxSearching, _vm.RelaxNoWall(), i, j, _vm.RelaxStopped(), _vm.RelaxUnavailable(), _vm.RelaxFailed());
-        var panel = new StackPanel { Spacing = 6, MaxWidth = 400 };
+        var panel = new StackPanel { Spacing = 6, MaxWidth = CellSheetWidth };
         // [Android 3.727.2] 読むところが入りきらないとき、下に「続きを読む ▼」＝押すと 3/4 画面ぶん送る（行の途中で切れて下が空き、送れると分からなかった）。
         var sheetScroll = new ScrollViewer { Content = panel, MaxHeight = DialogMaxHeight(620) };
         var moreBelow = new HyperlinkButton { Content = CellSheetLogic.CellSheetMoreBelow, MinHeight = 48, HorizontalAlignment = HorizontalAlignment.Center, Visibility = Visibility.Collapsed };
@@ -2738,8 +2758,12 @@ public sealed partial class ScheduleView : UserControl, ITabView
         var sheetBody = new StackPanel();
         sheetBody.Children.Add(sheetScroll);
         sheetBody.Children.Add(moreBelow);
-        // 押したマスの下に出す（上に出すと、日付の行と上の操作が隠れる）。
-        var flyout = new Flyout { XamlRoot = anchor.XamlRoot, Content = sheetBody, Placement = FlyoutPlacementMode.Bottom };
+        // 押したマスの横に、画面の高さいっぱいまで使って出す（上下に出すと、押したマスの上か下しか使えず途中で切れる）。
+        var flyout = new Flyout { XamlRoot = anchor.XamlRoot, Content = sheetBody, Placement = ReferenceEquals(anchor, ProblemPanel) ? FlyoutPlacementMode.Left : FlyoutPlacementMode.Right };
+        var presenter = new Style(typeof(FlyoutPresenter));
+        presenter.Setters.Add(new Setter(MaxWidthProperty, CellSheetWidth + 60));
+        presenter.Setters.Add(new Setter(MaxHeightProperty, 4000.0));
+        flyout.FlyoutPresenterStyle = presenter;
         var reopening = false;
         void Reopen(int ni, int nj, int m, int st = 0, int? to = null) { reopening = true; flyout.Hide(); ShowCellEditor(anchor, ni, nj, m, st, to); }
         flyout.Closed += (_, _) =>
@@ -2813,7 +2837,7 @@ public sealed partial class ScheduleView : UserControl, ITabView
         // ちら見（Kotlin PeekBody）: ①違反の 1 行＋✕ ②対象＋前/次 ③希望を外す・S6 の既存の推奨・上位 4 シフト・詳しく ▸。
         void ShowPeek()
         {
-            var peek = new StackPanel { Spacing = 4, MaxWidth = 400 };
+            var peek = new StackPanel { Spacing = 4, MaxWidth = CellSheetWidth };
             var r1 = new Grid();
             r1.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             r1.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

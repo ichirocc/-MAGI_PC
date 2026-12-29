@@ -30,7 +30,7 @@
       [phase9 #6] 週送り（Kotlin原本 ScheduleNavBar, 3.481.0/3.483.0）＝前週/次週の横スクロールジャンプ・
       違反のある日の巡回（日ヘッダを約2.5秒強調）。セルをタップした行の職員名と列の日付も約2.5秒強調（3.444.0 クロスハイライト）。
     -->
-    <Grid Padding="20,14" RowSpacing="10">
+    <Grid Padding="12,8" RowSpacing="6">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -103,7 +103,7 @@
 
         <!-- 表のカード。日のセルの幅は、月の全日が入るように表の幅から決める（FitCells）。 -->
         <Border Grid.Row="2" Background="{StaticResource MagiSurfaceBrush}" BorderBrush="{StaticResource MagiOutlineVariantBrush}" BorderThickness="1"
-                CornerRadius="{StaticResource MagiCornerMD}" Padding="10">
+                CornerRadius="{StaticResource MagiCornerMD}" Padding="6">
             <ScrollViewer x:Name="GridScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                           ViewChanged="OnGridScrollViewChanged">
                 <StackPanel Spacing="24">
@@ -117,7 +117,7 @@
                         </ItemsRepeater.Layout>
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="local:ScheduleRowVm">
-                                <ItemsRepeater ItemsSource="{x:Bind Cells}">
+                                <ItemsRepeater ItemsSource="{x:Bind Cells}" MinHeight="{x:Bind Height, Mode=OneWay}">
                                     <ItemsRepeater.Layout>
                                         <controls:StackAllLayout Orientation="Horizontal" />
                                     </ItemsRepeater.Layout>
@@ -151,13 +151,13 @@
                                                                TextAlignment="{x:Bind TextAlignment, Mode=OneWay}"
                                                                FontWeight="{x:Bind FontWeight, Mode=OneWay}"
                                                                Foreground="{x:Bind Foreground, Mode=OneWay}"
-                                                               FontSize="14" TextTrimming="CharacterEllipsis"
+                                                               FontSize="{x:Bind TextSize, Mode=OneWay}" TextTrimming="CharacterEllipsis"
                                                                Margin="0,5,0,0"
                                                                HorizontalAlignment="Center"
                                                                VerticalAlignment="Center" />
                                                     <StackPanel x:Name="DayHead" x:Load="{x:Bind IsDay, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                        <TextBlock Text="{x:Bind DayWeek, Mode=OneWay}" FontSize="14" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
-                                                        <TextBlock Text="{x:Bind DayNumber, Mode=OneWay}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
+                                                        <TextBlock Text="{x:Bind DayWeek, Mode=OneWay}" FontSize="16" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
+                                                        <TextBlock Text="{x:Bind DayNumber, Mode=OneWay}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{x:Bind Foreground, Mode=OneWay}" />
                                                         <!-- 「Cｱ▼+1」はセルの幅を超えるので、その日だけ縮めて全部見せる（行は高くしない＝低い画面で表の行が隠れる）。 -->
                                                         <Viewbox Height="19" Stretch="Uniform" StretchDirection="DownOnly">
                                                             <TextBlock Text="{x:Bind DayMark, Mode=OneWay}" FontSize="14" FontWeight="{x:Bind FontWeight, Mode=OneWay}" Foreground="{x:Bind Foreground, Mode=OneWay}" />

@@ -1851,7 +1851,7 @@ public static class CellSheetLogic
     public static bool ShortSideFilled(IEnumerable<string> families) => families.All(f => f == "covU");
 
     public const string EditScopeMasterNote = "制度が変わったときだけ";
-    public const string EditMasterEmptyNote = "まず①でシフトを追加しましょう";
+    public const string EditMasterEmptyNote = "まず「シフト」でシフトを追加しましょう";
     /// <summary>条件タブの左の一覧の 2 行（入れた人数・例外の件数つき。Android は切り替えの札＝<c>condPicks</c>）。</summary>
     public static (string Wish, string Need) CondNavLabels(WishEntryCounts wish, bool needStdOk, int needExceptions) =>
         ($"希望シフト（{wish.Entered}人）", "日別の必要人数" + (!needStdOk ? "（未設定）" : needExceptions == 0 ? "" : $"（例外{needExceptions}件）"));

@@ -1275,7 +1275,7 @@ public sealed partial class MagiViewModel
     }
 
     /// <summary>拡張希望の指定日に希望を入れようとしたときの次の一手（希望の入力パネルの案内と同じ言い方＋場所）。</summary>
-    private const string ExtWishRemedy = "拡張希望を消すと入れられます（条件タブの「月次条件」の『希望シフト登録』）";
+    private const string ExtWishRemedy = "拡張希望を消すと入れられます（条件タブの「月次条件」の『希望シフト』）";
 
     /// <summary>選んだ日（0 始まり）の書き方。続いていれば「10/9〜10/11」（1 日は「10/12(月)」）、飛び飛びは「10/5・10/12・10/19ほか2日」。</summary>
     private static string DaysText(string startDate, IReadOnlyList<int> days)
@@ -2121,7 +2121,7 @@ public sealed partial class MagiViewModel
         {
             // 診断からタップまでに行が変わっていたときは黙って何も起きないより、戻すものが無いことを伝える。
             Ui.MessageIsError = true;
-            Ui.Message = $"{issue.Where} の重複は見つかりませんでした（すでに変更されています）。条件タブ＞年間マスター＞⑤ 並び・期間の制約で確かめてください";
+            Ui.Message = $"{issue.Where} の重複は見つかりませんでした（すでに変更されています）。条件タブ＞年間マスター＞ルールで確かめてください";
         }
     }
 
@@ -2324,7 +2324,7 @@ public sealed partial class MagiViewModel
         if (removed == 0)
         {
             Ui.MessageIsError = true;
-            Ui.Message = $"禁止の並び「{seqLabel}」は見つかりませんでした（すでに変更されています）。条件タブ＞年間マスター＞⑤ 並び・期間の制約で確かめてください";
+            Ui.Message = $"禁止の並び「{seqLabel}」は見つかりませんでした（すでに変更されています）。条件タブ＞年間マスター＞ルールで確かめてください";
             return;
         }
         LogOp("I", $"禁止の並びを削除: {seqLabel}（{removed}件）");
