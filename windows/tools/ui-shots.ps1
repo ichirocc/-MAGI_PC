@@ -48,10 +48,10 @@ if ($Scale -ne 100) {
 }
 
 function Shot([string]$name) {
-    $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-    $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+    # Screen の広さは倍率で割った値なので、それで撮ると 125% では右と下が欠ける。
+    $bmp = New-Object System.Drawing.Bitmap $Width, $Height
     $g = [System.Drawing.Graphics]::FromImage($bmp)
-    $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+    $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size)
     $bmp.Save((Join-Path $Out "$name.png")); $g.Dispose(); $bmp.Dispose()
 }
 function Stop-IfDead([string]$at) {
@@ -300,14 +300,12 @@ if ($draft) {
     Stop-IfDead "undo keys"
 }
 $null = Pick "勤務表"; Stop-IfDead "schedule after draft"
-# 画面の大きさ: Ctrl＋「−」で表のマスが縮み、Ctrl＋0 で元へ戻るか。
-function Get-CellWidth { $c = New-Object System.Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([System.Windows.Automation.ControlType]::DataItem)
-    $one = (Get-MainWindow).FindAll([System.Windows.Automation.TreeScope]::Descendants, $c) | Where-Object { $_.Current.Name -like "*Enterで変更" -and -not $_.Current.IsOffscreen } | Select-Object -First 1
-    [Math]::Round($one.Current.BoundingRectangle.Width, 1) }
-$w0 = Get-CellWidth
-[System.Windows.Forms.SendKeys]::SendWait("^-"); Start-Sleep 2; Stop-IfDead "zoom out"; $w1 = Get-CellWidth; Shot "90_zoom_out"; Write-MonthFit "勤務表（縮小）"
-[System.Windows.Forms.SendKeys]::SendWait("^0"); Start-Sleep 2; Stop-IfDead "zoom auto"; $w2 = Get-CellWidth
-Write-Host "ZOOM|cell auto=$w0 out=$w1 back=$w2"
+# 画面の大きさ: Ctrl＋「−」で左の切り替えが縮み、Ctrl＋0 で元へ戻るか（表のマスは広さに合わせて広がるので、縮んだかの目印にならない）。
+function Get-RailWidth { [Math]::Round((Find-Part "name" "今月").Current.BoundingRectangle.Width, 1) }
+$w0 = Get-RailWidth
+[System.Windows.Forms.SendKeys]::SendWait("^-"); Start-Sleep 2; Stop-IfDead "zoom out"; $w1 = Get-RailWidth; Shot "90_zoom_out"; Write-MonthFit "勤務表（縮小）"
+[System.Windows.Forms.SendKeys]::SendWait("^0"); Start-Sleep 2; Stop-IfDead "zoom auto"; $w2 = Get-RailWidth
+Write-Host "ZOOM|rail auto=$w0 out=$w1 back=$w2"
 if (-not ($w1 -lt $w0 -and $w2 -eq $w0)) { Write-Host "::error::画面の縮小か自動へ戻す操作が効きません"; $script:failed = $true }
 $isCell = New-Object System.Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([System.Windows.Automation.ControlType]::DataItem)
 $cell = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, $isCell) | Where-Object { $_.Current.Name -like "*Enterで変更" } | Select-Object -Index 3
