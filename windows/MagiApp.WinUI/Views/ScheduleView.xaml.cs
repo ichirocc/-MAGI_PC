@@ -2738,7 +2738,8 @@ public sealed partial class ScheduleView : UserControl, ITabView
         var sheetBody = new StackPanel();
         sheetBody.Children.Add(sheetScroll);
         sheetBody.Children.Add(moreBelow);
-        var flyout = new Flyout { XamlRoot = anchor.XamlRoot, Content = sheetBody };
+        // 押したマスの下に出す（上に出すと、日付の行と上の操作が隠れる）。
+        var flyout = new Flyout { XamlRoot = anchor.XamlRoot, Content = sheetBody, Placement = FlyoutPlacementMode.Bottom };
         var reopening = false;
         void Reopen(int ni, int nj, int m, int st = 0, int? to = null) { reopening = true; flyout.Hide(); ShowCellEditor(anchor, ni, nj, m, st, to); }
         flyout.Closed += (_, _) =>

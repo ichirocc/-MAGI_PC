@@ -300,6 +300,15 @@ if ($draft) {
     Stop-IfDead "undo keys"
 }
 $null = Pick "勤務表"; Stop-IfDead "schedule after draft"
+# 画面の大きさ: Ctrl＋「−」で表のマスが縮み、Ctrl＋0 で元へ戻るか。
+function Get-CellWidth { $c = New-Object System.Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([System.Windows.Automation.ControlType]::DataItem)
+    $one = (Get-MainWindow).FindAll([System.Windows.Automation.TreeScope]::Descendants, $c) | Where-Object { $_.Current.Name -like "*Enterで変更" -and -not $_.Current.IsOffscreen } | Select-Object -First 1
+    [Math]::Round($one.Current.BoundingRectangle.Width, 1) }
+$w0 = Get-CellWidth
+[System.Windows.Forms.SendKeys]::SendWait("^-"); Start-Sleep 2; Stop-IfDead "zoom out"; $w1 = Get-CellWidth; Shot "90_zoom_out"; Write-MonthFit "勤務表（縮小）"
+[System.Windows.Forms.SendKeys]::SendWait("^0"); Start-Sleep 2; Stop-IfDead "zoom auto"; $w2 = Get-CellWidth
+Write-Host "ZOOM|cell auto=$w0 out=$w1 back=$w2"
+if (-not ($w1 -lt $w0 -and $w2 -eq $w0)) { Write-Host "::error::画面の縮小か自動へ戻す操作が効きません"; $script:failed = $true }
 $isCell = New-Object System.Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([System.Windows.Automation.ControlType]::DataItem)
 $cell = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, $isCell) | Where-Object { $_.Current.Name -like "*Enterで変更" } | Select-Object -Index 3
 if ($cell) {

@@ -87,11 +87,18 @@
                 <HyperlinkButton x:Name="ShowAllButton" Grid.Column="2" Content="すべて表示" Click="OnShowAllVioClick" />
                 <ToggleButton x:Name="FocusToggle" Grid.Column="3" Content="集中" Click="OnFocusToggleClick" />
             </Grid>
-            <TextBlock x:Name="StatusText" FontSize="14" TextWrapping="Wrap" Foreground="{StaticResource MagiOnSurfaceVariantBrush}" AutomationProperties.LiveSetting="Polite" />
-            <Button x:Name="StateLineButton" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                    Background="Transparent" BorderThickness="0" Click="OnStateLineClick">
-                <TextBlock x:Name="StateLineText" MaxLines="1" TextTrimming="CharacterEllipsis" FontSize="14" />
-            </Button>
+            <!-- 状態と知らせは 1 行に並べる（表の高さを空ける）。 -->
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="StateLineButton" Padding="0" MinHeight="32" HorizontalContentAlignment="Left"
+                        Background="Transparent" BorderThickness="0" Click="OnStateLineClick">
+                    <TextBlock x:Name="StateLineText" MaxLines="1" TextTrimming="CharacterEllipsis" FontSize="14" />
+                </Button>
+                <TextBlock x:Name="StatusText" Grid.Column="1" VerticalAlignment="Center" FontSize="14" TextWrapping="Wrap" Foreground="{StaticResource MagiOnSurfaceVariantBrush}" AutomationProperties.LiveSetting="Polite" />
+            </Grid>
         </StackPanel>
 
         <!-- 表のカード。日のセルの幅は、月の全日が入るように表の幅から決める（FitCells）。 -->
@@ -247,7 +254,7 @@
             <HyperlinkButton x:Name="SearchLegendToggle" Click="OnSearchLegendToggleClick" Padding="0" MinHeight="44" />
             <ScrollViewer x:Name="SearchLegendPanel" MaxHeight="200" VerticalScrollBarVisibility="Auto">
                 <StackPanel Spacing="8">
-                    <StackPanel x:Name="ViolationLegendHost" Orientation="Horizontal" Spacing="16" />
+                    <controls:WrapRow x:Name="ViolationLegendHost" />
                     <TextBlock x:Name="ShiftLegendTitle" Text="シフトの色" Style="{StaticResource MagiLabelMediumTextStyle}" Opacity="0.8" />
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                         <StackPanel x:Name="ShiftLegendHost" Orientation="Horizontal" Spacing="6" />
