@@ -76,7 +76,7 @@ public sealed partial class MagiViewModel
             _trialControl = null;
             _trialResults.Clear();
         }
-        CancelRestCapTrial();
+        CancelDayTrials();
         _wishTrialCts?.Cancel();
         var seq = ++_wishTrialSeq;
         var cts = new CancellationTokenSource();

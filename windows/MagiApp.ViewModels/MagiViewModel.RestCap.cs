@@ -28,6 +28,7 @@ public partial class MagiViewModel
         var days = RestCapDays();
         if (days.Count == 0) return;
         CancelWishTrial();
+        CancelNeedTrial();
         _restCapCts?.Cancel();
         var seq = ++_restCapSeq;
         var cts = new CancellationTokenSource();
