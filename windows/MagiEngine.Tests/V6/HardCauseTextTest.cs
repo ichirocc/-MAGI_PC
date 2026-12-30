@@ -60,4 +60,21 @@ public class HardCauseTextTest
         Assert.Contains("禁止の並び: Dﾃ→A4（10/27〜）", o[0].Lines);
         Assert.Contains("上限0の日（置かない）: 10/29 休", o[1].Lines);
     }
+
+    [Fact]
+    public void wishAdviceSaysOnlyWhatWasProven()
+    {
+        HardCauses.WishRung Rung(int hard, int caps, params (int I, int J)[] cells) => new(hard, caps, cells.Select(c => new Cause(Kind.Wish, c.I, c.J, 0, -1)).ToList());
+        HardCauseText.WishAdvice? Advice(bool complete, params HardCauses.WishRung[] r) => HardCauseText.Advice(new HardCauses.WishLadder(r, complete), Names(""));
+        var a = Advice(true, Rung(4, 0), Rung(2, 0, (1, 5)), Rung(0, 1, (1, 5), (0, 0)))!;
+        Assert.Equal(new[] { "1件を外すと、必須違反は 4件→2件", "2件を外すと、必須違反は 4件→0件（必要人数が 0人 の日にも置く）" }, a.Steps.Select(s => s.Text));
+        Assert.Equal(new[] { "佐藤 10/1=休", "山田 10/6=休" }, a.Steps[1].Items.Select(x => x.Text));
+        Assert.Equal(HardCauseText.WishAdviceNote, a.Lead);
+        Assert.StartsWith("希望をどう外しても、必須違反は 2件 残ります", Advice(true, Rung(4, 0), Rung(2, 0, (1, 5)))!.Lead);
+        Assert.Equal(HardCauseText.WishAdvicePartial + HardCauseText.WishAdviceNote, Advice(false, Rung(4, 0), Rung(2, 0, (1, 5)))!.Lead);
+        var none = Advice(true, Rung(4, 0))!;
+        Assert.Equal(HardCauseText.WishAdviceNone, none.Lead);
+        Assert.Empty(none.Steps);
+        Assert.Null(Advice(false, Rung(4, 0)));
+    }
 }

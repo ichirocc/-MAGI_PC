@@ -37,5 +37,7 @@ public class PanelSignatureTest
         var cause = new HardCauses.Cause(HardCauses.Kind.Wish, 0, 1, 2, 0);
         HardCauseText.Block Block(HardCauses.Cause c) => new("題", new[] { new HardCauseText.Group("希望", new[] { new HardCauseText.Item("文", c) }) }, true);
         Assert.NotEqual(PanelSignature.Of(Block(cause)), PanelSignature.Of(Block(cause with { Day = 2 })));
+        HardCauseText.WishStep Step(HardCauses.Cause c) => new("1件", new[] { new HardCauseText.Item("文", c) });
+        Assert.NotEqual(PanelSignature.Of(Step(cause)), PanelSignature.Of(Step(cause with { Day = 2 })));
     }
 }

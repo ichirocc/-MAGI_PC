@@ -291,7 +291,7 @@ public sealed partial class MagiViewModel
     /// <summary>[テスト可視性のための追加] 直近の <see cref="ExplainHardCauses"/> が背後で走らせる Task。</summary>
     internal Task? LastHardCauseTask { get; private set; }
 
-    /// <summary>必須違反の原因（互いに素な最小の組）を CP-SAT で求めて操作ログと今月タブの札へ（Kotlin <c>explainHardCauses</c>。最大 15 秒・結果は表示済み＝待たせない）。日またぎの原因も名指しする。</summary>
+    /// <summary>必須違反の原因（互いに素な最小の組）を CP-SAT で求めて操作ログと今月タブの札へ（Kotlin <c>explainHardCauses</c>。原因と相談する希望に最大 15 秒ずつ・結果は表示済み＝待たせない）。日またぎの原因も名指しする。</summary>
     internal void ExplainHardCauses(MagiState st, int[][] schedule, int hard)
     {
         _hardCauseCts?.Cancel();
@@ -305,6 +305,10 @@ public sealed partial class MagiViewModel
             try { cores = HardCauses.Explain(p, board, maxCores: hard + 2, totalSeconds: 15.0, stop: () => cts.IsCancellationRequested); }
             catch (Exception) { return; }
             if (cores is null || cores.Count == 0 || cts.IsCancellationRequested) return;
+            HardCauses.WishLadder? ladder;
+            try { ladder = HardCauses.FindWishLadder(st, board, stop: () => cts.IsCancellationRequested); }
+            catch (Exception) { ladder = null; }
+            if (cts.IsCancellationRequested) return;
             string Shift(int k) => k >= 0 && k < st.Shifts.Count ? st.Shifts[k].Kigou : $"{k}";
             var names = new HardCauseText.Names(
                 Staff: i => i >= 0 && i < st.StaffList.Count ? st.StaffList[i].Name : $"{i}",
@@ -313,13 +317,16 @@ public sealed partial class MagiViewModel
                 Seq: e => e >= 0 && e < p.Cons3n.Count ? string.Join("→", p.Cons3n[e].Seq.Select(Shift)) : $"#{e}");
             var lines = HardCauseText.Lines(cores, names);
             var blocks = HardCauseText.Blocks(cores, names);
+            var advice = ladder is null ? null : HardCauseText.Advice(ladder, names);
             PostToUi(() =>
             {
                 if (cts.IsCancellationRequested) return;
                 foreach (var line in lines) LogOpIfChanged("I", $"必須の原因（証明・この中の 1 件を緩めないと消えない）{line}");
+                foreach (var s in advice?.Steps ?? Array.Empty<HardCauseText.WishStep>())
+                    LogOpIfChanged("I", $"{HardCauseText.WishAdviceTitle}: {s.Text}{string.Concat(s.Items.Select(x => $"／{x.Text}"))}");
                 // 求めている間に盤面か条件が変わっていたら出さない（別の盤面の説明になる。条件を変えると StopSummary が消える）。
                 if (Ui.HasResult && Ui.StopSummary is not null && Ui.Schedule.Count == board.Length
-                    && Enumerable.Range(0, board.Length).All(i => Ui.Schedule[i].SequenceEqual(board[i]))) Ui.HardCauses = blocks;
+                    && Enumerable.Range(0, board.Length).All(i => Ui.Schedule[i].SequenceEqual(board[i]))) { Ui.WishAdvice = advice; Ui.HardCauses = blocks; }
             });
         });
     }
