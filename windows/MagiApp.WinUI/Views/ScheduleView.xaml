@@ -107,6 +107,7 @@
             <ScrollViewer x:Name="GridScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                           ViewChanged="OnGridScrollViewChanged">
                 <StackPanel Spacing="24">
+                    <Grid HorizontalAlignment="Left" VerticalAlignment="Top">
                     <ItemsRepeater x:Name="ScheduleRows"
                                PreviewKeyDown="OnGridPreviewKeyDown"
                                TabFocusNavigation="Once"
@@ -134,7 +135,6 @@
                                                     Margin="1"
                                                     Padding="2,0,2,4"
                                                     Width="{x:Bind Width, Mode=OneWay}"
-                                                    Opacity="{x:Bind Opacity, Mode=OneWay}"
                                                     ToolTipService.ToolTip="{x:Bind Tooltip, Mode=OneWay}"
                                                     Tapped="OnScheduleCellTapped"
                                                     PointerPressed="OnScheduleCellPointerPressed"
@@ -213,6 +213,9 @@
                             </DataTemplate>
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
+                    <!-- 作成中は日のマスを淡く見せる。1 マスごとの Opacity は、マスの数だけ別の絵に描いてから重ねるので、送ると遅れる。紙の色を 1 枚重ねると同じ見た目になる。 -->
+                    <Rectangle x:Name="RunningVeil" Fill="{StaticResource MagiSurfaceBrush}" Opacity="0.5" Visibility="Collapsed" IsHitTestVisible="False" />
+                    </Grid>
 
                     <!-- 日別は表の日の列と縦にそろえて、表のすぐ下に置く（AlignDayTally）。 -->
                     <StackPanel Spacing="6">

@@ -48,7 +48,6 @@ public sealed partial class ScheduleCellVm : ObservableObject
     /// <summary>四辺の枠の太さ。職員名の列は左の帯だけ（<see cref="NameEdge"/>）なので 0。</summary>
     public double Edge => Col == 0 ? 0 : BorderThickness.Left;
     public Thickness NameEdge => Col == 0 ? BorderThickness : new Thickness(0);
-    [ObservableProperty] private double opacity = 1.0;
     [ObservableProperty] private double width = 32;
     [ObservableProperty] private double textSize = 14;
     // [x:Bindの自動bool→Visibility変換に依存しないため、Visibility型そのものを持つ]
