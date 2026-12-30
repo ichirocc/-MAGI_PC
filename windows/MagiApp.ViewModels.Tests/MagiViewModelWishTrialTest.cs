@@ -64,8 +64,11 @@ public class MagiViewModelWishTrialTest : IDisposable
     private static readonly IReadOnlyDictionary<string, string> EmptyS = new Dictionary<string, string>();
     private static readonly IReadOnlyDictionary<string, int> EmptyI = new Dictionary<string, int>();
 
+    /// <summary>エンジンの入口と同じく、まだ反映されていない希望を入れる。</summary>
+    private static int[][] WithWishes(MagiState st, int[][] sch) => new Problem(st).WithPinsAndWishes(sch).Copy2D();
+
     private static V6FinalPort.ActionResult SameBoard(MagiState st, int[][] sch) => new(
-        Schedule: sch.Copy2D(), Report: UnifiedViolationChecker.Check(st, sch.Copy2D()), Phase: "test:Fake",
+        Schedule: WithWishes(st, sch), Report: UnifiedViolationChecker.Check(st, WithWishes(st, sch)), Phase: "test:Fake",
         BusyDetail: new V6FinalPort.BusyDetail("Fake", "2名 x 7日", "fake"), Logs: Array.Empty<MirrorLog>());
 
     private static V6FinalPort.ActionResult Worse(MagiState st, int[][] sch) => new(
@@ -81,9 +84,10 @@ public class MagiViewModelWishTrialTest : IDisposable
     private static V6FinalPort.ActionResult BetterThenAltThrows(MagiState st, int[][] sch) =>
         Better(st, sch) with { Alternatives = new[] { new int[][] { null!, null! } } };
 
-    private (MagiViewModel Vm, FakeOptimizationService Fake) NewVm(Func<MagiState, int[][], V6FinalPort.ActionResult>? result = null)
+    private (MagiViewModel Vm, FakeOptimizationService Fake) NewVm(
+        Func<MagiState, int[][], V6FinalPort.ActionResult>? result = null, Dictionary<string, string>? needDay1 = null)
     {
-        var st = MinimalState.Build(wishes: new Dictionary<string, int> { ["0,2"] = 1, ["1,3"] = 1 });
+        var st = MinimalState.Build(wishes: new Dictionary<string, int> { ["0,2"] = 1, ["1,3"] = 1 }, needDay1: needDay1);
         var fake = new FakeOptimizationService { Result = result ?? SameBoard };
         var vm = new MagiViewModel(fake) { DataDir = FreshTempDir(), _state = st, _currentSchedule = MinimalState.BuildSchedule() };
         vm._hydrated = true;
@@ -214,14 +218,14 @@ public class MagiViewModelWishTrialTest : IDisposable
     {
         var (vm, _) = NewVm((_, sch) => new V6FinalPort.ActionResult(
             Schedule: sch.Copy2D(),
-            Report: new ViolationReport(EmptyS, EmptyS, EmptyS, new Dictionary<string, int> { ["pref"] = 1 }, Total: 1, Hard: 1, Soft: 0, WeightedScore: 1),
-            Phase: "test:Fake", BusyDetail: new V6FinalPort.BusyDetail("Fake", "2名 x 7日", "fake"), Logs: Array.Empty<MirrorLog>()));
+            Report: new ViolationReport(EmptyS, EmptyS, EmptyS, new Dictionary<string, int> { ["covU"] = 1 }, Total: 1, Hard: 1, Soft: 0, WeightedScore: 1),
+            Phase: "test:Fake", BusyDetail: new V6FinalPort.BusyDetail("Fake", "2名 x 7日", "fake"), Logs: Array.Empty<MirrorLog>()), needDay1: new Dictionary<string, string> { ["1,6"] = "1" });   // 7 日目の人員不足が残る
         var ready = await TrialReady(vm, 0, 2, 1);
 
         vm.CancelWishAndRebuild(ready.Token);
         await vm.LastRunOptimizeTask!;
 
-        Assert.EndsWith("（試算の見込み 1件）。残りの必須違反 1件 は、次にやることカードから直します。", vm.Ui.Message);
+        Assert.EndsWith("（試算の見込み 1件）。残りの必須違反 1人 は、次にやることカードから直します。", vm.Ui.Message);
     }
 
     [Fact]
@@ -363,9 +367,10 @@ public class MagiViewModelWishTrialTest : IDisposable
         }
         await vm.LastRunOptimizeTask!;
 
-        Assert.Equal(BetterBoard, vm._currentSchedule);
-        Assert.Equal(BetterBoard.Select(r => (IReadOnlyList<int>)r.ToList()), vm.Ui.Schedule, new RowComparer());
-        Assert.Equal(CheckHard(vm._state!, BetterBoard), vm.Ui.BestHard);
+        var expected = WithWishes(vm._state!, BetterBoard);
+        Assert.Equal(expected, vm._currentSchedule);
+        Assert.Equal(expected.Select(r => (IReadOnlyList<int>)r.ToList()), vm.Ui.Schedule, new RowComparer());
+        Assert.Equal(CheckHard(vm._state!, expected), vm.Ui.BestHard);
         Assert.False(vm.Ui.Running);
         Assert.True(vm.Ui.HasResult);
         Assert.True(vm.Ui.MessageIsError);
@@ -391,8 +396,9 @@ public class MagiViewModelWishTrialTest : IDisposable
         await vm.LastRunOptimizeTask!;
 
         Assert.Equal(1, lateSeen);
-        Assert.Equal(BetterBoard, vm._currentSchedule);
-        Assert.Equal(BetterBoard.Select(r => (IReadOnlyList<int>)r.ToList()), vm.Ui.Schedule, new RowComparer());
+        var expected = WithWishes(vm._state!, BetterBoard);
+        Assert.Equal(expected, vm._currentSchedule);
+        Assert.Equal(expected.Select(r => (IReadOnlyList<int>)r.ToList()), vm.Ui.Schedule, new RowComparer());
         Assert.False(vm.Ui.Running);
         Assert.True(vm.Ui.HasResult);
         Assert.True(vm.Ui.MessageIsError);

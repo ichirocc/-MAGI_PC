@@ -708,7 +708,39 @@ public sealed partial class AnalysisView : UserControl, ITabView
         }
         HardCauseMoreButton.Visibility = shown.Count < ui.HardCauses.Count ? Visibility.Visible : Visibility.Collapsed;
         HardCauseMoreButton.Content = $"すべて表示（ほか {ui.HardCauses.Count - shown.Count}件）";
+        RenderWishAdvice(ui.WishAdvice);
     }
+
+    private HardCauseText.WishAdvice? _wishAdviceShownAll;
+
+    /// <summary>相談する希望の例。段が多いときは、いちばん少ない相談と、いちばん減る相談だけを先に出す。</summary>
+    private void RenderWishAdvice(HardCauseText.WishAdvice? advice)
+    {
+        WishAdvicePanel.Visibility = advice is null ? Visibility.Collapsed : Visibility.Visible;
+        var steps = advice is null ? Array.Empty<HardCauseText.WishStep>()
+            : advice.Steps.Count <= 2 || ReferenceEquals(_wishAdviceShownAll, advice) ? advice.Steps
+            : new[] { advice.Steps[0], advice.Steps[^1] };
+        var hidden = (advice?.Steps.Count ?? 0) - steps.Count;
+        WishAdviceMoreButton.Visibility = hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
+        WishAdviceMoreButton.Content = $"すべて表示（ほか {hidden}件）";
+        if (advice is null || !PanelCache.Refill(WishAdvicePanel, advice.Lead, steps)) return;
+        WishAdvicePanel.Children.Add(new TextBlock { Text = HardCauseText.WishAdviceTitle, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        WishAdvicePanel.Children.Add(new TextBlock { Text = advice.Lead, FontSize = 14, TextWrapping = TextWrapping.Wrap, Opacity = 0.8 });
+        foreach (var s in steps)
+        {
+            WishAdvicePanel.Children.Add(new TextBlock { Text = s.Text, FontSize = 14, TextWrapping = TextWrapping.Wrap });
+            foreach (var x in s.Items)
+            {
+                var landing = GuidedFixRules.LandingForHardCause(x.Cause, null);
+                var go = new HyperlinkButton { Content = new TextBlock { Text = $"{x.Text} ›", TextWrapping = TextWrapping.Wrap }, MinHeight = 44, Padding = new Thickness(8, 4, 8, 4) };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(go, $"{x.Text}。{GuidedFixRules.HardCauseActionLabel(landing)}");
+                go.Click += (_, _) => { if (landing is not null) _goLanding?.Invoke(landing, HardCauseText.WishAdviceTitle); };
+                WishAdvicePanel.Children.Add(go);
+            }
+        }
+    }
+
+    private void OnWishAdviceMoreClick(object sender, RoutedEventArgs e) { _wishAdviceShownAll = _vm.Ui.WishAdvice; Render(); }
 
     private void OnHardCauseMoreClick(object sender, RoutedEventArgs e) { _hardCausesShownAll = _vm.Ui.HardCauses; Render(); }
 

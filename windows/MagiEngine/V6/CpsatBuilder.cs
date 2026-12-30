@@ -52,7 +52,12 @@ internal readonly record struct BVar(int Id)
 /// <summary>C++ <c>sat::CpModelBuilder</c> のうち、モデルの組み立てに使う操作だけを CpModelProto へ直に書く。</summary>
 internal sealed class CpBuilder
 {
-    public readonly CpModelProto Proto = new();
+    public readonly CpModelProto Proto;
+
+    public CpBuilder() : this(new CpModelProto()) { }
+    private CpBuilder(CpModelProto proto) { Proto = proto; }
+    /// <summary>同じモデルへ別々の条件・目的を足して解くための写し。</summary>
+    public CpBuilder Copy() => new(Proto.Clone());
 
     public BVar NewBool() => NewInt(0, 1);
     public BVar NewInt(long lo, long hi)

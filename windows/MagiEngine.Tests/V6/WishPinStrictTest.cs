@@ -86,6 +86,19 @@ public class WishPinStrictTest
         Assert.False(p.KeepsWishPins(brokenBoard, other), "崩れていたセルを別の希望外の値へ動かす");
     }
 
+    [Fact]
+    public void EntryBoardAppliesEveryUnmetWish()
+    {
+        var st = SelfConflictState(Kept());
+        var p = new Problem(st);
+        Assert.Empty(BrokenWishes(p, p.WithPinsAndWishes(Broken())));
+        var same = Kept();
+        Assert.Same(same, p.WithPinsAndWishes(same));
+        var (i, j) = BrokenWishes(p, Broken())[0];
+        var pinned = new Problem(st with { ManualPins = new List<ManualPin> { new(i, j, Broken()[i][j]) } });
+        Assert.Equal(Broken()[i][j], pinned.WithPinsAndWishes(Broken())[i][j]);   // 手動固定は希望より優先
+    }
+
     // (i) ELITE_RELINK の入口: 希望セルで食い違う相手へ再結合しても希望が残る。
     [Fact]
     public void ElitePathRelinkKeepsWishes()
