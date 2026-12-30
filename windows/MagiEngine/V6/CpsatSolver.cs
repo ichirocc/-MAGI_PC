@@ -140,6 +140,28 @@ internal static class CpsatSolver
         return res;
     }
 
+    /// <summary>
+    /// 指定シフト以外の日の不足日数の最少（C++ <c>freeDayFloor</c>）。必須の件数を hardCap 以下に保ち、ほかの SOFT は見ない。hardCap &lt; 0 は盤面 board の必須の件数。
+    /// fixedCounts＝固定した回数（下限＝上限）を board より目標から離さない。
+    /// </summary>
+    internal static FreeDayFloor.Answer? FreeDayFloor(Problem p, int[] board, int hardCap, bool fixedCounts, Options bas)
+    {
+        var sw = Stopwatch.StartNew();
+        var hard = hardCap >= 0 ? hardCap : ScoreOf(p, board).Hard;
+        var opt = bas with { Families = CpsatModel.Fam.HardOnly | CpsatModel.Fam.FreeDay };
+        if (fixedCounts) { var (mn, mx) = PinWindow(p, board); opt = opt with { CountMin = mn, CountMax = mx }; }
+        var m = new CpsatModel(p).Build(board, opt);
+        m.Cp.Le(m.HardCount, hard);
+        m.Cp.Minimize(m.FreeDayShort);
+        CompleteHint(m.Cp.Proto, opt, Math.Min(2.0, opt.MaxSeconds));
+        var left = opt.MaxSeconds - sw.Elapsed.TotalSeconds;
+        if (left <= 0.05) return null;
+        var r = CpRun.Solve(m.Cp.Proto, Prm(opt, left), opt.Stop);
+        if (!CpRun.HasSolution(r)) return null;
+        var hi = (int)m.FreeDayShort.Eval(r.Solution);
+        return new(new(r.Status == CpSolverStatus.Optimal ? hi : (int)Math.Max(0, Math.Ceiling(r.BestObjectiveBound - 1e-6)), hi), hard);
+    }
+
     // ---- 一部だけ解き直す ----
 
     internal readonly record struct Score(int Hard, double W)

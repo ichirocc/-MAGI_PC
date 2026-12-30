@@ -81,6 +81,14 @@
                 <Button x:Name="NeedTrialButton" Click="OnNeedTrialClick" HorizontalAlignment="Stretch" MinHeight="48" Style="{StaticResource MagiOutlinedButtonStyle}" />
                 <TextBlock x:Name="NeedTrialFooter" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
             </StackPanel>
+
+            <!-- 不足が最少で何日残るかと、その理由（Kotlin原本 FreeDayFloorCard）。設定も勤務表も変えない。 -->
+            <StackPanel x:Name="FreeFloorSection" Style="{StaticResource MagiCardStackStyle}">
+                <TextBlock x:Name="FreeFloorTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" TextWrapping="Wrap" />
+                <StackPanel x:Name="FreeFloorList" Spacing="8" />
+                <Button x:Name="FreeFloorButton" Click="OnFreeFloorClick" HorizontalAlignment="Stretch" MinHeight="48" Style="{StaticResource MagiOutlinedButtonStyle}" />
+                <TextBlock x:Name="FreeFloorFooter" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
+            </StackPanel>
             </StackPanel>
         </controls:ResponsiveColumns>
 

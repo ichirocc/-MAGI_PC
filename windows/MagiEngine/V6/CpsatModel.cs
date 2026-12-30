@@ -64,6 +64,8 @@ internal sealed class CpsatModel
     public Lin Objective => Weighted + _fair;
     public Lin CapPlaced { get; } = new();
     public Lin Moved { get; } = new();
+    /// <summary>指定シフト以外の日の不足日数（重みなし）。</summary>
+    public Lin FreeDayShort { get; } = new();
     /// <summary>変数を持つマスのすべてに hint の値があったか（<see cref="CpsatSolver.CompleteHint"/> で全変数のヒントへ広げられる）。</summary>
     public bool FullyHinted { get; private set; } = true;
     public Lin CountOf(int i, int k) => _cnt[i * K + k];
@@ -292,11 +294,12 @@ internal sealed class CpsatModel
                     var nb = new Lin();
                     for (var j = a; j <= b; j++) for (var k = 0; k < K; k++) if (c.Banned[k]) AddX(nb, i, j, k);
                     long need = req - len;
-                    if (nb.IsConst(out var cn)) { if (need + cn > 0) AddSoft(need + cn, _w.FreeDay); continue; }
+                    if (nb.IsConst(out var cn)) { if (need + cn > 0) { AddSoft(need + cn, _w.FreeDay); FreeDayShort.Const += need + cn; } continue; }
                     if (need + len <= 0) continue;
                     var d = Cp.NewInt(0, req);
                     Cp.Ge(d - nb, need);
                     AddSoft(d, _w.FreeDay);
+                    FreeDayShort.Add(d);
                 }
     }
 
