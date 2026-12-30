@@ -27,7 +27,7 @@ public class IosPatternsTest
         Assert.Equal(CellSheetLogic.RunProgressFraction(300, 12_000L), CellSheetLogic.RunProgressFraction(build));
         Assert.Equal("組んでいます 必須2人", AnalysisTriage.RunningBadgeLabel(build.Breakdown, build.BestHard, build.Equalizing));
         Assert.Equal("組んでいます", CellSheetLogic.ScheduleStateLineOf(true, true, 2, "2人", "なし", null, build.Equalizing).Text);
-        // ［そろえて組み直す］の実行中: 数字は経過だけ（作成の枠の「残り」も前の作成の「開始」も出さない）。
+        // ［グループ内の回数をそろえる］の実行中: 数字は経過だけ（作成の枠の「残り」も前の作成の「開始」も出さない）。
         var eq = Ui(true);
         Assert.Equal($"{CellSheetLogic.GroupEqualizeResolving} ・ 経過 0:12", CellSheetLogic.ProgressLine(eq));
         Assert.Equal("経過 1:05", CellSheetLogic.ProgressSummary(Ui(true, 65_999L)));

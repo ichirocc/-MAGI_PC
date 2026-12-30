@@ -1091,7 +1091,7 @@ public sealed partial class EditView : UserControl, ITabView
         var panel = new StackPanel { Spacing = 8 };
         panel.Children.Add(new TextBlock { Text = CellSheetLogic.GroupEqualizePickNote, TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(wrap);
-        // そろえたあと回数を固定して日を組み直す。CP-SAT が使えない PC（ARM 版など）はそろえるだけ。
+        // CP-SAT で、ほかの違反と一緒にそろえる。CP-SAT が使えない PC（ARM 版など）は入れ替えだけでそろえる。
         var resolves = MagiEngine.V6.CpsatBridge.Available;
         if (resolves) panel.Children.Add(new TextBlock { Text = CellSheetLogic.GroupEqualizeResolveNote, TextWrapping = TextWrapping.Wrap });
         var dialog = new ContentDialog

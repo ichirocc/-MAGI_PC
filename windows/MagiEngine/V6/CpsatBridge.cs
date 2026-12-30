@@ -135,7 +135,7 @@ internal sealed class CpsatCoRun
 
 /// <summary>
 /// 盤面の一部だけを自由にした小さい問題を CP-SAT で解いて差し替える解き直し（Kotlin <c>CpsatResolve</c>）。使うのは
-/// 出来上がった盤面の磨き直し（<see cref="Polish"/>）と、［そろえて組み直す］（回数を決めた <see cref="Run"/>）。
+/// 出来上がった盤面の磨き直し（<see cref="Polish"/>）と、［グループ内の回数をそろえる］（<see cref="Even"/> つきの <see cref="Run"/>）。
 /// </summary>
 internal static class CpsatResolve
 {
@@ -173,13 +173,17 @@ internal static class CpsatResolve
         UnifiedViolationChecker.BetterReport(candReport, report) && p.HoldsManualPins(cand) && p.KeepsWishPins(input, cand) &&
         p.KeepsExtBan(board, cand) && !V6SearchOperators.ExactPinRegression(p, board, cand);
 
-    /// <summary>止める合図か持ち時間まで解き直す。<paramref name="fixCounts"/>（S×K、-1 は固定しない）があれば回数を固定し、無ければ組と窓を解く。使えない環境・失敗は null。</summary>
-    internal static Outcome? Run(Problem p, int[][] start, double maxSeconds, int threads, long seed, Func<bool> shouldStop, int[]? fixCounts = null, Action? onWait = null)
+    /// <summary>偏り（fair）1 件を <paramref name="Points"/> 点と見て、<paramref name="Shifts"/>（K 個）の真のシフトの回数をそろえる。</summary>
+    internal sealed record Even(int Points, bool[] Shifts);
+
+    /// <summary>止める合図か持ち時間まで解き直す。<paramref name="even"/> があれば回数をそろえ、<paramref name="days"/> があればその日×全員を 1 回だけ、どちらも無ければ組と窓を解く。使えない環境・失敗は null。</summary>
+    internal static Outcome? Run(Problem p, int[][] start, double maxSeconds, int threads, long seed, Func<bool> shouldStop, Even? even = null, (int Lo, int Hi)? days = null, Action? onWait = null)
     {
         if (maxSeconds <= 0.0 || !CpsatBridge.Available) return null;
         var flat = CpsatSolver.Flatten(start, p.T);
-        var r = CpsatBridge.RunWaiting("magi-cpsat-resolve", () => fixCounts is not null
-            ? CpsatSolver.Improve(p, flat, new CpsatSolver.ImproveOptions(maxSeconds, threads, seed, shouldStop) { FixCounts = fixCounts, KeepRangeOut = true })
+        var r = CpsatBridge.RunWaiting("magi-cpsat-resolve", () => even is not null
+            ? CpsatSolver.Improve(p, flat, new CpsatSolver.ImproveOptions(maxSeconds, threads, seed, shouldStop) { EvenPoints = even.Points, EvenShifts = even.Shifts, KeepRangeOut = true })
+            : days is { } d ? CpsatSolver.SolveDays(p, flat, new CpsatSolver.ImproveOptions(maxSeconds, threads, seed, shouldStop), d.Lo, d.Hi)
             : CpsatSolver.PolishBoard(p, flat, new CpsatSolver.ImproveOptions(maxSeconds, threads, seed, shouldStop) { SubSeconds = 3.0, WideCohort = true }, CohortK, WindowPct), onWait);
         return r is null ? null : new Outcome(CpsatSolver.Unflatten(r.Board, p.S, p.T), r.Iters, r.Accepted, r.Optimal);
     }

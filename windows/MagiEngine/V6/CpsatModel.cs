@@ -36,8 +36,9 @@ internal sealed class CpsatModel
         public Fam Families { get; init; } = Fam.All;
         /// <summary>fair の基準を hint の盤面の値に固定する（解き直し用。実際の値以下とは限らない＝下限の計算では使わない）。</summary>
         public bool FairFixedRef { get; init; }
-        /// <summary>(職員, シフト) の回数を固定する（S*K、-1 は固定しない）。</summary>
-        public int[]? FixCounts { get; init; }
+        /// <summary>グループ内の偏り（fair）1 件を、採点の重みの代わりにこの点と見る（0 は採点の重みのまま）。<see cref="EvenShifts"/>（K 個、null は全部）のシフトだけ。</summary>
+        public int EvenPoints { get; init; }
+        public bool[]? EvenShifts { get; init; }
         /// <summary>(職員, シフト) の回数の窓（S*K、-1 は縛らない）。</summary>
         public int[]? CountMin { get; init; }
         public int[]? CountMax { get; init; }
@@ -578,7 +579,6 @@ internal sealed class CpsatModel
     {
         for (var c = 0; c < _cnt.Length; c++)
         {
-            if (opt.FixCounts is { } fx && fx[c] >= 0) Cp.Eq(_cnt[c], fx[c]);
             if (opt.CountMin is { } mn && mn[c] >= 0) Cp.Ge(_cnt[c], mn[c]);
             if (opt.CountMax is { } mx && mx[c] >= 0) Cp.Le(_cnt[c], mx[c]);
         }
@@ -649,10 +649,10 @@ internal sealed class CpsatModel
     //   決まらない群（回数が変わり得る置けない人がいる）は基準を自由にした最小。FairFixedRef は基準を hint の値に固定。
     private void AddFair(int[]? hint, Options opt)
     {
-        if (_w.Fair == 0) return;
+        if (_w.Fair == 0 && opt.EvenPoints == 0) return;
         var refBoard = opt.FairFixedRef ? hint : null;
         for (var g = 0; g < _p.GroupMembers.Length && g < _p.Bucket.Length; g++)
-            foreach (var k in _p.Bucket[g]) AddFairBucket(g, k, refBoard);
+            foreach (var k in _p.Bucket[g]) AddFairBucket(g, k, refBoard, opt.EvenPoints > 0 && opt.EvenShifts?[k] != false ? opt.EvenPoints : _w.Fair);
     }
 
     private readonly record struct FairRef(bool Valid, bool Legacy, long M, long Num, long Den);
@@ -695,7 +695,7 @@ internal sealed class CpsatModel
 
     private static long Gcd(long a, long b) { while (b != 0) (a, b) = (b, a % b); return a; }
 
-    private void AddFairBucket(int g, int k, int[]? refBoard)
+    private void AddFairBucket(int g, int k, int[]? refBoard, long w)
     {
         const long QMax = 50400;   // 刻みの分母の上限（これを超える最小公倍数は刻みの誤差を引く）
         var inn = new List<int>();
@@ -744,9 +744,9 @@ internal sealed class CpsatModel
                 Cp.Ge(d - n + m, 0);
                 Cp.Ge(d + n - m, 0);
                 Cp.Ge(mx, (Lin)d);
-                _fair.Add(d, _w.Fair);
+                _fair.Add(d, w);
             }
-            _fair.Add(mx, _w.Fair);
+            _fair.Add(mx, w);
             return;
         }
         if (qOver) Q = QMax;
@@ -768,7 +768,7 @@ internal sealed class CpsatModel
             }
             else if (t > 0) ps.Add((c, 2L * t, 2L * t));
         }
-        _fair.Add(mx, _w.Fair);
+        _fair.Add(mx, w);
         if (ps.Count == 0) return;
         // u＝Q·(2e − C2) − S2·r＝Q·S2·(達成率 − r/Q)。|u|＝2Q×（連続の偏差）。
         Lin U((Lin E, long C2, long S2) q, Lin rr) { var u = new Lin(-Q * q.C2); return u.Add(q.E, 2 * Q).Add(rr, -q.S2); }
@@ -807,7 +807,7 @@ internal sealed class CpsatModel
             Cp.Ge(2 * Q * D + u, -off);
             Cp.Ge(2 * Q * D - u, -off);
             Cp.Ge(mx, (Lin)D);
-            _fair.Add(D, _w.Fair);
+            _fair.Add(D, w);
         }
     }
 }

@@ -102,11 +102,12 @@ public partial class MagiViewModel
         FinishNeedTrial();
     }
 
-    /// <summary>分析の画面の試算（休の上限・必要人数・指定シフト以外の日の最少）を全部止める。同時には走らせない＝CPU を取り合うと差が読めない。</summary>
+    /// <summary>分析の画面の試算（休の上限・必要人数・相談する希望・指定シフト以外の日の最少）をすべて止める。同時には走らせない＝CPU を取り合うと差が読めない。</summary>
     internal void CancelDayTrials()
     {
         CancelRestCapTrial();
         CancelNeedTrial();
+        CancelWishConsult();
         CancelFreeFloor();
     }
 

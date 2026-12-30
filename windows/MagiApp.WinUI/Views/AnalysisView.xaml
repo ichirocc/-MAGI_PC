@@ -82,6 +82,14 @@
                 <TextBlock x:Name="NeedTrialFooter" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
             </StackPanel>
 
+            <!-- 希望を 1 件ずつ外して試す（Kotlin原本 WishConsultCard）。希望は変えず、直すときは希望の画面へ送る。 -->
+            <StackPanel x:Name="WishConsultSection" Style="{StaticResource MagiCardStackStyle}">
+                <TextBlock x:Name="WishConsultTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" TextWrapping="Wrap" />
+                <StackPanel x:Name="WishConsultList" Spacing="8" />
+                <Button x:Name="WishConsultButton" Click="OnWishConsultClick" HorizontalAlignment="Stretch" MinHeight="48" Style="{StaticResource MagiOutlinedButtonStyle}" />
+                <TextBlock x:Name="WishConsultFooter" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
+            </StackPanel>
+
             <!-- 不足が最少で何日残るかと、その理由（Kotlin原本 FreeDayFloorCard）。設定も勤務表も変えない。 -->
             <StackPanel x:Name="FreeFloorSection" Style="{StaticResource MagiCardStackStyle}">
                 <TextBlock x:Name="FreeFloorTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" TextWrapping="Wrap" />
