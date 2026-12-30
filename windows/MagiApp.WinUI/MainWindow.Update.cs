@@ -10,16 +10,13 @@ namespace MagiApp.WinUI;
 /// <summary>アプリの更新: 新しい版の知らせ（<c>UpdateBar</c>）と、インストーラを起動して閉じるところ。調べる・落とす・照合するのは <see cref="ViewModels.AppUpdate"/>。</summary>
 public sealed partial class MainWindow
 {
-    internal AppUpdate AppUpdate { get; } = new(
-        new HttpClient { Timeout = Timeout.InfiniteTimeSpan },   // 打ち切りは AppUpdate が持つ（止まっている時間で見る）
-        Path.GetDirectoryName(StartupDiagnostics.LogPath)!,
-        Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0));
+    internal AppUpdate AppUpdate { get; } = UpdateInstaller.Create();
 
     private bool _updateBarClosed;
 
     private void RenderUpdateBar()
     {
-        var show = AppUpdate.Release is not null && !_updateBarClosed;
+        var show = AppUpdate.Release is not null && !_updateBarClosed && !AppUpdate.Preparing;
         UpdateBar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         UpdateBar.IsOpen = show;
         if (!show) return;
@@ -59,10 +56,7 @@ public sealed partial class MainWindow
         }
         try
         {
-            // 失敗したときはインストーラ自身の画面で分かるように、/SUPPRESSMSGBOXES は付けない。
-            var info = new ProcessStartInfo(setup) { UseShellExecute = false };
-            foreach (var a in new[] { "/SILENT", "/NORESTART", "/NORESTARTAPPLICATIONS", "/RELAUNCH=1" }) info.ArgumentList.Add(a);
-            using var started = Process.Start(info);
+            UpdateInstaller.Start(setup);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
@@ -72,5 +66,41 @@ public sealed partial class MainWindow
         }
         _closeConfirmed = true;
         Close();
+    }
+}
+
+/// <summary>インストーラの起動。画面のボタンと、開いたときの自動の入れ替え（Program.Main）が使う。</summary>
+internal static class UpdateInstaller
+{
+    internal static AppUpdate Create() => new(
+        new HttpClient { Timeout = Timeout.InfiniteTimeSpan },   // 打ち切りは AppUpdate が持つ（止まっている時間で見る）
+        Path.GetDirectoryName(StartupDiagnostics.LogPath)!,
+        Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0));
+
+    internal static void Start(string setup)
+    {
+        // 失敗したときはインストーラ自身の画面で分かるように、/SUPPRESSMSGBOXES は付けない。
+        var info = new ProcessStartInfo(setup) { UseShellExecute = false };
+        foreach (var a in new[] { "/SILENT", "/NORESTART", "/NORESTARTAPPLICATIONS", "/RELAUNCH=1" }) info.ArgumentList.Add(a);
+        using var started = Process.Start(info);
+    }
+
+    /// <summary>用意できている新しい版があれば入れ始める。true ならアプリは開かずに終わる（入れ替えのあとインストーラが開き直す）。
+    /// ほかの窓で同じアプリを使っている間は始めない。</summary>
+    internal static bool ApplyPending()
+    {
+        try
+        {
+            using var me = Process.GetCurrentProcess();
+            if (Process.GetProcessesByName(me.ProcessName).Length > 1 || Create().TakePending() is not { } setup) return false;
+            Start(setup);
+            StartupDiagnostics.Log("自動の更新を始めた " + Path.GetFileName(setup), null);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StartupDiagnostics.Log("自動の更新", ex);   // 更新できなくても、今の版は開く
+            return false;
+        }
     }
 }

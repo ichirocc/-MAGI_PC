@@ -28,6 +28,7 @@ public static class Program
         try
         {
             StartupDiagnostics.Log("起動", null);
+            if (UpdateInstaller.ApplyPending()) return 0;
             XamlCheckProcessRequirements();
             WinRT.ComWrappersSupport.InitializeComWrappers();
             Application.Start(p =>
