@@ -113,8 +113,9 @@ public sealed partial class AnalysisView : UserControl, ITabView
             RenderHardCauses(ui);
             RenderFix(ui);
             RenderRestCap(ui);
+            RenderNeedTrial(ui);
         }
-        else foreach (var sec in new UIElement[] { TriageSection, LocationsSection, FixSection, RestCapSection }) sec.Visibility = Visibility.Collapsed;
+        else foreach (var sec in new UIElement[] { TriageSection, LocationsSection, FixSection, RestCapSection, NeedTrialSection }) sec.Visibility = Visibility.Collapsed;
 
         var idle = ui.Loaded && !ui.Running;
         if (idle) RenderIssues(ui); else IssuesSection.Visibility = Visibility.Collapsed;
@@ -358,18 +359,50 @@ public sealed partial class AnalysisView : UserControl, ITabView
         if (v.Failed) RestCapList.Children.Add(BodyText(RestCapText.FailedText));
         foreach (var r in v.Rows.Where(r => r.Helps))
         {
-            var row = new StackPanel { Spacing = 4 };
-            row.Children.Add(BodyText(RestCapText.RowHead(r, ui.StartDate), semiBold: true));
-            row.Children.Add(BodyText(RestCapText.RowPeople(r)));
-            if (_goLanding is { } go)
-            {
-                var edit = new Button { Content = RestCapText.Edit, MinHeight = 48, HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)Application.Current.Resources["MagiOutlinedButtonStyle"] };
-                edit.Click += (_, _) => go(new EditLanding(0, null, NeedShift: rest, Day: r.Day), RestCapText.Title);
-                row.Children.Add(edit);
-            }
-            RestCapList.Children.Add(new Border { Background = BrushOf("MagiSurfaceLowBrush"), CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"], Padding = new Thickness(14), Child = row });
+            RestCapList.Children.Add(DayTrialRow(RestCapText.RowHead(r, ui.StartDate), RestCapText.RowPeople(r), RestCapText.Edit, new EditLanding(0, null, NeedShift: rest, Day: r.Day), RestCapText.Title));
         }
         if (RestCapText.Summary(v, ui.StartDate) is { } line) RestCapList.Children.Add(BodyText(line, dim: true));
+    }
+
+    /// <summary>「必要人数を減らすと良くなる日」（Kotlin <c>NeedTrialCard</c>）。CP-SAT が使えない・必要人数が無いときは節ごと隠す。</summary>
+    private void RenderNeedTrial(UiState ui)
+    {
+        var ready = _vm.NeedTrialReady();
+        NeedTrialSection.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
+        if (!ready) return;
+        var v = _vm.NeedTrialViewNow();
+        NeedTrialTitle.Text = NeedTrialText.Title;
+        NeedTrialFooter.Text = NeedTrialText.Footer;
+        NeedTrialButton.Content = ui.NeedTrialBusy ? RestCapText.Stop : v is null ? RestCapText.Start : RestCapText.Retry;
+        if (!PanelCache.Refill(NeedTrialList, v, ui.StartDate, ui.ShiftSymbols)) return;
+        if (v is null) { NeedTrialList.Children.Add(BodyText(NeedTrialText.Intro(), dim: true)); return; }
+        if (v.Stale) { NeedTrialList.Children.Add(BodyText(RestCapText.StaleText, dim: true)); return; }
+        if (v.Running) NeedTrialList.Children.Add(BodyText(NeedTrialText.Progress(v), dim: true));
+        if (v.Failed) NeedTrialList.Children.Add(BodyText(RestCapText.FailedText));
+        foreach (var r in v.Rows.Where(r => r.Helps))
+            NeedTrialList.Children.Add(DayTrialRow(NeedTrialText.RowHead(r, ui.StartDate, ui.ShiftSymbols), NeedTrialText.RowPeople(r, ui.ShiftSymbols), NeedTrialText.Edit,
+                new EditLanding(0, null, NeedShift: r.Spot.Shift, Day: r.Spot.Day), NeedTrialText.Title));
+        if (NeedTrialText.Summary(v, ui.StartDate, ui.ShiftSymbols) is { } line) NeedTrialList.Children.Add(BodyText(line, dim: true));
+    }
+
+    /// <summary>日ごとの試算の 1 行（休の上限・必要人数で共通）。</summary>
+    private Border DayTrialRow(string head, string people, string editLabel, EditLanding to, string title)
+    {
+        var row = new StackPanel { Spacing = 4 };
+        row.Children.Add(BodyText(head, semiBold: true));
+        row.Children.Add(BodyText(people));
+        if (_goLanding is { } go)
+        {
+            var edit = new Button { Content = editLabel, MinHeight = 48, HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)Application.Current.Resources["MagiOutlinedButtonStyle"] };
+            edit.Click += (_, _) => go(to, title);
+            row.Children.Add(edit);
+        }
+        return new Border { Background = BrushOf("MagiSurfaceLowBrush"), CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"], Padding = new Thickness(14), Child = row };
+    }
+
+    private void OnNeedTrialClick(object sender, RoutedEventArgs e)
+    {
+        if (_vm.Ui.NeedTrialBusy) _vm.CancelNeedTrial(); else _vm.StartNeedTrial();
     }
 
     private void OnRestCapClick(object sender, RoutedEventArgs e)
