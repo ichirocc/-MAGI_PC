@@ -84,7 +84,7 @@ public sealed partial class MainWindow : Window
         UpdateMessageBar();
         RenderShell();
         _ = InitializeAsync();
-        if (AppUpdate.AutoCheck) _ = AppUpdate.CheckAsync();
+        if (AppUpdate.AutoCheck) _ = AppUpdate.PrepareAsync();
     }
 
     /// <summary>

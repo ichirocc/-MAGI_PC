@@ -166,6 +166,59 @@ public class AppUpdateTest : IDisposable
     }
 
     [Fact]
+    public async Task PreparedVersionIsInstalledAtNextStartOnlyOnce()
+    {
+        var (u, _) = Make(Json());
+        Assert.Null(u.TakePending());
+        await u.PrepareAsync();
+        Assert.Contains("次にアプリを開いたとき", u.StatusText);
+        var next = Make(Json()).Item1;
+        var setup = next.TakePending();
+        Assert.Equal(_setup, File.ReadAllBytes(setup!));
+        Assert.Null(Make(Json()).Item1.TakePending());
+        // 入れ替えに失敗して古い版のまま開いた: 自動ではもう試さず、ボタンの知らせだけ。
+        await next.PrepareAsync();
+        Assert.Null(Make(Json()).Item1.TakePending());
+        Assert.Equal(UpdateStage.Available, next.Stage);
+        // もっと新しい版なら、また自動で入れる。
+        await Make(Json("1.0.9")).Item1.PrepareAsync();
+        Assert.EndsWith("1.0.9-x64.exe", Make(Json()).Item1.TakePending());
+    }
+
+    [Fact]
+    public async Task PreparedVersionIsSkippedWhenUnusable()
+    {
+        await Make(Json()).Item1.PrepareAsync();
+        Assert.Null(Make(Json(), current: "1.0.8").Item1.TakePending());   // もう入っている
+
+        await Make(Json()).Item1.PrepareAsync();
+        File.WriteAllText(Path.Combine(_dir, "updates", "MagiShiftOptimizer-Setup-1.0.8-x64.exe"), "x");
+        Assert.Null(Make(Json()).Item1.TakePending());
+
+        await Make(Json()).Item1.PrepareAsync();
+        File.WriteAllText(Path.Combine(_dir, "updates", "pending.json"), "{");
+        Assert.Null(Make(Json()).Item1.TakePending());
+
+        var (off, _) = Make(Json());
+        await off.PrepareAsync();
+        off.SetAutoCheck(false);
+        Assert.Null(off.TakePending());
+        off.SetAutoCheck(true);
+        Assert.NotNull(off.TakePending());
+    }
+
+    [Fact]
+    public async Task FailedPreparationLeavesTheButton()
+    {
+        var (u, _) = Make(Json(), new byte[10]);
+        await u.PrepareAsync();
+        Assert.Equal(UpdateStage.Available, u.Stage);
+        Assert.NotNull(u.Release);
+        Assert.False(u.Preparing);
+        Assert.Null(u.TakePending());
+    }
+
+    [Fact]
     public void AutoCheckChoiceIsRemembered()
     {
         var (u, _) = Make(Json());

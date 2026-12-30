@@ -246,7 +246,7 @@
                         <controls:SettingRow x:Name="AppVersionRow" Title="今の版">
                             <Button x:Name="CheckUpdateButton" Content="新しい版を調べる" Click="OnCheckUpdateClick" MinWidth="160" />
                         </controls:SettingRow>
-                        <controls:SettingRow x:Name="AutoUpdateRow" Title="アプリを開いたときに調べる" Note="公開元（GitHub）に最新の版の番号を聞きます。勤務表や職員のデータは送りません">
+                        <controls:SettingRow x:Name="AutoUpdateRow" Title="自動で更新する" Note="新しい版を裏で用意し、次にアプリを開いたときに入れ替えます。勤務表や職員のデータは送りません">
                             <ToggleSwitch x:Name="AutoUpdateToggle" OnContent="ON" OffContent="OFF" Toggled="OnAutoUpdateToggled" />
                         </controls:SettingRow>
                     </StackPanel>

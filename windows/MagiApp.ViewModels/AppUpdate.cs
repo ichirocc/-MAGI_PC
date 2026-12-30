@@ -19,10 +19,13 @@ public sealed partial class AppUpdate : ObservableObject
     public const string LatestUrl = "https://api.github.com/repos/ichirocc/-MAGI_PC/releases/latest";
     private const string DownloadPrefix = "https://github.com/ichirocc/-MAGI_PC/releases/download/";
     private const long MaxBytes = 500L * 1024 * 1024;
+    private const string PendingName = "pending.json";
 
     private readonly HttpClient _http;
     private readonly string _dir;
     private readonly string _offFile;
+    private readonly string _pendingFile;
+    private readonly string _triedFile;
     private readonly Version _current;
     private readonly TimeSpan _stall;
 
@@ -31,6 +34,8 @@ public sealed partial class AppUpdate : ObservableObject
     /// <summary>今の版より新しい公開済みの版。無い・まだ調べていないときは null。</summary>
     [ObservableProperty] private AppRelease? _release;
     [ObservableProperty] private string _statusText = "";
+    /// <summary>開いたときの自動の確認と用意の途中（画面の知らせは、用意が済んでから出す）。</summary>
+    [ObservableProperty] private bool _preparing;
 
     /// <param name="stall">通信がこの時間止まったら、あきらめる。</param>
     public AppUpdate(HttpClient http, string dataDir, Version current, TimeSpan? stall = null)
@@ -38,6 +43,8 @@ public sealed partial class AppUpdate : ObservableObject
         _http = http;
         _dir = Path.Combine(dataDir, "updates");
         _offFile = Path.Combine(dataDir, "update_check_off");
+        _pendingFile = Path.Combine(_dir, PendingName);
+        _triedFile = Path.Combine(dataDir, "update_tried");
         _current = Normalize(current);
         _stall = stall ?? TimeSpan.FromSeconds(30);
     }
@@ -144,6 +151,53 @@ public sealed partial class AppUpdate : ObservableObject
             Fail("ダウンロードしたファイルを保存できませんでした。PCの空き容量を確かめてください");
         }
         return null;
+    }
+
+    /// <summary>
+    /// 開いたときの自動の更新の前半: 新しい版があれば裏で落として照合し、次に開いたときに入れる印を置く。
+    /// 自動で入れるのは版ごとに 1 回だけ（失敗し続けてアプリが開けなくなるのを防ぐ。あとは画面のボタン）。
+    /// </summary>
+    public async Task PrepareAsync()
+    {
+        if (Preparing) return;
+        Preparing = true;
+        try
+        {
+            await CheckAsync();
+            if (Release is not { } r || Stage != UpdateStage.Available || Tried(r.Version)) return;
+            var ready = await DownloadAsync() is not null && TryWrite(_pendingFile, JsonSerializer.Serialize(r));
+            StatusText = ready ? $"新しい版 {r.Version} の準備ができました。次にアプリを開いたとき、自動で入れ替わります" : $"新しい版 {r.Version} があります";
+            Stage = UpdateStage.Available;
+        }
+        finally { Preparing = false; }
+    }
+
+    /// <summary>自動の更新の後半（画面を出す前に呼ぶ）: 用意できていて照合も合うインストーラの場所。1 回返した版は、もう返さない。</summary>
+    public string? TakePending()
+    {
+        if (!Supported || !AutoCheck || !File.Exists(_pendingFile)) return null;
+        try
+        {
+            var r = JsonSerializer.Deserialize<AppRelease>(File.ReadAllText(_pendingFile));
+            File.Delete(_pendingFile);
+            if (r is null || r.Version <= _current || Tried(r.Version) || r.FileName != Path.GetFileName(r.FileName)) return null;
+            var path = Path.Combine(_dir, r.FileName);
+            if (!File.Exists(path) || !Task.Run(() => MatchesAsync(path, r)).GetAwaiter().GetResult()) return null;
+            return TryWrite(_triedFile, r.Version.ToString()) ? path : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
+    private bool Tried(Version v)
+    {
+        try { return File.Exists(_triedFile) && File.ReadAllText(_triedFile) == v.ToString(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
+    }
+
+    private static bool TryWrite(string path, string text)
+    {
+        try { File.WriteAllText(path, text); return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>更新を始められなかったときの知らせ（ダウンロードしたファイルは残り、次はすぐ始められる）。</summary>
