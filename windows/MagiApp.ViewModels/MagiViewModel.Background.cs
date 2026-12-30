@@ -90,7 +90,7 @@ public sealed partial class MagiViewModel
         if (!EnsureValidForRun(st0, sched0, "バックグラウンド最適化")) return;
         CancelWishTrial();   // [S5 §8] 背景実行は BeginBoardJob を通らない
         CancelRelaxTrial();
-        CancelRestCapTrial();
+        CancelDayTrials();
         CancelFixSearch();
         PushUndo();
         OptimizationRepository.Clear();

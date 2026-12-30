@@ -718,7 +718,7 @@ public sealed partial class MagiViewModel
     {
         CancelWishTrial();
         CancelRelaxTrial();
-        CancelRestCapTrial();
+        CancelDayTrials();
         _job?.Cancel();
         _checkCts?.Cancel();
         _fixCts?.Cancel();

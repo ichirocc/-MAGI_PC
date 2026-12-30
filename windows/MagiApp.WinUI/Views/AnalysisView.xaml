@@ -71,6 +71,14 @@
                 <Button x:Name="RestCapButton" Click="OnRestCapClick" HorizontalAlignment="Stretch" MinHeight="48" Style="{StaticResource MagiOutlinedButtonStyle}" />
                 <TextBlock x:Name="RestCapFooter" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
             </StackPanel>
+
+            <!-- 人手がちょうどの日とシフトを 1 か所ずつ 1 人減らして試す（Kotlin原本 NeedTrialCard）。設定は変えず、直すときは必要人数の画面へ送る。 -->
+            <StackPanel x:Name="NeedTrialSection" Style="{StaticResource MagiCardStackStyle}">
+                <TextBlock x:Name="NeedTrialTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" TextWrapping="Wrap" />
+                <StackPanel x:Name="NeedTrialList" Spacing="8" />
+                <Button x:Name="NeedTrialButton" Click="OnNeedTrialClick" HorizontalAlignment="Stretch" MinHeight="48" Style="{StaticResource MagiOutlinedButtonStyle}" />
+                <TextBlock x:Name="NeedTrialFooter" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
+            </StackPanel>
             </StackPanel>
         </controls:ResponsiveColumns>
 
