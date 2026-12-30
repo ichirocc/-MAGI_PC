@@ -183,7 +183,7 @@
 （回数固定が却下した候補の**計測できた下限**と対象・3.326.0。3.727.170 から上限 0 の日の救済が断った手も数える）,
 `fixDoneKey`／`fixFailedKey`／`fixCancelledKey`／`fixEmptyRepeatKey`／`fixTimedOut`（直し方の探索の終わり方。鍵は `FixFocus.key`）,
 `fixTiers`・`fixOutcome`・`appliedFix`・`chainPreview`（案の段・当てた結果・当てる前の一覧）, `topFixResolved`・`fixResolvedUnion`（案が解消する必須違反）,
-`sameResult`・`stopSummary`・`boundSummary`・`hardCauses`・`hardWishConflict`（どう終わったか・下限・必須違反の原因）,
+`sameResult`・`stopSummary`・`boundSummary`・`hardCauses`・`wishAdvice`（相談する希望の例）・`hardWishConflict`（どう終わったか・下限・必須違反の原因）,
 `preRunCheck`・`preRunRepeatHint`（作る前の確認）, `alternativesWorse`・`alternativeLines`（他の案のカード）,
 `agentAuto`・`agentRunning`・`agentRecord`・`agentCue`（作成のあとの代行）
 

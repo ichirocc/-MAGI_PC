@@ -136,8 +136,10 @@ public static partial class V6FinalPort
         var startMs = NowMs();
 
         var baseProblem = ScheduleUtil.CachedProblem(state, quantitativeRangeEval);
-        // [#41] 手動固定セルは入口で固定の値に合わせる（画面の編集で常に揃っているので通常は同じ盤面）。
-        var normInput = baseProblem.WithManualPins(ScheduleUtil.NormalizeSchedule(sched, baseProblem));
+        // 手動固定と希望は入口で合わせる（希望は人員不足が残っても反映する。外すかは利用者が選ぶ）。
+        var rawInput = ScheduleUtil.NormalizeSchedule(sched, baseProblem);
+        var normInput = baseProblem.WithPinsAndWishes(rawInput);
+        var wishesPlaced = Enumerable.Range(0, baseProblem.S).Sum(i => Enumerable.Range(0, baseProblem.T).Count(j => !baseProblem.Pinned(i, j) && normInput[i][j] != rawInput[i][j]));
         // [3.507.0] 番兵の基準は「個人上限 0 のセルを外した入力」。上限 0 のセルは最適化器が置かない（MayPlace）ので、
         //   生の入力（上限超過 45 のまま）と比べると、外した代償のぶん結果が「悪化」に見えて入力へ戻ってしまう。
         var (cappedInput, cappedCount) = V6NativeOptimizer.ClearCappedCells(state, normInput, quantitativeRangeEval);
@@ -155,9 +157,9 @@ public static partial class V6FinalPort
                 }
             capZero = new CapZeroNotice(cappedCount, UnifiedViolationChecker.Check(state, normInput, quantitativeRangeEval).Hard, inputReport.Hard, aptZero, dayCap);
         }
-        IReadOnlyList<MirrorLog> cappedLog = capZero is not null
-            ? new[] { new MirrorLog(tag: "CapZero", message: capZero.LogLine()) }
-            : Array.Empty<MirrorLog>();
+        var cappedLog = new List<MirrorLog>();
+        if (wishesPlaced > 0) cappedLog.Add(new MirrorLog(tag: "希望の反映", message: $"まだ反映されていない希望 {wishesPlaced}件 を入れてから作成（人員不足が残っても希望は外さない）"));
+        if (capZero is not null) cappedLog.Add(new MirrorLog(tag: "CapZero", message: capZero.LogLine()));
 
         var label = RunLabel(requestedAlgorithm, seconds);
         var plan = GetOptimizationPlan(seconds);

@@ -13,6 +13,11 @@ public static class HardCauseText
     /// <summary>札で最初に出す組の数。残りは「すべて表示」。</summary>
     public const int Preview = 3;
 
+    public const string WishAdviceTitle = "相談する希望の例";
+    public const string WishAdviceNone = "希望を外しても、必須違反は減りません。必要人数・手動固定・担当できるシフトなど、希望のほかの設定が関わっています。";
+    public const string WishAdvicePartial = "時間内に分かった所までです。相談する件数を増やすと、さらに減ることがあります。";
+    public const string WishAdviceNote = "外す件数ごとに、必須違反がいちばん減る組を 1 つずつ出しています。同じだけ減る別の組もあり得ます。要調整の違反は増えることがあります。希望は自動では外しません。";
+
     /// <summary>名前・記号・日付・禁止の並び（行の記号列）の引き方。</summary>
     public sealed record Names(Func<int, string> Staff, Func<int, string> Shift, Func<int, string> Day, Func<int, string> Seq);
 
@@ -39,6 +44,23 @@ public static class HardCauseText
     {
         /// <summary>1 種類＝1 行の文。</summary>
         public IReadOnlyList<string> Lines => Groups.Select(g => $"{g.Label}: {string.Join(" ・ ", g.Items.Select(x => x.Text))}").Concat(Note is null ? Array.Empty<string>() : new[] { Note }).ToList();
+    }
+
+    /// <summary>札の「相談する希望」の 1 段。Text は「1件を外すと、必須違反は 4件→2件」。</summary>
+    public sealed record WishStep(string Text, IReadOnlyList<Item> Items);
+    public sealed record WishAdvice(string Lead, IReadOnlyList<WishStep> Steps);
+
+    /// <summary>段が今の 1 つだけ（希望を外しても減らない）で、証明も無ければ null。</summary>
+    public static WishAdvice? Advice(HardCauses.WishLadder ladder, Names t)
+    {
+        int now = ladder.Rungs[0].Hard, end = ladder.Rungs[^1].Hard;
+        var steps = ladder.Rungs.Skip(1).Select(r => new WishStep(
+            $"{r.Wishes.Count}件を外すと、必須違反は {now}件→{r.Hard}件" + (r.CapDays > 0 ? "（必要人数が 0人 の日にも置く）" : ""),
+            r.Wishes.OrderBy(x => x.Day).ThenBy(x => x.Staff).Select(x => new Item(Cell(t, x), x)).ToList())).ToList();
+        if (steps.Count == 0) return ladder.Complete && now > 0 ? new WishAdvice(WishAdviceNone, steps) : null;
+        return ladder.Complete && end > 0
+            ? new WishAdvice($"希望をどう外しても、必須違反は {end}件 残ります。{WishAdviceNote}", steps)
+            : new WishAdvice((ladder.Complete ? "" : WishAdvicePartial) + WishAdviceNote, steps);
     }
 
     /// <summary>画面用。必要人数を含む組は、その件数がいちばん多い日（同数なら後の日）を見出しにし、ほかの日の必要人数は

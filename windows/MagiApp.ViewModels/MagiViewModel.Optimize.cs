@@ -540,13 +540,14 @@ public sealed partial class MagiViewModel
         }
     }
 
-    /// <summary>作り直しの採否の比べる基準: 個人上限 0 のセルを外した盤面の採点（外すセルが無ければ null）。日の上限 0 のセルを残すほうが必須が少なければそちら（<see cref="V6NativeOptimizer.DayCapKeptBaseline"/>＝エンジンの最終番兵と同じ、Android 3.727.130）。</summary>
+    /// <summary>作り直しの採否の比べる基準: まだ反映されていない希望を入れ、個人上限 0 のセルを外した盤面の採点（変えるセルが無ければ null）。日の上限 0 のセルを残すほうが必須が少なければそちら（<see cref="V6NativeOptimizer.DayCapKeptBaseline"/>＝エンジンの最終番兵と同じ、Android 3.727.130）。</summary>
     private static ViolationReport? CapZeroClearedReport(MagiState st, int[][] board)
     {
-        var (cleared, count) = V6NativeOptimizer.ClearCappedCells(st, board);
-        if (count == 0) return null;
+        var start = ScheduleUtil.CachedProblem(st).WithPinsAndWishes(board);
+        var (cleared, count) = V6NativeOptimizer.ClearCappedCells(st, start);
+        if (count == 0 && ReferenceEquals(start, board)) return null;
         var report = UnifiedViolationChecker.Check(st, cleared);
-        return V6NativeOptimizer.DayCapKeptBaseline(st, board, report)?.Report ?? report;
+        return V6NativeOptimizer.DayCapKeptBaseline(st, start, report)?.Report ?? report;
     }
 
     /// <summary>[テスト可視性のための追加] 直近の <see cref="RunSoftPolish"/> 呼出しが背後で走らせる Task。</summary>

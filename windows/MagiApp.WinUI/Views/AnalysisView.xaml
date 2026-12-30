@@ -33,6 +33,8 @@
                         <TextBlock x:Name="HardCauseLead" Style="{StaticResource MagiBodyMediumTextStyle}" TextWrapping="Wrap" Opacity="0.8" />
                         <StackPanel x:Name="HardCauseList" Spacing="8" />
                         <Button x:Name="HardCauseMoreButton" MinHeight="48" FontSize="14" Click="OnHardCauseMoreClick" />
+                        <StackPanel x:Name="WishAdvicePanel" Spacing="6" />
+                        <Button x:Name="WishAdviceMoreButton" MinHeight="48" FontSize="14" Click="OnWishAdviceMoreClick" />
                     </StackPanel>
                 </StackPanel>
 

@@ -614,11 +614,11 @@ public sealed partial class MagiViewModel
     private sealed record UiBefore(bool HasResult, bool EngineRan, bool RanBeforeEdit, bool RelaxedBoard, ChangeSummary? RunSummary, string? RunDelta,
         IReadOnlyList<FixSuggestion> FixSuggestions, FixTierView? FixTiers, bool FixSearched, string FixFocusName, string FixDoneKey, string FixFailedKey,
         IReadOnlyList<string> StalledHardFamilies, V6FinalPort.StopSummary? StopSummary, AgentRecord? AgentRecord, string? PreDraftNotice, bool KeptPrevious,
-        V6FinalPort.BoundSummary? BoundSummary, IReadOnlyList<HardCauseText.Block> HardCauses);
+        V6FinalPort.BoundSummary? BoundSummary, IReadOnlyList<HardCauseText.Block> HardCauses, HardCauseText.WishAdvice? WishAdvice);
 
     private UiBefore KeepUi() => new(Ui.HasResult, Ui.EngineRan, Ui.RanBeforeEdit, Ui.RelaxedBoard, Ui.RunSummary, Ui.RunDelta,
         Ui.FixSuggestions, Ui.FixTiers, Ui.FixSearched, Ui.FixFocusName, Ui.FixDoneKey, Ui.FixFailedKey,
-        Ui.StalledHardFamilies, Ui.StopSummary, Ui.AgentRecord, Ui.PreDraftNotice, Ui.KeptPrevious, Ui.BoundSummary, Ui.HardCauses);
+        Ui.StalledHardFamilies, Ui.StopSummary, Ui.AgentRecord, Ui.PreDraftNotice, Ui.KeptPrevious, Ui.BoundSummary, Ui.HardCauses, Ui.WishAdvice);
 
     /// <summary>[Android 3.592.0] CSV取込・下書きづくりの中止や失敗のとき、PushUndo 直後の状態（st/sched）へ戻す。PushUndo が積んだ段も外し、消えたやり直しの段と画面の表示 <paramref name="ui0"/> を戻す。
     /// 置き換え前の勤務表のカードは、控え（<see cref="_preDraft"/>）が残っているときだけ（取込は、入れ終えてから控えを捨てる）。</summary>
@@ -642,7 +642,7 @@ public sealed partial class MagiViewModel
         Ui.CanRedo = _redoStack.Count > 0;
         Ui.HasResult = ui0.HasResult; Ui.EngineRan = ui0.EngineRan; Ui.RanBeforeEdit = ui0.RanBeforeEdit; Ui.RelaxedBoard = ui0.RelaxedBoard; Ui.KeptPrevious = ui0.KeptPrevious;
         Ui.RunSummary = ui0.RunSummary; Ui.RunDelta = ui0.RunDelta; Ui.StopSummary = ui0.StopSummary; Ui.StalledHardFamilies = ui0.StalledHardFamilies;
-        Ui.BoundSummary = ui0.BoundSummary; Ui.HardCauses = ui0.HardCauses;   // StopSummary を入れると消えるので後
+        Ui.BoundSummary = ui0.BoundSummary; Ui.HardCauses = ui0.HardCauses; Ui.WishAdvice = ui0.WishAdvice;   // StopSummary を入れると消えるので後
         Ui.FixSuggestions = ui0.FixSuggestions; Ui.FixTiers = ui0.FixTiers; Ui.FixSearched = ui0.FixSearched;
         Ui.FixFocusName = ui0.FixFocusName; Ui.FixDoneKey = ui0.FixDoneKey; Ui.FixFailedKey = ui0.FixFailedKey;
         Ui.AgentRecord = ui0.AgentRecord; Ui.PreDraftNotice = _preDraft is null ? null : ui0.PreDraftNotice;
