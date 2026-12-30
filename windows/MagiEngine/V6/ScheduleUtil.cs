@@ -160,6 +160,22 @@ public static class ScheduleUtil
         return outS;
     }
 
+    /// <summary>作成の入口の盤面: 手動固定を合わせ、まだ反映されていない希望（WishFixed）を希望どおりにした写し。変えるセルが無ければ同じ参照を返す。
+    /// 規則 A（<see cref="WishMoveAllowed"/>）は入力の値を残すことを許すので、入力を先に希望どおりにしておかないと、人員不足を減らすために足した希望が外れる。</summary>
+    public static int[][] WithPinsAndWishes(this Problem p, int[][] s)
+    {
+        var b = p.WithManualPins(s);
+        var outS = b;
+        for (var i = 0; i < Math.Min(p.S, b.Length); i++)
+            for (var j = 0; j < Math.Min(p.T, b[i].Length); j++)
+            {
+                if (p.Pinned(i, j) || !p.WishFixed(i, j) || b[i][j] == p.Wish[i][j]) continue;
+                if (ReferenceEquals(outS, b)) outS = b.Select(r => (int[])r.Clone()).ToArray();
+                outS[i][j] = p.Wish[i][j];
+            }
+        return outS;
+    }
+
     /// <summary>[3.507.0] 最適化器が (i,k) を置いてよいか＝担当可かつ個人上限 0 でない（休は除外しない）。評価・表示は CanDo。</summary>
     public static bool MayPlace(this Problem p, int staffI, int shiftK)
     {

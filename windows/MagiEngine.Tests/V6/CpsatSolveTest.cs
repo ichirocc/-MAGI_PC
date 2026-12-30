@@ -88,6 +88,18 @@ public class CpsatSolveTest : IDisposable
         Assert.Equal(used.Count, used.Distinct().Count());   // 核どうしは互いに素
     }
 
+    /// <summary>期待値は Android の <c>HardExplainer::wishLadder</c> と、別に書いた求解（全段 OPTIMAL）が出した最少。</summary>
+    [Fact]
+    public void WishLadderFindsTheFewestHardForEachNumberOfWishes()
+    {
+        var (st, p, b) = Load("blocked_covu_state");
+        var ladder = HardCauses.FindWishLadder(st, b, seconds: 60)!;
+        foreach (var r in ladder.Rungs) _out.WriteLine($"{r.Hard} caps={r.CapDays}: {string.Join(" / ", r.Wishes)}");
+        Assert.True(ladder.Complete);
+        Assert.Equal(new[] { (4, 0), (2, 1), (1, 2), (0, 3) }, ladder.Rungs.Select(r => (r.Hard, r.Wishes.Count)));
+        Assert.All(ladder.Rungs.SelectMany(r => r.Wishes), w => Assert.Equal(p.Wish[w.Staff][w.Day], w.Shift));
+    }
+
     [Fact]
     public void WithoutTheNativeLibraryEverythingStepsAside()
     {
@@ -96,6 +108,7 @@ public class CpsatSolveTest : IDisposable
         Assert.False(CpsatBridge.Available);
         Assert.Null(CpsatResolve.Polish(st, p, b, b, UnifiedViolationChecker.Check(st, b), 10_000, 1, () => false));
         Assert.Null(HardCauses.Explain(p, b));
+        Assert.Null(HardCauses.FindWishLadder(st, b));
     }
 
     private Task<V6FinalPort.ActionResult> Run(MagiState st, int seconds, CancellationToken ct = default) =>

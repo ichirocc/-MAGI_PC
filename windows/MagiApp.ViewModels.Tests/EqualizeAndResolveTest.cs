@@ -109,8 +109,10 @@ public class EqualizeAndResolveTest : IDisposable
         await vm.LastHardCauseTask!;
         Assert.Contains("の必要人数を満たせない", vm.Ui.HardCauses[0].Title);
         Assert.Contains("必要人数: A 3人", vm.Ui.HardCauses[0].Lines);
+        Assert.Equal(HardCauseText.WishAdviceNone, vm.Ui.WishAdvice?.Lead);   // 希望が無い＝外しても減らない
 
         vm.Ui.StopSummary = null;
         Assert.Empty(vm.Ui.HardCauses);
+        Assert.Null(vm.Ui.WishAdvice);
     }
 }
