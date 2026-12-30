@@ -359,6 +359,8 @@ public class MagiViewModelPersistenceTest : IDisposable
     public void SaveNowLogsOnlyOnTheFailureAndRecoveryTransitionsNotOnSteadyState()
     {
         var vm = NewVm();
+        // 遅い書き込みの記録（「即時保存に…ms」）はディスクの込み具合で混じる＝数えない。
+        List<string> Lines() => vm.Ui.OpLog.Where(l => !l.Contains("即時保存に")).ToList();
         vm._hydrated = true;
         vm._state = MinimalState.Build();
         vm._currentSchedule = MinimalState.BuildSchedule();
@@ -372,24 +374,24 @@ public class MagiViewModelPersistenceTest : IDisposable
         vm.DataDir = blockerFile;
 
         vm.SaveNow(); // first failure -> transition true->false -> logs a warning
-        Assert.Single(vm.Ui.OpLog);
-        Assert.Contains("[W]", vm.Ui.OpLog[0]);
+        Assert.Single(Lines());
+        Assert.Contains("[W]", Lines()[0]);
         Assert.Contains("自動保存できませんでした", vm.Ui.Message);
         Assert.True(vm.Ui.MessageIsError);
 
         vm.SaveNow(); // still failing -> ok stays false -> no additional log line (steady state)
-        Assert.Single(vm.Ui.OpLog);
+        Assert.Single(Lines());
 
         // Now point DataDir at a real, writable directory -> the next SaveNow succeeds -> recovery log.
         vm.DataDir = FreshTempDir();
         vm.SaveNow();
 
-        Assert.Equal(2, vm.Ui.OpLog.Count);
-        Assert.Contains("[I]", vm.Ui.OpLog[0]);
-        Assert.Contains("自動保存が復旧", vm.Ui.OpLog[0]);
+        Assert.Equal(2, Lines().Count);
+        Assert.Contains("[I]", Lines()[0]);
+        Assert.Contains("自動保存が復旧", Lines()[0]);
 
         vm.SaveNow(); // steady state again (ok stays true) -> no additional log line
-        Assert.Equal(2, vm.Ui.OpLog.Count);
+        Assert.Equal(2, Lines().Count);
     }
 
     /// <summary>[3.701.0 F-2] 保存が成功から失敗に変わった瞬間にダイアログを 1 回、失敗が続く自動保存では出し直さず、
