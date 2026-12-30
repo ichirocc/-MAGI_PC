@@ -45,6 +45,10 @@ internal sealed class CpsatModel
         public bool AllowDayCap { get; init; }
         /// <summary>救済の前の盤面（S*T）。違う値で上限 0 のセルへ置いた数は <see cref="CapPlaced"/>、違う値のセルの数は <see cref="Moved"/>。</summary>
         public int[]? CapBase { get; init; }
+        /// <summary>全員がそろう日の規則 AllHandsRow の窓 AllHandsWin（0 始まり）だけ、不足を AllHandsMax 日までに縛る（<see cref="CpsatSolver.AllHandsWeek"/> 用。-1 は縛らない）。</summary>
+        public int AllHandsRow { get; init; } = -1;
+        public int AllHandsWin { get; init; } = -1;
+        public int AllHandsMax { get; init; }
     }
 
     private const int HGroupViol = 11000, HCovU = 10000, HC3n = 9000, HC3w = 9000, HPref = 8000, HExtWish = 8000;
@@ -102,7 +106,7 @@ internal sealed class CpsatModel
         if (f.HasFlag(Fam.Fair)) AddFair(hint, opt);
         if (f.HasFlag(Fam.Gap)) AddGap();
         if (f.HasFlag(Fam.FreeDay)) AddFreeDay();
-        if (f.HasFlag(Fam.AllHands)) AddAllHands();
+        if (f.HasFlag(Fam.AllHands)) AddAllHands(opt);
         return this;
     }
 
@@ -301,10 +305,11 @@ internal sealed class CpsatModel
     }
 
     // 全員がそろう日（AllHandsRule）: 日 j がそろう y_j は各メンバーの出勤以下、不足 d ≥ 必要日数 − Σy_j。決まっているマスは畳む。
-    private void AddAllHands()
+    private void AddAllHands(Options opt)
     {
-        foreach (var c in _p.ConsAllHands)
+        for (var r = 0; r < _p.ConsAllHands.Count; r++)
         {
+            var c = _p.ConsAllHands[r];
             var m = _p.GroupMembers[c.GroupIdx];
             if (m.Length == 0) continue;
             for (var t = 0; t + 2 < c.Wins.Length; t += 3)
@@ -331,9 +336,16 @@ internal sealed class CpsatModel
                 }
                 var need = req - fixedOk;
                 if (need <= 0) continue;
-                if (ys.Terms.Count == 0) { AddSoft(need, _w.AllHands); continue; }
+                var bound = r == opt.AllHandsRow && t / 3 == opt.AllHandsWin;
+                if (ys.Terms.Count == 0)
+                {
+                    AddSoft(need, _w.AllHands);
+                    if (bound) Cp.Le(new Lin { Const = need }, opt.AllHandsMax);
+                    continue;
+                }
                 var d = Cp.NewInt(0, need);
                 Cp.Ge(d + ys, need);
+                if (bound) Cp.Le(d, opt.AllHandsMax);
                 AddSoft(d, _w.AllHands);
             }
         }

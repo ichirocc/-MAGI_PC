@@ -13,6 +13,7 @@ public class ScheduleWriteSitesTest
         "LoadAsyncCoreAsync", "MakeUi", "ImportCsvCoreAsync",            // 読込・CSV 取込・UiState の組み立て
         "RunV6FullOptimizeCoreAsync", "RunSoftPolishCoreAsync", "RunInBackgroundCoreAsync", "ApplyBgResult",   // 最適化の採用
         "GenerateSmartInitialCoreAsync", "ApplyAlternative", "ApplyWishes",   // 下書き・別案・希望の反映
+        "ReplaceBoard",                                                  // 全員がそろう日の試算で選んだ盤面（確認してから押した操作。必須違反が増える盤面は AllHandsTrial.TryGap が出さない）
         "ApplyGroupEqualize",   // グループ内の回数をそろえる（希望の反映と同じく押して上書き。EqualizeGroupCounts が裏で計算して呼ぶ）
         "EqualizeAndResolveCoreAsync",   // そろえたあと、回数を固定して組み直す（押した操作。違反の前後は結果の文が言う）
         "ApplyStructure", "ApplyStructureWithMessage",                   // 条件タブ
