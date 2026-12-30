@@ -16,7 +16,7 @@ internal static class CpsatOffByDefault
 [CollectionDefinition(nameof(CpsatCollection), DisableParallelization = true)]
 public class CpsatCollection { }
 
-/// <summary>［そろえて組み直す］（<see cref="MagiViewModel.EqualizeAndResolve"/>）と必須違反の原因の札（C# のみ＝Kotlin の画面モデルにはホストのテストが無い）。</summary>
+/// <summary>［グループ内の回数をそろえる］（<see cref="MagiViewModel.EqualizeAndResolve"/>）と必須違反の原因の札（C# のみ＝Kotlin の画面モデルにはホストのテストが無い）。</summary>
 [Collection(nameof(CpsatCollection))]
 public class EqualizeAndResolveTest : IDisposable
 {
@@ -46,8 +46,8 @@ public class EqualizeAndResolveTest : IDisposable
         Assert.Equal(CellSheetLogic.GroupEqualizeResolving, vm.Ui.Message);
         await vm.LastEqualizeResolveTask!;
 
-        Assert.StartsWith("回数をそろえて組み直しました: 入れ替え 4件", vm.Ui.Message);
-        Assert.Equal(new[] { 4, 4 }, vm._currentSchedule!.Select(r => r.Count(k => k == 1)));
+        Assert.StartsWith("回数をそろえて組み直しました: グループ内の回数のばらつき ", vm.Ui.Message);
+        Assert.Single(vm._currentSchedule!.Select(r => r.Count(k => k == 1)).Distinct());   // 2 人の回数が同じ
         Assert.False(vm.Ui.Running || vm.Ui.Equalizing);
         Assert.True(vm.Ui.EngineRan);
         Assert.Null(vm.Ui.StopSummary);   // 前の作成の説明は残さない

@@ -177,7 +177,7 @@ public sealed partial class MagiViewModel
     internal Task? LastEqualizeResolveTask { get; private set; }
 
     /// <summary>
-    /// ［そろえて組み直す］そろえたあと選んだシフトの各人の回数を固定して CP-SAT で解き直す（<see cref="GroupCountEqualizer.ResolveKeepingCounts"/>、Kotlin <c>equalizeAndResolve</c>）。
+    /// ［グループ内の回数をそろえる］を CP-SAT で行う（<see cref="GroupCountEqualizer.EvenWithCpsat"/>、Kotlin <c>equalizeAndResolve</c>）。
     /// 停止は <see cref="Stop"/> で、止めたらそろえる前の盤面へ戻す。対象なし・変化なし・停止・失敗は元に戻すの段を残さない。
     /// </summary>
     public void EqualizeAndResolve(IReadOnlySet<int>? shifts = null)
@@ -197,7 +197,7 @@ public sealed partial class MagiViewModel
         Ui.Message = CellSheetLogic.GroupEqualizeResolving;
         var startMs = NowMs();
         var boardToken = BeginBoardJob(EqualizeResolveJob, engineRun: true);
-        LogOp("I", $"回数をそろえて組み直す 開始（{which}・ブースト・そろえたあとの組み直しは最大{(int)CellSheetLogic.GroupEqualizeResolveSec}秒）");
+        LogOp("I", $"回数をそろえて組み直す 開始（{which}・最大{(int)CellSheetLogic.GroupEqualizeResolveSec}秒）");
         var cts = new CancellationTokenSource();
         _job = cts;
         LastEqualizeResolveTask = EqualizeAndResolveCoreAsync(st0, sched0, result0, ui0, shifts, which, boardToken, cts.Token);
@@ -225,56 +225,43 @@ public sealed partial class MagiViewModel
         var terminalLogged = false;
         try
         {
-            var eq = await Task.Run(() => GroupCountEqualizer.Apply(st0, sched0.Copy2D(), shifts, boost: true, shouldStop: () => ct.IsCancellationRequested), ct);
-            ct.ThrowIfCancellationRequested();
-            if (eq.NoTarget)
-            {
-                await GiveBack(CellSheetLogic.GroupEqualizeUnchangedText(noTarget: true, resolved: false));
-                LogOp("I", $"回数をそろえて組み直す 完了（{which}）: そろえる対象なし（組み直しなし）");
-                terminalLogged = true;
-                return;
-            }
             var threads = Math.Clamp(Environment.ProcessorCount - 1, 1, 7);
-            var res = await Task.Run(() => GroupCountEqualizer.ResolveKeepingCounts(st0, eq.Schedule, shifts, EqualizeResolveSec, threads, shouldStop: () => ct.IsCancellationRequested), ct);
+            var res = await Task.Run(() => GroupCountEqualizer.EvenWithCpsat(st0, sched0.Copy2D(), shifts, EqualizeResolveSec, threads, shouldStop: () => ct.IsCancellationRequested), ct);
             ct.ThrowIfCancellationRequested();
-            var finalSched = (res?.Board ?? eq.Schedule).Copy2D();
-            // 固定する回数が無くて走らせなかった（Ran=false）ときは「組み直しました」と言わない。
-            var ranResolve = res?.Ran == true;
-            var unfixed = ranResolve ? res!.UnfixedStaff : 0;
-            var unfixedLog = unfixed > 0 ? $"・空きマスで回数を固定しない {unfixed}人" : "";
-            var before0 = ScheduleUtil.NormalizeSchedule(sched0, ScheduleUtil.CachedProblem(st0));
-            // 何も変わらなかったら当てない＝「組み直しました X→X」と空の元に戻す段を残さない。
-            if (Enumerable.Range(0, before0.Length).All(i => finalSched[i].AsSpan().SequenceEqual(before0[i])))
+            if (res is null)
             {
-                await GiveBack(CellSheetLogic.GroupEqualizeUnchangedText(noTarget: false, resolved: ranResolve, unfixedStaff: unfixed));
-                LogOp("I", $"回数をそろえて組み直す 完了（{which}）: 変化なし（" +
-                    (res is null ? "CP-SAT が使えない" : !res.Ran ? "固定する回数が無いため組み直しなし" : $"採った部分 {res.Accepted}・{res.WallMs / 1000}秒{unfixedLog}") + "）");
+                await GiveBack(CellSheetLogic.GroupEqualizeResolveFailed, isError: true);
+                LogOp("W", "回数をそろえて組み直す 失敗: CP-SAT が使えない");
                 terminalLogged = true;
                 return;
             }
-            // 結果の文の違反の前後の「前」は押す前の勤務表（そろえた直後にすると、そろえる段で増えた分が消える）。
-            var (beforeReport, finalReport) = await Task.Run(() => (UnifiedViolationChecker.Check(st0, before0), UnifiedViolationChecker.Check(st0, finalSched)), ct);
+            var before0 = ScheduleUtil.NormalizeSchedule(sched0, ScheduleUtil.CachedProblem(st0));
+            // 対象なし・変化なしは当てない＝空の元に戻す段を残さない。
+            if (res.NoTarget || Enumerable.Range(0, before0.Length).All(i => res.Board[i].AsSpan().SequenceEqual(before0[i])))
+            {
+                await GiveBack(res.NoTarget ? CellSheetLogic.GroupEqualizeNoTarget : CellSheetLogic.GroupEqualizeResolveUnchanged);
+                LogOp("I", $"回数をそろえて組み直す 完了（{which}）: " + (res.NoTarget ? "そろえる対象なし" : $"変化なし（採った部分 {res.Accepted}・{res.WallMs / 1000}秒）"));
+                terminalLogged = true;
+                return;
+            }
+            var finalSched = res.Board.Copy2D();
             static int EmptyCells(int[][] b) => b.Sum(r => r.Count(v => v < 0));
             _currentSchedule = finalSched;
             _resultSchedule = finalSched;
             _state = st0.WithSchedule(finalSched);
             AutoSave();
-            // 組み直しを走らせなかった回は、そろえるだけと同じ＝自動作成の印を付けない。
-            await PushReportAsync(_state ?? st0, finalSched, finalReport, runLabel: ranResolve ? "回数をそろえて組み直す" : null, transform: ui =>
+            await PushReportAsync(_state ?? st0, finalSched, res.After, runLabel: "回数をそろえて組み直す", transform: ui =>
             {
                 ui.MessageIsError = false;
                 ui.HasResult = true;
                 ui.RelaxedBoard = false;
-                ui.RanBeforeEdit = !ranResolve && (ui.EngineRan || ui.RanBeforeEdit);
-                ui.EngineRan = ranResolve;
+                ui.RanBeforeEdit = false;
+                ui.EngineRan = true;
                 ui.KeptPrevious = false;
-                ui.Message = res is { Ran: false } ? CellSheetLogic.GroupEqualizeSkippedResolveText(eq.Swaps)
-                    : CellSheetLogic.GroupEqualizeResolveText(eq.Swaps, beforeReport, finalReport, res is not null, unfixed, EmptyCells(before0) - EmptyCells(finalSched));
+                ui.Message = CellSheetLogic.GroupEqualizeResolveText(res.SpreadBefore, res.SpreadAfter, res.Before, res.After, EmptyCells(before0) - EmptyCells(finalSched));
             }, ct: ct);
-            LogOp("I", $"回数をそろえて組み直す 完了（{which}）: 入れ替え {eq.Swaps}件（グループ内の偏り {eq.SpreadBefore}→{eq.SpreadAfter}）・押す前の合計 {beforeReport.Total}・" +
-                (res is null ? "CP-SAT が使えないため組み直しなし" : !res.Ran ? "固定する回数が無いため組み直しなし"
-                    : $"組み直し 合計 {res.Before.Total}→{res.After.Total}・重み {(int)res.Before.WeightedScore}→{(int)res.After.WeightedScore}（採った部分 {res.Accepted}・{res.WallMs / 1000}秒）{unfixedLog}") +
-                $" 必須={finalReport.Hard}");
+            LogOp("I", $"回数をそろえて組み直す 完了（{which}）: グループ内の回数のばらつき {res.SpreadBefore}→{res.SpreadAfter}・合計 {res.Before.Total}→{res.After.Total}・" +
+                $"重み {(int)res.Before.WeightedScore}→{(int)res.After.WeightedScore}（採った部分 {res.Accepted}・{res.WallMs / 1000}秒） 必須={res.After.Hard}");
             terminalLogged = true;
         }
         catch (OperationCanceledException)

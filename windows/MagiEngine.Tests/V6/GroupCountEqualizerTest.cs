@@ -373,18 +373,33 @@ public class GroupCountEqualizerTest
         Assert.Equal(b.Select(r => r.ToList()), res.Schedule.Select(r => r.ToList()));
     }
 
-    /// <summary>固定する回数が 1 件も無ければ組み直さず開始の盤面を返す（CP-SAT を呼ばない＝使えない環境でも null にならない）。</summary>
+    /// <summary>そろえる対象なしは CP-SAT を呼ばずに開始の盤面を返す（使えない環境でも null にならない）。</summary>
     [Fact]
-    public void resolveWithNothingToFixReturnsTheStartBoard()
+    public void evenWithNothingToEvenReturnsTheStartBoard()
     {
         var st = State(new List<IReadOnlyList<int>> { Enumerable.Repeat(1, 14).ToList(), Enumerable.Range(0, 14).Select(j => j % 2 == 0 ? 1 : 0).ToList(), Enumerable.Repeat(0, 14).ToList(), Enumerable.Repeat(2, 14).ToList() });
         var b = st.Schedule.Select(r => r.ToArray()).ToArray();
-        Assert.All(GroupCountEqualizer.FixedCounts(new Problem(st), b, new HashSet<int>()), v => Assert.True(v < 0));
-        var r = GroupCountEqualizer.ResolveKeepingCounts(st, b, new HashSet<int>(), 1.0, 1);
-        Assert.NotNull(r);
-        Assert.Equal(b, r!.Board);
+        var r = GroupCountEqualizer.EvenWithCpsat(st, b, new HashSet<int>(), 1.0, 1)!;
+        Assert.True(r.NoTarget);
+        Assert.Equal(b, r.Board);
         Assert.Equal(0L, r.Accepted);
-        Assert.False(r.Ran);
+    }
+
+    /// <summary>採否の番兵: 必須・偏り・範囲の外れのどれか 1 つでも増えたら採らない（必須が減るなら偏りは増えてよい）。要調整は増えてよい。</summary>
+    [Fact]
+    public void evenAdoptableRejectsWorseHardSpreadOrRange()
+    {
+        var sched = new List<IReadOnlyList<int>> { Enumerable.Range(0, 14).Select(j => j % 2 == 0 ? 1 : 0).ToList(), Enumerable.Repeat(0, 14).ToList(), Enumerable.Repeat(0, 14).ToList(), Enumerable.Repeat(2, 14).ToList() };
+        var st = State(sched, new Dictionary<string, MagiEngine.Model.Range> { ["0,0"] = new("7", "7") });
+        var p = new Problem(st);
+        var b = sched.Select(r => r.ToArray()).ToArray();
+        var rep = UnifiedViolationChecker.Check(st, b) with { Hard = 3 };
+        bool Ok(int[][]? cand = null, ViolationReport? after = null, long spread = 4) => GroupCountEqualizer.EvenAdoptable(p, b, rep, 5, cand ?? b, after ?? rep, spread);
+        Assert.True(Ok()); Assert.True(Ok(after: rep with { WeightedScore = rep.WeightedScore + 5_000 }));
+        Assert.False(Ok(after: rep with { Hard = 4 }));
+        Assert.False(Ok(spread: 6)); Assert.True(Ok(spread: 6, after: rep with { Hard = 2 }));
+        var over = b.Copy2D(); over[0][1] = 2;   // 休が 7 を割る
+        Assert.False(Ok(over));
     }
 
     /// <summary>組み直しの採否の番兵: 個人の下限・上限からの外れ量が開始の盤面より増えた (職員,シフト) を数える。</summary>
@@ -406,24 +421,5 @@ public class GroupCountEqualizerTest
         Assert.Equal(0, GroupCountEqualizer.RangeOutGrown(p, e, With(e, (0, 0, 1))));
         Assert.Equal(0, GroupCountEqualizer.RangeOutGrown(p, e, With(e, (0, 0, 2))));
         Assert.Equal(2, GroupCountEqualizer.RangeOutGrown(p, e, With(e, (0, 0, 1), (0, 1, 1))));
-    }
-
-    /// <summary>空きマス（-1）のある人の回数は固定しない（CP-SAT はマスを必ず埋める＝固定すると解なし）。</summary>
-    [Fact]
-    public void staffWithBlankCellsAreNotFixed()
-    {
-        var full = new[] { Enumerable.Repeat(1, 14).ToList(), Enumerable.Range(0, 14).Select(j => j % 2 == 0 ? 1 : 0).ToList(), Enumerable.Repeat(0, 14).ToList(), Enumerable.Repeat(2, 14).ToList() };
-        IReadOnlyList<IReadOnlyList<int>> Blank(params int[] who) => full.Select((r, i) => (IReadOnlyList<int>)(who.Contains(i) ? r.Take(13).Append(-1).ToList() : r)).ToList();
-        var st = State(Blank(0, 1, 2));
-        var eq = GroupCountEqualizer.Apply(st, st.Schedule.Select(r => r.ToArray()).ToArray());
-        Assert.False(eq.NoTarget); Assert.True(eq.Swaps > 0);
-        var r = GroupCountEqualizer.ResolveKeepingCounts(st, eq.Schedule, null, 1.0, 1)!;
-        Assert.False(r.Ran);
-        Assert.Equal(eq.Schedule, r.Board);
-        var one = State(Blank(1));
-        var p1 = new Problem(one); var b1 = one.Schedule.Select(x => x.ToArray()).ToArray();
-        var fix = GroupCountEqualizer.FixedCounts(p1, b1, null);
-        for (var x = 0; x < K; x++) { Assert.Equal(-1, fix[K + x]); Assert.True(fix[x] >= 0 && fix[2 * K + x] >= 0); }
-        Assert.Equal(1, GroupCountEqualizer.UnfixedForEmpty(p1, b1, null));
     }
 }
