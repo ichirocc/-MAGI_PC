@@ -173,13 +173,14 @@ internal static class CpsatResolve
         UnifiedViolationChecker.BetterReport(candReport, report) && p.HoldsManualPins(cand) && p.KeepsWishPins(input, cand) &&
         p.KeepsExtBan(board, cand) && !V6SearchOperators.ExactPinRegression(p, board, cand);
 
-    /// <summary>止める合図か持ち時間まで解き直す。<paramref name="fixCounts"/>（S×K、-1 は固定しない）があれば回数を固定し、無ければ組と窓を解く。使えない環境・失敗は null。</summary>
-    internal static Outcome? Run(Problem p, int[][] start, double maxSeconds, int threads, long seed, Func<bool> shouldStop, int[]? fixCounts = null, Action? onWait = null)
+    /// <summary>止める合図か持ち時間まで解き直す。<paramref name="fixCounts"/>（S×K、-1 は固定しない）があれば回数を固定し、<paramref name="days"/> があればその日×全員を 1 回だけ、どちらも無ければ組と窓を解く。使えない環境・失敗は null。</summary>
+    internal static Outcome? Run(Problem p, int[][] start, double maxSeconds, int threads, long seed, Func<bool> shouldStop, int[]? fixCounts = null, (int Lo, int Hi)? days = null, Action? onWait = null)
     {
         if (maxSeconds <= 0.0 || !CpsatBridge.Available) return null;
         var flat = CpsatSolver.Flatten(start, p.T);
         var r = CpsatBridge.RunWaiting("magi-cpsat-resolve", () => fixCounts is not null
             ? CpsatSolver.Improve(p, flat, new CpsatSolver.ImproveOptions(maxSeconds, threads, seed, shouldStop) { FixCounts = fixCounts, KeepRangeOut = true })
+            : days is { } d ? CpsatSolver.SolveDays(p, flat, new CpsatSolver.ImproveOptions(maxSeconds, threads, seed, shouldStop), d.Lo, d.Hi)
             : CpsatSolver.PolishBoard(p, flat, new CpsatSolver.ImproveOptions(maxSeconds, threads, seed, shouldStop) { SubSeconds = 3.0, WideCohort = true }, CohortK, WindowPct), onWait);
         return r is null ? null : new Outcome(CpsatSolver.Unflatten(r.Board, p.S, p.T), r.Iters, r.Accepted, r.Optimal);
     }

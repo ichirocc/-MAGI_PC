@@ -114,8 +114,9 @@ public sealed partial class AnalysisView : UserControl, ITabView
             RenderFix(ui);
             RenderRestCap(ui);
             RenderNeedTrial(ui);
+            RenderWishConsult(ui);
         }
-        else foreach (var sec in new UIElement[] { TriageSection, LocationsSection, FixSection, RestCapSection, NeedTrialSection }) sec.Visibility = Visibility.Collapsed;
+        else foreach (var sec in new UIElement[] { TriageSection, LocationsSection, FixSection, RestCapSection, NeedTrialSection, WishConsultSection }) sec.Visibility = Visibility.Collapsed;
 
         var idle = ui.Loaded && !ui.Running;
         if (idle) RenderIssues(ui); else IssuesSection.Visibility = Visibility.Collapsed;
@@ -385,7 +386,7 @@ public sealed partial class AnalysisView : UserControl, ITabView
         if (NeedTrialText.Summary(v, ui.StartDate, ui.ShiftSymbols) is { } line) NeedTrialList.Children.Add(BodyText(line, dim: true));
     }
 
-    /// <summary>日ごとの試算の 1 行（休の上限・必要人数で共通）。</summary>
+    /// <summary>日ごとの試算の 1 行（休の上限・必要人数・相談する希望で共通）。</summary>
     private Border DayTrialRow(string head, string people, string editLabel, EditLanding to, string title)
     {
         var row = new StackPanel { Spacing = 4 };
@@ -398,6 +399,33 @@ public sealed partial class AnalysisView : UserControl, ITabView
             row.Children.Add(edit);
         }
         return new Border { Background = BrushOf("MagiSurfaceLowBrush"), CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"], Padding = new Thickness(14), Child = row };
+    }
+
+    /// <summary>「相談すると良くなる希望」（Kotlin <c>WishConsultCard</c>）。必須違反が残る間は「相談する希望の例」（<see cref="RenderWishAdvice"/>）が答えるので隠す。</summary>
+    private void RenderWishConsult(UiState ui)
+    {
+        var cells = ui.BestHard > 0L ? Array.Empty<WishConsult.Cell>() : _vm.WishConsultCells();
+        WishConsultSection.Visibility = cells.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (cells.Count == 0) return;
+        var v = _vm.WishConsultViewNow();
+        WishConsultTitle.Text = WishConsultText.Title;
+        WishConsultFooter.Text = WishConsultText.Footer;
+        WishConsultButton.Content = ui.WishConsultBusy ? RestCapText.Stop : v is null ? RestCapText.Start : RestCapText.Retry;
+        var days = cells.Select(c => c.Day).Distinct().Count();
+        if (!PanelCache.Refill(WishConsultList, v, ui.StartDate, ui.ShiftSymbols, ui.StaffNames, cells.Count, days)) return;
+        if (v is null) { WishConsultList.Children.Add(BodyText(WishConsultText.Intro(cells.Count, WishConsultText.Seconds(cells.Count, days, WishConsult.Threads)), dim: true)); return; }
+        if (v.Stale) { WishConsultList.Children.Add(BodyText(RestCapText.StaleText, dim: true)); return; }
+        if (v.Running) { WishConsultList.Children.Add(BodyText(WishConsultText.Progress(v), dim: true)); return; }   // 試している間は順位が入れ替わる＝終わってから出す
+        if (v.Failed) WishConsultList.Children.Add(BodyText(RestCapText.FailedText));
+        foreach (var g in WishConsultText.Groups(v.Rows).Take(WishConsultText.Show))
+            WishConsultList.Children.Add(DayTrialRow(WishConsultText.Head(g, ui.StartDate), WishConsultText.People(g, ui.StaffNames, ui.ShiftSymbols), WishConsultText.Edit,
+                new EditLanding(0, null, WishStaff: g.Best.Cell.Staff, Day: g.Day), WishConsultText.Title));
+        if (WishConsultText.Summary(v) is { } line) WishConsultList.Children.Add(BodyText(line, dim: true));
+    }
+
+    private void OnWishConsultClick(object sender, RoutedEventArgs e)
+    {
+        if (_vm.Ui.WishConsultBusy) _vm.CancelWishConsult(); else _vm.StartWishConsult();
     }
 
     private void OnNeedTrialClick(object sender, RoutedEventArgs e)
