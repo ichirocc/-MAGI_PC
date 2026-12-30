@@ -463,6 +463,29 @@ internal static class CpsatSolver
         return res;
     }
 
+    /// <summary>
+    /// lo〜hi 日（0 始まり、両端を含む）×全員だけを自由にして 1 回解く（C++ <c>solveDays</c>。希望を 1 件外したときの見込みの試算）。
+    /// 必須は start より増やさず、下限＝上限で固定した回数は目標から遠ざけない。採点で良くなったときだけ盤面を差し替える。
+    /// </summary>
+    internal static ImproveResult SolveDays(Problem p, int[] start, ImproveOptions io, int lo, int hi)
+    {
+        var res = new ImproveResult { Board = start };
+        if (start.Length != p.S * p.T) return res;
+        var sw = Stopwatch.StartNew();
+        var s0 = ScoreOf(p, start);
+        var force = (int[])start.Clone();
+        for (var i = 0; i < p.S; i++) for (var j = Math.Max(0, lo); j <= Math.Min(p.T - 1, hi); j++) force[i * p.T + j] = -1;
+        var (mn, mx) = PinWindow(p, start);
+        var o = new Options { Workers = Math.Max(1, io.Threads), RandomSeed = io.Seed, Stop = io.Stop, FairFixedRef = true, Force = force, CountMin = mn, CountMax = mx };
+        if (SolvePart(p, start, s0, o, io.MaxSeconds, () => io.MaxSeconds - sw.Elapsed.TotalSeconds) is not { } part) return res;
+        res.Iters = 1;
+        if (part.R.Status == CpSolverStatus.Optimal) res.Optimal = 1;
+        if (!CpRun.HasSolution(part.R)) return res;
+        var nb = part.M.BoardFrom(ValueOf(part.R));
+        if (ScoreOf(p, nb).Better(s0) && PinsKept(p, start, nb)) { res.Board = nb; res.Accepted = 1; }
+        return res;
+    }
+
     /// <summary>0..n-1 から k 個を選ぶ組を、辞書順にすべて。</summary>
     private static List<int[]> Combinations(int n, int k)
     {
