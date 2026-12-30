@@ -97,6 +97,14 @@
                 <Button x:Name="FreeFloorButton" Click="OnFreeFloorClick" HorizontalAlignment="Stretch" MinHeight="48" Style="{StaticResource MagiOutlinedButtonStyle}" />
                 <TextBlock x:Name="FreeFloorFooter" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
             </StackPanel>
+
+            <!-- 全員がそろう日がそろわない期間を 1 つずつそろえて試す（Kotlin原本 AllHandsCard）。勤務表は、行の釦を押して確かめたときだけ替わる。 -->
+            <StackPanel x:Name="AllHandsSection" Style="{StaticResource MagiCardStackStyle}">
+                <TextBlock x:Name="AllHandsTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" TextWrapping="Wrap" />
+                <StackPanel x:Name="AllHandsList" Spacing="8" />
+                <Button x:Name="AllHandsButton" Click="OnAllHandsClick" HorizontalAlignment="Stretch" MinHeight="48" Style="{StaticResource MagiOutlinedButtonStyle}" />
+                <TextBlock x:Name="AllHandsFooter" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
+            </StackPanel>
             </StackPanel>
         </controls:ResponsiveColumns>
 

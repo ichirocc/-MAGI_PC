@@ -452,18 +452,39 @@ public sealed partial class MagiViewModel
         Ui.MessageIsError = false;
         Ui.Message = $"他の案 {i + 1} を適用（違反数を再計算中…）";
         AutoSave();
+        RecheckReplaced(st, sch, $"他の案 {i + 1}");
+    }
+
+    /// <summary>盤面をまるごと差し替える（元に戻せる）。最適化中でないことは呼び出し側が確かめる。</summary>
+    internal void ReplaceBoard(MagiState st, int[][] sch, string label)
+    {
+        if (!PushUndo()) return;
+        _boardReplaceRev++;
+        _agentSeen.Add(BoardKey(sch) * 31 + StateKey(st));   // 選んだ盤面を代行が動かさない（そろえた日を崩す・「元に戻す」1 回で戻らない）
+        _currentSchedule = sch;
+        _resultSchedule = sch;
+        _state = st.WithSchedule(sch);
+        Ui.Schedule = sch.Select(row => (IReadOnlyList<int>)row.ToList()).ToList();
+        Ui.MessageIsError = false;
+        Ui.Message = $"{label} を適用（違反数を再計算中…）";
+        AutoSave();
+        RecheckReplaced(st, sch, label);
+    }
+
+    private void RecheckReplaced(MagiState st, int[][] sch, string label)
+    {
         // [Android 3.475.0] 再検査は _checkSeq と _checkCts に乗せる＝案1→案2 と続けて押したとき、先の案の報告で上書きしない（診断を待っている間も）。
         var seq = ++_checkSeq;
         _checkCts?.Cancel();
         var cts = new System.Threading.CancellationTokenSource();
         _checkCts = cts;
-        LastApplyAlternativeTask = ApplyAlternativeCoreAsync(i, sch, st, seq, cts.Token);
+        LastApplyAlternativeTask = RecheckReplacedCoreAsync(label, sch, st, seq, cts.Token);
     }
 
-    /// <summary>[テスト可視性のための追加] <see cref="ApplyAlternative"/> が起動する背景再チェック。</summary>
+    /// <summary>[テスト可視性のための追加] <see cref="ApplyAlternative"/> と <see cref="ReplaceBoard"/> が起動する背景再チェック。</summary>
     internal System.Threading.Tasks.Task? LastApplyAlternativeTask { get; private set; }
 
-    private async System.Threading.Tasks.Task ApplyAlternativeCoreAsync(int i, int[][] sch, MagiState fallbackSt, long seq, System.Threading.CancellationToken ct)
+    private async System.Threading.Tasks.Task RecheckReplacedCoreAsync(string label, int[][] sch, MagiState fallbackSt, long seq, System.Threading.CancellationToken ct)
     {
         // [3.392.0] 盤面は呼出元で既に差し替わっている。ここが例外で落ちると報告だけ届かず
         //   「盤面は変わったのに違反数は前の案のまま」になるので、必ず理由を残す。
@@ -479,16 +500,16 @@ public sealed partial class MagiViewModel
                 ui.RanBeforeEdit = false;
                 ui.RelaxedBoard = false;
                 ui.KeptPrevious = false;
-                ui.Message = $"他の案 {i + 1} を適用しました: {AnalysisTriage.ReportCountsText(rep.Breakdown)}";
+                ui.Message = $"{label} を適用しました: {AnalysisTriage.ReportCountsText(rep.Breakdown)}";
             }, ct: ct);
-            LogOp("I", $"他の案 {i + 1} を適用 必須={rep.Hard} 合計={rep.Total}");
+            LogOp("I", $"{label} を適用 必須={rep.Hard} 合計={rep.Total}");
         }
         catch (System.OperationCanceledException) { throw; }
         catch (System.Exception e)
         {
-            LogOp("W", $"他の案 {i + 1} の適用後の再チェックに失敗: {e.GetType().Name}（盤面は適用済み・違反数は古い可能性）");
+            LogOp("W", $"{label} の適用後の再チェックに失敗: {e.GetType().Name}（盤面は適用済み・違反数は古い可能性）");
             Ui.MessageIsError = true;
-            Ui.Message = $"他の案 {i + 1} を適用しました。違反数の再計算に失敗したため、表示の違反数は未確認です（{FailureWords.Of(e, FailureKind.Engine)}）。設定タブの「詳細設定」にある「問題がないか調べる」で数え直せます";
+            Ui.Message = $"{label} を適用しました。違反数の再計算に失敗したため、表示の違反数は未確認です（{FailureWords.Of(e, FailureKind.Engine)}）。設定タブの「詳細設定」にある「問題がないか調べる」で数え直せます";
         }
     }
 

@@ -116,8 +116,9 @@ public sealed partial class AnalysisView : UserControl, ITabView
             RenderNeedTrial(ui);
             RenderWishConsult(ui);
             RenderFreeFloor(ui);
+            RenderAllHands(ui);
         }
-        else foreach (var sec in new UIElement[] { TriageSection, LocationsSection, FixSection, RestCapSection, NeedTrialSection, WishConsultSection, FreeFloorSection }) sec.Visibility = Visibility.Collapsed;
+        else foreach (var sec in new UIElement[] { TriageSection, LocationsSection, FixSection, RestCapSection, NeedTrialSection, WishConsultSection, FreeFloorSection, AllHandsSection }) sec.Visibility = Visibility.Collapsed;
 
         var idle = ui.Loaded && !ui.Running;
         if (idle) RenderIssues(ui); else IssuesSection.Visibility = Visibility.Collapsed;
@@ -387,17 +388,53 @@ public sealed partial class AnalysisView : UserControl, ITabView
         if (NeedTrialText.Summary(v, ui.StartDate, ui.ShiftSymbols) is { } line) NeedTrialList.Children.Add(BodyText(line, dim: true));
     }
 
-    /// <summary>日ごとの試算の 1 行（休の上限・必要人数・相談する希望で共通）。</summary>
-    private Border DayTrialRow(string head, string people, string editLabel, EditLanding to, string title)
+    /// <summary>「全員がそろう日を増やすと」（Kotlin <c>AllHandsCard</c>）。CP-SAT が使えない・そろわない期間が無いときは節ごと隠す。</summary>
+    private void RenderAllHands(UiState ui)
+    {
+        var gaps = _vm.AllHandsGaps();
+        AllHandsSection.Visibility = gaps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (gaps.Count == 0) return;
+        var groups = _vm.AllHandsGroupNames();
+        var v = _vm.AllHandsViewNow();
+        AllHandsTitle.Text = AllHandsText.Title;
+        AllHandsFooter.Text = AllHandsText.Footer;
+        AllHandsButton.Content = ui.AllHandsBusy ? RestCapText.Stop : v is null ? RestCapText.Start : RestCapText.Retry;
+        var intro = AllHandsText.Intro(gaps, groups);
+        if (!PanelCache.Refill(AllHandsList, v, ui.StartDate, intro)) return;
+        if (v is null) { AllHandsList.Children.Add(BodyText(intro, dim: true)); return; }
+        if (v.Stale) { AllHandsList.Children.Add(BodyText(RestCapText.StaleText, dim: true)); return; }
+        if (v.Running) AllHandsList.Children.Add(BodyText(AllHandsText.Progress(v), dim: true));
+        if (v.Failed) AllHandsList.Children.Add(BodyText(RestCapText.FailedText));
+        var named = gaps.Select(g => g.Group).Distinct().Count() > 1;
+        var start = ui.StartDate;
+        foreach (var r in v.Rows.Where(r => r.Fix is not null))
+            AllHandsList.Children.Add(DayTrialRow(AllHandsText.RowHead(r, start, groups, named), AllHandsText.RowDetail(r.Fix!, LabelOf), AllHandsText.Apply, async () =>
+            {
+                if (await ConfirmAsync(AllHandsText.ConfirmTitle(r, start), AllHandsText.ConfirmText(r, start, groups), AllHandsText.Apply, "やめる"))
+                    _vm.ApplyAllHands(r);
+            }));
+        if (AllHandsText.Summary(v, start) is { } line) AllHandsList.Children.Add(BodyText(line, dim: true));
+    }
+
+    private void OnAllHandsClick(object sender, RoutedEventArgs e)
+    {
+        if (_vm.Ui.AllHandsBusy) _vm.CancelAllHandsTrial(); else _vm.StartAllHandsTrial();
+    }
+
+    private Border DayTrialRow(string head, string people, string editLabel, EditLanding to, string title) =>
+        DayTrialRow(head, people, editLabel, _goLanding is { } go ? () => go(to, title) : null);
+
+    /// <summary>日ごとの試算の 1 行（休の上限・必要人数・相談する希望・全員がそろう日で共通）。</summary>
+    private Border DayTrialRow(string head, string people, string buttonLabel, Action? onClick)
     {
         var row = new StackPanel { Spacing = 4 };
         row.Children.Add(BodyText(head, semiBold: true));
         row.Children.Add(BodyText(people));
-        if (_goLanding is { } go)
+        if (onClick is not null)
         {
-            var edit = new Button { Content = editLabel, MinHeight = 48, HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)Application.Current.Resources["MagiOutlinedButtonStyle"] };
-            edit.Click += (_, _) => go(to, title);
-            row.Children.Add(edit);
+            var button = new Button { Content = buttonLabel, MinHeight = 48, HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)Application.Current.Resources["MagiOutlinedButtonStyle"] };
+            button.Click += (_, _) => onClick();
+            row.Children.Add(button);
         }
         return new Border { Background = BrushOf("MagiSurfaceLowBrush"), CornerRadius = (CornerRadius)Application.Current.Resources["MagiCornerXS"], Padding = new Thickness(14), Child = row };
     }

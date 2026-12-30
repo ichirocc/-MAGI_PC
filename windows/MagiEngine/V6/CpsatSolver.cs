@@ -297,6 +297,39 @@ internal static class CpsatSolver
         return h;
     }
 
+    /// <summary>
+    /// 全員がそろう日の規則 <paramref name="rule"/> の窓 <paramref name="win"/> を、必須を増やさずにそろえる盤面を探す（C++ <c>allHandsWeek</c>。［全員がそろう日を増やすと］用）。
+    /// 自由にするのはグループ全員の全日と全職員のその窓。不足 0 の解が無ければ、いまより 1 日少ない不足で探す。無ければ null。
+    /// </summary>
+    internal static int[]? AllHandsWeek(Problem p, int[] start, int rule, int win, Options bas)
+    {
+        var c = p.ConsAllHands[rule];
+        int a = c.Wins[win * 3], b = c.Wins[win * 3 + 1];
+        var m = p.GroupMembers[c.GroupIdx];
+        var now = AllHandsRule.Deficit(Unflatten(start, p.S, p.T), m, new AllHands(c.GroupIdx, c.Banned, new[] { a, b, c.Wins[win * 3 + 2] }));
+        if (now <= 0) return null;
+        var sw = Stopwatch.StartNew();
+        double Left() => bas.MaxSeconds - sw.Elapsed.TotalSeconds;
+        var s0 = ScoreOf(p, start);
+        var window = PinWindow(p, start);
+        var force = (int[])start.Clone();
+        FreeCells(p, force, m, 0, p.T);
+        FreeCells(p, force, Enumerable.Range(0, p.S), a, b - a + 1);
+        foreach (var cap in now > 1 ? new[] { 0, now - 1 } : new[] { 0 })
+        {
+            if (Left() <= 0.05 || bas.Stop?.Invoke() == true) break;
+            var o = bas with { FairFixedRef = true, AllHandsRow = rule, AllHandsWin = win, AllHandsMax = cap, Force = force, CountMin = window.Min, CountMax = window.Max };
+            var model = new CpsatModel(p).Build(start, o);
+            model.Cp.Le(model.HardCount, s0.Hard);
+            model.Cp.Minimize(model.Objective);
+            var r = CpRun.Solve(model.Cp.Proto, Prm(o, Math.Max(0.05, Left())), o.Stop);
+            if (!CpRun.HasSolution(r)) continue;
+            var nb = model.BoardFrom(ValueOf(r));
+            if (ScoreOf(p, nb).Hard <= s0.Hard && PinsKept(p, start, nb)) return nb;
+        }
+        return null;
+    }
+
     private static void FreeCells(Problem p, int[] force, IEnumerable<int> staff, int j0, int len)
     {
         foreach (var i in staff) Array.Fill(force, -1, i * p.T + j0, len);
