@@ -133,7 +133,7 @@ public sealed partial class UiState : ObservableObject
     /// <summary>必須違反の原因の組（今月タブの札）。<see cref="StopSummary"/> と同じ寿命。</summary>
     [ObservableProperty] private IReadOnlyList<HardCauseText.Block> hardCauses = Array.Empty<HardCauseText.Block>();
     partial void OnStopSummaryChanged(V6FinalPort.StopSummary? value) { BoundSummary = null; HardCauses = Array.Empty<HardCauseText.Block>(); }
-    /// <summary>［そろえて組み直す］の実行中（<see cref="MagiViewModel.EqualizeAndResolve"/>）。進捗の行・札を組み直しの語と枠で出す印。</summary>
+    /// <summary>［グループ内の回数をそろえる］の実行中（<see cref="MagiViewModel.EqualizeAndResolve"/>）。進捗の行・札を組み直しの語と枠で出す印。</summary>
     [ObservableProperty] private bool equalizing;
 
     /// <summary>絞り込み対象スタッフ名（空=全体）。</summary>

@@ -7,7 +7,7 @@ namespace MagiEngine.V6;
 /// 手は同じ日の 2 人のシフトの入れ替え＝日ごとのシフト別人数は変わらない。1 組ずつの段は同じグループの 2 人だけ、焼きなましは別のグループの人とも入れ替える。
 /// ずれは採点の fair と同じ値（<see cref="ScheduleUtil.FairDevOfBucket"/>）。最も減る入れ替えから当てる。希望・手動固定のマス、置けないシフト、
 /// 個人の範囲から外れる手、必須違反が増える手は当てない。1 組ずつ当てて止まったら、月全体（2 人・3 人・前後 2 日）の入れ替えを焼きなましで探す
-/// （<see cref="Anneal"/>、Android 3.727.118）。回数を固定してほかの違反を減らす組み直しは <see cref="ResolveKeepingCounts"/>（CP-SAT、Android 3.727.124）。
+/// （<see cref="Anneal"/>、Android 3.727.118）。CP-SAT が使える環境では、ほかの違反と一緒にそろえる <see cref="EvenWithCpsat"/> を使う（Android 3.727.194）。
 /// </summary>
 public static class GroupCountEqualizer
 {
@@ -458,33 +458,12 @@ public static class GroupCountEqualizer
         return new Result(work, swaps, before, TotalDev(p, elig, cnt));
     }
 
-    /// <summary>［そろえて組み直す］の結果。Board＝組み直した盤面（改善が無ければ開始の盤面）、Accepted＝CP-SAT で採った部分の数。
-    /// Ran＝組み直しを実際に走らせたか（固定する回数が 1 件も無いときだけ false＝呼び出し側が「組み直しました」と言わないための印）。UnfixedStaff＝空きマスがあるため回数を固定しなかった人の数（表示用）。</summary>
-    public sealed record Resolved(int[][] Board, ViolationReport Before, ViolationReport After, long Accepted, long WallMs, bool Ran = true, int UnfixedStaff = 0);
+    /// <summary>CP-SAT でそろえるとき、グループ内の偏り 1 件を何点と見るか（2026-12-30 利用者決定「しっかり」。採点の重みは変えない）。</summary>
+    public const int EvenPoints = 10_000;
 
-    private static bool HasEmpty(Problem p, int[] row) => row.Any(k => k < 0 || k >= p.K);
-
-    /// <summary><see cref="FixedCounts"/> が空きマスのために回数を固定しなかった人の数（2 人以上のグループにいて、固定の対象のシフトがあり、盤面に空きマスがある人）。</summary>
-    internal static int UnfixedForEmpty(Problem p, int[][] board, IReadOnlySet<int>? shifts) =>
-        Enumerable.Range(0, p.GroupMembers.Length)
-            .Where(g => p.GroupMembers[g].Length >= 2 && p.Bucket[g].Any(k => shifts is null || shifts.Contains(k)))
-            .SelectMany(g => p.GroupMembers[g]).Distinct().Count(i => HasEmpty(p, board[i]));
-
-    /// <summary>固定する回数（S×K、-1 は固定しない）。fair が数える組（2 人以上のグループ×担当のシフト）だけ＝1 人のグループの人まで固定しても
-    /// fair は変わらず組み直しの余地だけ減る。空きマスのある人は固定しない（CP-SAT はマスを必ず埋める＝固定すると解なし）。</summary>
-    internal static int[] FixedCounts(Problem p, int[][] board, IReadOnlySet<int>? shifts)
-    {
-        var fix = new int[p.S * p.K]; Array.Fill(fix, -1);
-        var cnt = Counts(p, board);
-        for (var g = 0; g < p.GroupMembers.Length; g++)
-        {
-            if (p.GroupMembers[g].Length < 2) continue;
-            foreach (var k in p.Bucket[g])
-                if (shifts is null || shifts.Contains(k))
-                    foreach (var i in p.GroupMembers[g]) if (!HasEmpty(p, board[i])) fix[i * p.K + k] = cnt[i][k];
-        }
-        return fix;
-    }
+    /// <summary><see cref="EvenWithCpsat"/> の結果。Board＝そろえた盤面（そろえられなければ開始の盤面）、Accepted＝CP-SAT で採った部分の数、
+    /// SpreadBefore・SpreadAfter＝選んだシフトの偏り。NoTarget は <see cref="Result.NoTarget"/> と同じ（CP-SAT を走らせていない）。</summary>
+    public sealed record Evened(int[][] Board, ViolationReport Before, ViolationReport After, long SpreadBefore, long SpreadAfter, long Accepted, long WallMs, bool NoTarget = false);
 
     /// <summary>個人の下限・上限からの外れ量が <paramref name="start"/> より増えた (職員,シフト) の数（CP-SAT の側の同じ条件は <see cref="CpsatSolver.CountWindowKeepingRange"/>）。
     /// 空きマスのある人は、組み直しがそのマスを必ず埋めるので、上限の側は空きマスの数だけ広げて見る。</summary>
@@ -499,26 +478,32 @@ public static class GroupCountEqualizer
         return grown;
     }
 
-    /// <summary><paramref name="board"/> の <paramref name="shifts"/>（null は全シフト）の各人の回数を固定して CP-SAT で解き直す。開始の盤面より悪くはならない。
-    /// 固定していない (職員,シフト) も、個人の下限・上限からの外れ量は増やさない。CP-SAT が使えない環境では null。</summary>
-    public static Resolved? ResolveKeepingCounts(MagiState state, int[][] board, IReadOnlySet<int>? shifts, double maxSeconds, int threads, long seed = 1L, Func<bool>? shouldStop = null)
+    /// <summary>偏り 1 件を <see cref="EvenPoints"/> 点と見て、ほかの違反と一緒に CP-SAT で解き直す（一部ずつ、<see cref="CpsatSolver.Improve"/>）。先に回数だけを
+    /// そろえる <see cref="Apply"/> と違い、期間の制約や並びをなるべく崩さないそろえ方を選ぶ。必須の件数と、個人の下限・上限からの外れ量は増やさない。
+    /// 空きマスは埋める。CP-SAT が使えない環境では null。</summary>
+    public static Evened? EvenWithCpsat(MagiState state, int[][] board, IReadOnlySet<int>? shifts, double maxSeconds, int threads, long seed = 1L, Func<bool>? shouldStop = null)
     {
         var p = ScheduleUtil.CachedProblem(state);
         var start = ScheduleUtil.NormalizeSchedule(board, p);
-        var fix = FixedCounts(p, start, shifts);
         var before = UnifiedViolationChecker.Check(state, start);
-        // 固定する回数が 1 件も無いときは組み直さない: 固定なしで解くと「回数を固定して組み直す」の約束に反する全面の組み直しになる。
-        if (fix.All(v => v < 0)) return new Resolved(start, before, before, 0, 0, Ran: false);
-        var unfixed = UnfixedForEmpty(p, start, shifts);
+        var cnt0 = Counts(p, start);
+        var elig = Eligible(p, shifts, cnt0);
+        var spread0 = TotalDev(p, elig, cnt0);
+        if (elig.All(row => row.All(e => e is null))) return new Evened(start, before, before, spread0, spread0, 0, 0, NoTarget: true);
         var t0 = EngineClock.NowMs();
-        if (CpsatResolve.Run(p, start, maxSeconds, threads, seed, shouldStop ?? (() => false), fixCounts: fix) is not { } o) return null;
-        var cand = o.Board;
-        var after = UnifiedViolationChecker.Check(state, cand);
-        // CP-SAT の採否はチェッカーの採点だが、回数の一致・個人の範囲・悪化なしをここでも確かめる（多重防御）。
-        var c1 = Counts(p, cand);
-        var keeps = Enumerable.Range(0, fix.Length).All(x => fix[x] < 0 || c1[x / p.K][x % p.K] == fix[x]);
-        var took = keeps && RangeOutGrown(p, start, cand) == 0 && !UnifiedViolationChecker.BetterReport(before, after);
+        var target = Enumerable.Range(0, p.K).Select(k => shifts is null || shifts.Contains(k)).ToArray();
+        if (CpsatResolve.Run(p, start, maxSeconds, threads, seed, shouldStop ?? (() => false), even: new CpsatResolve.Even(EvenPoints, target)) is not { } o) return null;
+        var after = UnifiedViolationChecker.Check(state, o.Board);
+        var cnt1 = Counts(p, o.Board);
+        var spread1 = TotalDev(p, Eligible(p, shifts, cnt1), cnt1);
         var ms = EngineClock.NowMs() - t0;
-        return took ? new Resolved(cand, before, after, o.Accepted, ms, UnfixedStaff: unfixed) : new Resolved(start, before, before, 0, ms, UnfixedStaff: unfixed);
+        return EvenAdoptable(p, start, before, spread0, o.Board, after, spread1)
+            ? new Evened(o.Board, before, after, spread0, spread1, o.Accepted, ms)
+            : new Evened(start, before, before, spread0, spread0, 0, ms);
     }
+
+    /// <summary>そろえた盤面 <paramref name="cand"/> を採ってよいか（CP-SAT の制約が効かなかったときの番兵）: 必須・範囲の外れが増えず、偏りも必須が減らない限り増えず、固定と希望を守り、置けない日へ新しく置かない。</summary>
+    internal static bool EvenAdoptable(Problem p, int[][] start, ViolationReport before, long spreadBefore, int[][] cand, ViolationReport after, long spreadAfter) =>
+        (after.Hard < before.Hard || (after.Hard == before.Hard && spreadAfter <= spreadBefore)) && RangeOutGrown(p, start, cand) == 0 &&
+        p.HoldsManualPins(cand) && p.KeepsWishPins(start, cand) && p.KeepsExtBan(start, cand);
 }
