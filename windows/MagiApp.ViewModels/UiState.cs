@@ -135,7 +135,7 @@ public sealed partial class UiState : ObservableObject
     /// <summary>相談する希望の段（<see cref="HardCauses"/> と一緒に入れ、<see cref="HardCauses"/> が空の間は出さない）。</summary>
     [ObservableProperty] private HardCauseText.WishAdvice? wishAdvice;
     partial void OnStopSummaryChanged(V6FinalPort.StopSummary? value) { BoundSummary = null; HardCauses = Array.Empty<HardCauseText.Block>(); WishAdvice = null; }
-    /// <summary>［そろえて組み直す］の実行中（<see cref="MagiViewModel.EqualizeAndResolve"/>）。進捗の行・札を組み直しの語と枠で出す印。</summary>
+    /// <summary>［グループ内の回数をそろえる］の実行中（<see cref="MagiViewModel.EqualizeAndResolve"/>）。進捗の行・札を組み直しの語と枠で出す印。</summary>
     [ObservableProperty] private bool equalizing;
 
     /// <summary>絞り込み対象スタッフ名（空=全体）。</summary>

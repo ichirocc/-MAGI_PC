@@ -149,18 +149,18 @@ public class CpsatSolveTest : IDisposable
         Assert.Contains(r.Logs, l => l.Tag == "CP-SAT" && l.Message.Contains("探索だけで作成した"));
     }
 
-    /// <summary>［そろえて組み直す］: 回数を変えず、悪くしない。</summary>
-    [Fact]
-    public void ResolveKeepsTheCounts()
+    /// <summary>［グループ内の回数をそろえる］: ばらつきを減らし、必須・個人の範囲の外れを増やさない。選んだシフトだけでも同じ。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EvensTheCountsWithoutNewBreaches(bool oneShift)
     {
-        var (st, p, b) = Load("golden_state");
-        var eq = GroupCountEqualizer.Apply(st, b);
-        var r = GroupCountEqualizer.ResolveKeepingCounts(st, eq.Schedule, null, 6, 2)!;
-        _out.WriteLine($"重み {r.Before.WeightedScore}→{r.After.WeightedScore}・採った {r.Accepted}");
-        Assert.True(r.Ran);
-        var fix = GroupCountEqualizer.FixedCounts(p, eq.Schedule, null);
-        for (var x = 0; x < fix.Length; x++) if (fix[x] >= 0) Assert.Equal(fix[x], r.Board[x / p.K].Count(k => k == x % p.K));
-        Assert.Equal(0, GroupCountEqualizer.RangeOutGrown(p, eq.Schedule, r.Board));
-        Assert.True(r.After.WeightedScore < r.Before.WeightedScore, "固定したままでもほかの違反は減らせる");
+        var (st, p, b) = Load("oct2026_grid_state");
+        var r = GroupCountEqualizer.EvenWithCpsat(st, b, oneShift ? new HashSet<int> { 0 } : null, 6, 2)!;
+        _out.WriteLine($"ばらつき {r.SpreadBefore}→{r.SpreadAfter}・必須 {r.Before.Hard}→{r.After.Hard}・重み {r.Before.WeightedScore}→{r.After.WeightedScore}・採った {r.Accepted}");
+        Assert.False(r.NoTarget);
+        Assert.True(r.After.Hard <= r.Before.Hard);
+        Assert.Equal(0, GroupCountEqualizer.RangeOutGrown(p, b, r.Board));
+        Assert.True(r.SpreadAfter < r.SpreadBefore);
     }
 }
