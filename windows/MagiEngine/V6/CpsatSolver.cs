@@ -140,6 +140,28 @@ internal static class CpsatSolver
         return res;
     }
 
+    /// <summary>
+    /// 指定シフト以外の日の不足日数の最少（C++ <c>freeDayFloor</c>）。必須の件数を hardCap 以下に保ち、ほかの SOFT は見ない。hardCap &lt; 0 は盤面 board の必須の件数。
+    /// fixedCounts＝固定した回数（下限＝上限）を board より目標から離さない。
+    /// </summary>
+    internal static FreeDayFloor.Answer? FreeDayFloor(Problem p, int[] board, int hardCap, bool fixedCounts, Options bas)
+    {
+        var sw = Stopwatch.StartNew();
+        var hard = hardCap >= 0 ? hardCap : ScoreOf(p, board).Hard;
+        var opt = bas with { Families = CpsatModel.Fam.HardOnly | CpsatModel.Fam.FreeDay };
+        if (fixedCounts) { var (mn, mx) = PinWindow(p, board); opt = opt with { CountMin = mn, CountMax = mx }; }
+        var m = new CpsatModel(p).Build(board, opt);
+        m.Cp.Le(m.HardCount, hard);
+        m.Cp.Minimize(m.FreeDayShort);
+        CompleteHint(m.Cp.Proto, opt, Math.Min(2.0, opt.MaxSeconds));
+        var left = opt.MaxSeconds - sw.Elapsed.TotalSeconds;
+        if (left <= 0.05) return null;
+        var r = CpRun.Solve(m.Cp.Proto, Prm(opt, left), opt.Stop);
+        if (!CpRun.HasSolution(r)) return null;
+        var hi = (int)m.FreeDayShort.Eval(r.Solution);
+        return new(new(r.Status == CpSolverStatus.Optimal ? hi : (int)Math.Max(0, Math.Ceiling(r.BestObjectiveBound - 1e-6)), hi), hard);
+    }
+
     // ---- 一部だけ解き直す ----
 
     internal readonly record struct Score(int Hard, double W)
@@ -493,6 +515,29 @@ internal static class CpsatSolver
             if (window && optimal) provenWindow.Add(key);
         }
         res.Board = best;
+        return res;
+    }
+
+    /// <summary>
+    /// lo〜hi 日（0 始まり、両端を含む）×全員だけを自由にして 1 回解く（C++ <c>solveDays</c>。希望を 1 件外したときの見込みの試算）。
+    /// 必須は start より増やさず、下限＝上限で固定した回数は目標から遠ざけない。採点で良くなったときだけ盤面を差し替える。
+    /// </summary>
+    internal static ImproveResult SolveDays(Problem p, int[] start, ImproveOptions io, int lo, int hi)
+    {
+        var res = new ImproveResult { Board = start };
+        if (start.Length != p.S * p.T) return res;
+        var sw = Stopwatch.StartNew();
+        var s0 = ScoreOf(p, start);
+        var force = (int[])start.Clone();
+        for (var i = 0; i < p.S; i++) for (var j = Math.Max(0, lo); j <= Math.Min(p.T - 1, hi); j++) force[i * p.T + j] = -1;
+        var (mn, mx) = PinWindow(p, start);
+        var o = new Options { Workers = Math.Max(1, io.Threads), RandomSeed = io.Seed, Stop = io.Stop, FairFixedRef = true, Force = force, CountMin = mn, CountMax = mx };
+        if (SolvePart(p, start, s0, o, io.MaxSeconds, () => io.MaxSeconds - sw.Elapsed.TotalSeconds) is not { } part) return res;
+        res.Iters = 1;
+        if (part.R.Status == CpSolverStatus.Optimal) res.Optimal = 1;
+        if (!CpRun.HasSolution(part.R)) return res;
+        var nb = part.M.BoardFrom(ValueOf(part.R));
+        if (ScoreOf(p, nb).Better(s0) && PinsKept(p, start, nb)) { res.Board = nb; res.Accepted = 1; }
         return res;
     }
 

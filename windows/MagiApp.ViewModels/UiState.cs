@@ -223,6 +223,12 @@ public sealed partial class UiState : ObservableObject
     /// <summary>必要人数の試算が進むたびに進む（画面は NeedTrialViewNow で読み直す）。</summary>
     [ObservableProperty] private int needTrialRev;
     [ObservableProperty] private bool needTrialBusy;
+    /// <summary>相談する希望の試算が進むたびに進む（画面は WishConsultViewNow で読み直す）。</summary>
+    [ObservableProperty] private int wishConsultRev;
+    [ObservableProperty] private bool wishConsultBusy;
+    /// <summary>指定シフト以外の日の最少が進むたびに進む（画面は FreeFloorViewNow で読み直す）。</summary>
+    [ObservableProperty] private int freeFloorRev;
+    [ObservableProperty] private bool freeFloorBusy;
     /// <summary>全員がそろう日の試算が進むたびに進む（画面は AllHandsViewNow で読み直す）。</summary>
     [ObservableProperty] private int allHandsRev;
     [ObservableProperty] private bool allHandsBusy;
