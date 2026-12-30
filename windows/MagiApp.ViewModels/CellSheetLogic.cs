@@ -937,7 +937,7 @@ public static class CellSheetLogic
         return total <= 0L ? 0f : Math.Clamp(elapsedMs / (float)total, 0f, 1f);
     }
 
-    /// <summary>今月タブの輪の進み具合。［そろえて組み直す］の実行中は組み直しの持ち時間（<see cref="GroupEqualizeResolveSec"/>）の枠。そろえる段（数秒）が先に走るので、終わる少し前に輪が満ちることがある。</summary>
+    /// <summary>今月タブの輪の進み具合。［グループ内の回数をそろえる］の実行中はその持ち時間（<see cref="GroupEqualizeResolveSec"/>）の枠。</summary>
     public static float RunProgressFraction(UiState ui) =>
         ui.Equalizing ? Math.Clamp(ui.ElapsedMs / (float)(GroupEqualizeResolveSec * 1000.0), 0f, 1f) : RunProgressFraction(ui.BudgetSec, ui.ElapsedMs);
 
@@ -946,7 +946,7 @@ public static class CellSheetLogic
     public static string ProgressHead(UiState ui) => ui.Equalizing ? GroupEqualizeResolving : ProgressHeadBuilding;
     public static string ProgressLine(UiState ui) => $"{ProgressHead(ui)} ・ {ProgressSummary(ui)}";
 
-    /// <summary>［そろえて組み直す］の実行中の進捗: 経過だけ。作成の時間枠は使わず、残りも言わない（そろえる段の所要が端末で変わる）。違反の数も出さない（実行中は数え直していない）。</summary>
+    /// <summary>［グループ内の回数をそろえる］の実行中の進捗: 経過だけ。作成の時間枠は使わず、残りも言わない（目安は見出しの「約1分」）。違反の数も出さない（実行中は数え直していない）。</summary>
     public static string EqualizeProgressSummary(long elapsedMs)
     {
         var sec = Math.Max(0L, elapsedMs) / 1000L;
@@ -1982,7 +1982,7 @@ public static class CellSheetLogic
     public const string ClearSelectionButton = "選択を外す";
     // [Android 3.727.115] グループ内の回数をそろえる（希望の反映と同じく押して上書きする操作）
     public const string GroupEqualizeButton = "グループ内の回数をそろえる";
-    public const string GroupEqualizeNote = "グループ内の回数（同じグループの人どうし・シフトごと）を、同じ日の入れ替え（別のグループの人も使います）でそろえます。個人の範囲や適切回数の目標がある人は、その範囲の中の位置でそろえます（範囲が少なめの人は少なめのまま）。個人の下限・上限は外さず、必須違反は増やしません。要調整は増えることがあります。元に戻せます";
+    public const string GroupEqualizeNote = "グループ内の回数（同じグループの人どうし・シフトごと）をそろえます。個人の範囲や適切回数の目標がある人は、その範囲の中の位置でそろえます（範囲が少なめの人は少なめのまま）。個人の下限・上限は外さず、必須違反は増やしません。要調整は増えることがあります。元に戻せます";
     public const string GroupEqualizeNone = "グループ内の回数はこれ以上そろえられません（希望・固定・個人の上下限・必須違反の増加で入れ替えられません）";
     /// <summary>そろえる対象なし（選んだシフトに 2 人以上で比べるグループが無い、Android 3.727.165）。<see cref="GroupEqualizeNone"/> の理由（希望・固定…）は当たらないので別の文。</summary>
     public const string GroupEqualizeNoTarget = "選んだシフトには、回数をそろえるグループ（2人以上が担当）がありません";
@@ -1994,13 +1994,13 @@ public static class CellSheetLogic
     // [Android 3.727.116] そろえるシフトを選ぶ
     public const string GroupEqualizePickNote = "回数をそろえるシフトを選びます（複数選べます）。選んでいないシフトの回数は入れ替えで動くことがありますが、個人の下限・上限は守ります";
     public static string GroupEqualizeConfirmText(int picked, int total) => picked >= total ? "すべてのシフトをそろえる" : $"選んだ {picked}種類をそろえる";
-    /// <summary>［そろえて組み直す］CP-SAT で組み直す持ち時間（秒）。</summary>
+    /// <summary>［グループ内の回数をそろえる］CP-SAT で組み直す持ち時間（秒）。</summary>
     public const double GroupEqualizeResolveSec = 60.0;
-    public const string GroupEqualizeResolveNote = "そろえたあと、その回数を各人そのままに固定して、どの日に入るかを組み直します（約1分・停止できます）。7日に休2回や並びのズレが減ります。グループに1人だけの人の回数は固定しません（個人の下限・上限は守ります）。空きマスは埋めます";
-    /// <summary>［そろえて組み直す］の実行中の短い語（上部の札・勤務表タブの状態の 1 行。作成中の「組んでいます」の代わり）。</summary>
+    public const string GroupEqualizeResolveNote = "ほかの違反をなるべく増やさないそろえ方を探します（約1分・停止できます）。それでも7日に休2回や並びのズレは増えることがあります。空きマスは埋めます";
+    /// <summary>［グループ内の回数をそろえる］の実行中の短い語（上部の札・勤務表タブの状態の 1 行。作成中の「組んでいます」の代わり）。</summary>
     public const string EqualizeRunningWord = "回数をそろえて組み直しています";
     public const string GroupEqualizeResolving = "回数をそろえて組み直しています…（約1分）";
-    public const string GroupEqualizeResolveUnchanged = "回数をそろえて組み直しましたが、勤務表は変わりませんでした（そろえる入れ替えも、回数を保ったままの組み直しも見つかりませんでした）";
+    public const string GroupEqualizeResolveUnchanged = "勤務表は変わりませんでした（今より良いそろえ方は、約1分の計算では見つかりませんでした）";
     public const string GroupEqualizeResolveStopped = "停止しました。そろえる前の勤務表に戻しています";
     public const string GroupEqualizeResolveFailed = "回数をそろえて組み直せませんでした。そろえる前の勤務表に戻しています（詳しくは設定＞詳細設定＞ログ）";
 
@@ -2013,21 +2013,9 @@ public static class CellSheetLogic
         return $"{hard}要調整 {Soft(before)}→{Soft(after)}";
     }
 
-    /// <summary>勤務表が変わったときの結果の文。<paramref name="before"/> は押す前の勤務表の検査（そろえた直後ではない＝そろえる段で増えた分も見える）、<paramref name="filled"/> は埋めた空きマスの数。
-    /// 勤務表が変わらなかったときは <see cref="GroupEqualizeUnchangedText"/>（入れ替え 0 件で組み直しなし、はそちらだけ）。</summary>
-    public static string GroupEqualizeResolveText(int swaps, ViolationReport before, ViolationReport after, bool resolved, int unfixedStaff = 0, int filled = 0) =>
-        !resolved ? $"グループ内の回数をそろえました: 入れ替え {swaps}件（この端末では組み直しを使えません）"
-        : $"回数をそろえて組み直しました: 入れ替え {swaps}件・{EqualizeChange(before, after)}（元に戻せます）" + (filled > 0 ? $"。空きマス {filled}個も埋めました" : "") + GroupEqualizeUnfixedNote(unfixedStaff);
-
-    /// <summary>組み直しを走らせた結果の文の後ろに添える一言: 空きマスのある人は回数を固定していない。0 人なら空。</summary>
-    public static string GroupEqualizeUnfixedNote(int unfixedStaff) => unfixedStaff > 0 ? $"。空きマスのある {unfixedStaff}人は回数を固定していません" : "";
-
-    /// <summary>そろえる入れ替えは当たったが、組み直しを走らせなかったとき（固定する回数が 1 件も無い＝そろえる対象の全員に空きマスがある）の文。</summary>
-    public static string GroupEqualizeSkippedResolveText(int swaps) => $"グループ内の回数をそろえました: 入れ替え {swaps}件（空きマスのある人がいるため、組み直しはしていません）";
-
-    /// <summary>勤務表が変わらなかったときの文。組み直しを走らせていない（<paramref name="resolved"/>=false）ときは「組み直しましたが」と言わない。</summary>
-    public static string GroupEqualizeUnchangedText(bool noTarget, bool resolved, int unfixedStaff = 0) =>
-        noTarget ? GroupEqualizeNoTarget : !resolved ? GroupEqualizeNone : GroupEqualizeResolveUnchanged + GroupEqualizeUnfixedNote(unfixedStaff);
+    /// <summary>勤務表が変わったときの結果の文。<paramref name="spreadBefore"/>・<paramref name="spreadAfter"/> は選んだシフトの偏り、<paramref name="filled"/> は埋めた空きマスの数。</summary>
+    public static string GroupEqualizeResolveText(long spreadBefore, long spreadAfter, ViolationReport before, ViolationReport after, int filled = 0) =>
+        $"回数をそろえて組み直しました: グループ内の回数のばらつき {spreadBefore}→{spreadAfter}・{EqualizeChange(before, after)}（元に戻せます）" + (filled > 0 ? $"。空きマス {filled}個も埋めました" : "");
     public static string NeedApplyButton(int days) => $"{days}日に適用する";
 
     /// <summary>[3.707.0 3b-5] 担当外のシフトを選んだときの注記。</summary>

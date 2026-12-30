@@ -153,6 +153,17 @@ internal static class CpsatSolver
         return new Score(r.Hard, r.WeightedScore);
     }
 
+    /// <summary><see cref="ImproveOptions.EvenPoints"/> で見たときに、採点より増える点（対象のシフトの偏り × 点の差）。</summary>
+    internal static long EvenExtra(Problem p, int[] b, ImproveOptions io)
+    {
+        int Count(int x, int k) { var n = 0; for (var j = 0; j < p.T; j++) if (b[x * p.T + j] == k) n++; return n; }
+        long dev = 0;
+        for (var g = 0; g < p.GroupMembers.Length; g++)
+            if (p.GroupMembers[g].Length >= 2)
+                foreach (var k in p.Bucket[g]) if (io.EvenShifts?[k] != false) dev += p.FairDevOfBucket(g, k, x => Count(x, k), members: false).Total;
+        return dev * (io.EvenPoints - ObjectiveWeights.Soft().Fair);
+    }
+
     internal sealed class ImproveResult
     {
         public int[] Board = Array.Empty<int>();
@@ -166,8 +177,9 @@ internal static class CpsatSolver
         public double SubSeconds { get; init; } = 4.0;
         /// <summary>「職員 2〜3 人×全日」の部分を「4〜5 人×全日」にする。</summary>
         public bool WideCohort { get; init; }
-        /// <summary><see cref="Options.FixCounts"/> と同じ。開始の盤面がこの回数を満たしていること。</summary>
-        public int[]? FixCounts { get; init; }
+        /// <summary><see cref="Options.EvenPoints"/>・<see cref="Options.EvenShifts"/> と同じ。採否もこの点で決める（［グループ内の回数をそろえる］）。</summary>
+        public int EvenPoints { get; init; }
+        public bool[]? EvenShifts { get; init; }
         /// <summary>個人の下限・上限からの外れ量を、どの (職員, シフト) でも開始の盤面より増やさない。</summary>
         public bool KeepRangeOut { get; init; }
     }
@@ -273,7 +285,7 @@ internal static class CpsatSolver
     /// 0 日の窓×職員（14 人まで）／1 職員 2〜3 人×全日（wide＝4〜5 人）／2 職員 4〜5 人×日の窓
     /// ／3 重い違反の多い職員＋同じグループの 1〜2 人×全日／4 fair の偏りが大きいグループ×日の窓
     /// </summary>
-    internal static int[] PickRegion(Problem p, int[] b, int kind, Random rng, bool wide)
+    internal static int[] PickRegion(Problem p, int[] b, int kind, Random rng, bool wide, bool[]? evenShifts = null)
     {
         int S = p.S, T = p.T;
         var force = (int[])b.Clone();
@@ -296,7 +308,7 @@ internal static class CpsatSolver
         if (kind == 4)
         {
             int Count(int x, int k) { var n = 0; for (var j = 0; j < T; j++) if (b[x * T + j] == k) n++; return n; }
-            var dev = p.GroupMembers.Select((m, g) => m.Length < 2 ? 0L : p.Bucket[g].Sum(k => (long)p.FairDevOfBucket(g, k, x => Count(x, k), members: false).Total)).ToList();
+            var dev = p.GroupMembers.Select((m, g) => m.Length < 2 ? 0L : p.Bucket[g].Where(k => evenShifts?[k] != false).Sum(k => (long)p.FairDevOfBucket(g, k, x => Count(x, k), members: false).Total)).ToList();
             var g = PickWeighted(dev, rng);
             if (g >= 0)
             {
@@ -325,7 +337,7 @@ internal static class CpsatSolver
     }
 
     /// <summary>
-    /// 盤面の一部だけを自由にした小さい問題を、io.Threads 本が別々に 1 スレッドで解き、最良を共有する（C++ <c>improve</c>。［そろえて組み直す］用）。
+    /// 盤面の一部だけを自由にした小さい問題を、io.Threads 本が別々に 1 スレッドで解き、最良を共有する（C++ <c>improve</c>。［グループ内の回数をそろえる］用）。
     /// 採否は採点（必須の件数 → 重み）で良くなったときだけ＝開始の盤面より悪い盤面は返さない。
     /// </summary>
     internal static ImproveResult Improve(Problem p, int[] start, ImproveOptions io)
@@ -334,32 +346,39 @@ internal static class CpsatSolver
         var sw = Stopwatch.StartNew();
         double Left() => io.MaxSeconds - sw.Elapsed.TotalSeconds;
         var mu = new object();
-        var best = start; var bestScore = ScoreOf(p, start);
+        Score Sc(int[] b) { var s = ScoreOf(p, b); return io.EvenPoints > 0 ? s with { W = s.W + EvenExtra(p, b, io) } : s; }
+        var best = start; var bestScore = Sc(start);
+        var proven = new HashSet<ulong>();   // いまの最良の盤面で最適と証明した部分
         // 開始の盤面から決める（採った盤面はどれもこの窓の中＝途中の最良を出発点にしても解がある）。
         var window = io.KeepRangeOut ? CountWindowKeepingRange(p, start) : default;
         void Work(int t)
         {
             var rng = new Random(unchecked((int)(io.Seed * 1000003L + t * 7919L + 1L)));
-            var kind = t % 5;
+            int kind = t % 5, skipRun = 0;
             while (!io.Stop() && Left() > 0)
             {
                 int[] cur; Score curScore;
                 lock (mu) { cur = best; curScore = bestScore; }
                 var o = new Options
                 {
-                    Workers = 1, RandomSeed = rng.Next(), Stop = io.Stop, FairFixedRef = true, FixCounts = io.FixCounts, CountMin = window.Min, CountMax = window.Max,
-                    Force = PickRegion(p, cur, kind, rng, io.WideCohort),
+                    Workers = 1, RandomSeed = rng.Next(), Stop = io.Stop, FairFixedRef = true, EvenPoints = io.EvenPoints, EvenShifts = io.EvenShifts,
+                    CountMin = window.Min, CountMax = window.Max, Force = PickRegion(p, cur, kind, rng, io.WideCohort, io.EvenShifts),
                 };
                 kind = (kind + 1) % 5;
+                var key = RegionKey(o.Force);
+                // 小さい問題で全部が証明済みになっても空回りしないよう、続けて飛ばすのは 200 回まで。
+                bool known; lock (mu) known = ReferenceEquals(cur, best) && proven.Contains(key);
+                if (known && ++skipRun < 200) continue;
+                skipRun = 0;
                 if (SolvePart(p, cur, curScore, o, io.SubSeconds, Left) is not { } part) break;
                 var solved = CpRun.HasSolution(part.R);
                 var nb = solved ? part.M.BoardFrom(ValueOf(part.R)) : cur;
-                var ns = solved ? ScoreOf(p, nb) : curScore;
+                var ns = solved ? Sc(nb) : curScore;
                 lock (mu)
                 {
                     res.Iters++;
-                    if (part.R.Status == CpSolverStatus.Optimal) res.Optimal++;
-                    if (solved && ns.Better(bestScore)) { best = nb; bestScore = ns; res.Accepted++; }
+                    if (part.R.Status == CpSolverStatus.Optimal) { res.Optimal++; if (ReferenceEquals(cur, best)) proven.Add(key); }
+                    if (solved && ns.Better(bestScore)) { best = nb; bestScore = ns; res.Accepted++; proven.Clear(); }
                 }
             }
         }
