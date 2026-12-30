@@ -34,8 +34,7 @@ namespace MagiApp.WinUI.Views;
 /// のコストが総描画時間を支配していた＝タップやフィルタ操作のたびに<see cref="RenderSchedule"/>が
 /// グリッド全体を作り直す設計と組み合わさって体感カクつきの主因になっていた。軽量な
 /// <see cref="Border"/>へ替え、押下フィードバックは薄暗いオーバーレイ<c>Rectangle</c>の表示/非表示のみに
-/// 縮小（<see cref="Border.Opacity"/>自体は<see cref="ScheduleCellVm"/>から一方向バインドされているため、
-/// 押下中だけ手動で書き換えるとバインディングと衝突する＝2026-09-11のItemsView化で変更）でタップを拾い、
+/// 縮小してタップを拾い、
 /// <see cref="MenuFlyout"/> を開いて
 /// <see cref="MagiViewModel.AllowedShiftsFor"/>（そのスタッフが担当可能なシフト一覧）から選ばせ、
 /// <see cref="MagiViewModel.SetCell"/> で確定する。<c>SetCell</c> 自身が実行中(<c>OptimizeInFlight</c>)を
@@ -170,6 +169,7 @@ public sealed partial class ScheduleView : UserControl, ITabView
         // [Android 3.718.0] 勤務表の前に出す画面は画面の 1/3 まで（この View の高さ＝勤務表タブの表示域）。
         SizeChanged += (_, e) => PlacePanel(e.NewSize.Width);
         GridScroll.SizeChanged += (_, _) => FitCells();
+        ScheduleRows.SizeChanged += (_, _) => PlaceVeil();
         Render();
     }
 
@@ -241,6 +241,15 @@ public sealed partial class ScheduleView : UserControl, ITabView
         for (var r = 0; r < _rows.Count; r++)
             for (var c = 1; c < _rows[r].Cells.Count; c++) (_rows[r].Cells[c].Width, _rows[r].Cells[c].TextSize) = (_cellWidth, r == 0 ? BaseText : _cellText);
         AlignDayTally();
+    }
+
+    /// <summary>作成中に日のマスへ重ねる淡い幕。見出しの行と職員名の列には掛けない。</summary>
+    private void PlaceVeil()
+    {
+        const double cellMargin = 2;
+        RunningVeil.Visibility = _vm.Ui.Running ? Visibility.Visible : Visibility.Collapsed;
+        if (_vm.Ui.Running && ScheduleRows.TryGetElement(0) is FrameworkElement head)
+            RunningVeil.Margin = new Thickness(_nameWidth + cellMargin, head.ActualHeight, 0, 0);
     }
 
     /// <summary>日別の集計の列を、上の勤務表の日の列と縦にそろえる（同じ日を上下に見比べられる）。</summary>
@@ -1007,6 +1016,7 @@ public sealed partial class ScheduleView : UserControl, ITabView
         var groupOrder = ui.StaffGroupSymbols.Distinct().ToList();
 
         _nameWidth = NameWidthFor(ui.StaffNames);
+        PlaceVeil();
         // +1 行/列 = 日番号ヘッダー行(row 0)・職員名ヘッダー列(col 0)。
         SyncCount(_rows, staffCount + 1, _ => new ScheduleRowVm());
         for (var r = 0; r <= staffCount; r++)
@@ -1121,7 +1131,6 @@ public sealed partial class ScheduleView : UserControl, ITabView
             cell.BorderBrush = edge;
             cell.BorderThickness = edgeWidth;
             cell.Background = ground;
-            cell.Opacity = 1.0;
         }
 
         void UpdateDataCell(int row, int col, int i, int j, int k)
@@ -1209,7 +1218,6 @@ public sealed partial class ScheduleView : UserControl, ITabView
                 cell.Background = SolidBrushes.Of(Color.FromArgb((byte)(bg.A * 0.30), bg.R, bg.G, bg.B));
                 cell.Foreground = (Brush)Application.Current.Resources["MagiOnBackgroundBrush"];
             }
-            cell.Opacity = ui.Running ? 0.5 : 1.0;
             var wishKind = ui.Wishes.TryGetValue(key, out var wk1) && CanDo(i, wk1) ? (wk1 == k ? 1 : 2) : 0;
             var vk = vioClass is null ? 0 : GridDisplayMarks.IsHardCellViolation(vioClass) ? 1 : heavySoft ? 2 : 3;
             cell.AutomationName = A11y.CellDescription(
