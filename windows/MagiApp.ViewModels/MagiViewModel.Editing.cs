@@ -460,6 +460,7 @@ public sealed partial class MagiViewModel
     {
         if (!PushUndo()) return;
         _boardReplaceRev++;
+        _agentSeen.Add(BoardKey(sch) * 31 + StateKey(st));   // 選んだ盤面を代行が動かさない（そろえた日を崩す・「元に戻す」1 回で戻らない）
         _currentSchedule = sch;
         _resultSchedule = sch;
         _state = st.WithSchedule(sch);

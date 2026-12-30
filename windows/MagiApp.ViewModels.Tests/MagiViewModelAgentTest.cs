@@ -107,6 +107,20 @@ public class MagiViewModelAgentTest : IDisposable
         Assert.NotNull(notRan.LastAgentTask);
     }
 
+    /// <summary>「全員がそろう日」で選んだ盤面は、必須違反が残っていても代行が動かさない（元に戻す 1 回で戻る）。</summary>
+    [Fact]
+    public async Task DoesNotRunOnABoardThePersonChose()
+    {
+        var vm = NewVm();
+        vm.ReplaceBoard(vm._state!, new[] { new[] { REST, A }, new[] { REST, REST } }, "全員がそろう日");
+        await vm.LastApplyAlternativeTask!;
+        Assert.True(vm.Ui.EngineRan && vm.Ui.BestHard > 0);
+        vm.MaybeRunAgent();
+        Assert.Null(vm.LastAgentTask);
+        vm.Undo();
+        Assert.Equal(new[] { REST, A }, vm._currentSchedule![1]);
+    }
+
     /// <summary>下書きは作成の出発点なので、代行は始めない（Android 2026-10-25・版なし）。承認のあとの再開は止めない。</summary>
     [Fact]
     public void DoesNotRunOnADraft()
