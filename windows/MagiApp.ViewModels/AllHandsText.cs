@@ -31,9 +31,9 @@ public static class AllHandsText
 
     private static string Days(AllHandsTrial.Fix f, string startDate) => string.Join("・", f.Days.Select(j => DayText.Full(startDate, j)));
 
-    /// <summary>行の見出し。グループが 2 つ以上あるときだけ名前を付ける。</summary>
+    /// <summary>行の見出し。グループが 2 つ以上あるときだけ名前を付け、1 日だけの期間は日を繰り返さない。</summary>
     public static string RowHead(AllHandsTrial.Row r, string startDate, IReadOnlyList<string> groups, bool named) =>
-        (named ? Name(groups, r.Gap.Group) + " " : "") + $"{Range(r.Gap, startDate)}：{Days(r.Fix!, startDate)} にそろう";
+        (named ? Name(groups, r.Gap.Group) + " " : "") + (r.Gap.From == r.Gap.To ? "" : Range(r.Gap, startDate) + "：") + $"{Days(r.Fix!, startDate)} にそろう";
 
     public static string Cost(AllHandsTrial.Fix f)
     {

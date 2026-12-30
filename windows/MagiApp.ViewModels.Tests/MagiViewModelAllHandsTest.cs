@@ -23,6 +23,8 @@ public class MagiViewModelAllHandsTest
         var f = new AllHandsTrial.Fix(none2D, new[] { 3, 4 }, 0, 68_250.0, 69_986.0, new Dictionary<string, int> { ["c1"] = 7, ["low"] = 2, ["fair"] = 2, ["weekly"] = -4, ["allHands"] = -2 }, 25);
         var r = new AllHandsTrial.Row(g, f);
         Assert.Equal("9/1〜9/6：9/4(金)・9/5(土) にそろう", AllHandsText.RowHead(r, s, groups, named: false));
+        var oneDay = new AllHandsTrial.Row(g with { From = 4, To = 4, Short = 1 }, new AllHandsTrial.Fix(none2D, new[] { 4 }, 0, 1.0, 1.0, new Dictionary<string, int>(), 1));
+        Assert.Equal("グループ0 9/5(土) にそろう", AllHandsText.RowHead(oneDay, s, groups, named: true));
         ObjectiveWeights.Method = ObjectiveMethod.Weights;
         Assert.Equal("要調整の重みが約2.5%増える（+1,736）\n増える：期間の制約 +7、下限割れ +2 ほか\n変わるマス 25", AllHandsText.RowDetail(f, Label));
         var partial = new AllHandsTrial.Fix(none2D, new[] { 3 }, 1, 100.0, 90.0, new Dictionary<string, int> { ["allHands"] = 0 }, 3);
