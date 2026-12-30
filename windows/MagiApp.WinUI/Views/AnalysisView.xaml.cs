@@ -115,8 +115,9 @@ public sealed partial class AnalysisView : UserControl, ITabView
             RenderRestCap(ui);
             RenderNeedTrial(ui);
             RenderWishConsult(ui);
+            RenderFreeFloor(ui);
         }
-        else foreach (var sec in new UIElement[] { TriageSection, LocationsSection, FixSection, RestCapSection, NeedTrialSection, WishConsultSection }) sec.Visibility = Visibility.Collapsed;
+        else foreach (var sec in new UIElement[] { TriageSection, LocationsSection, FixSection, RestCapSection, NeedTrialSection, WishConsultSection, FreeFloorSection }) sec.Visibility = Visibility.Collapsed;
 
         var idle = ui.Loaded && !ui.Running;
         if (idle) RenderIssues(ui); else IssuesSection.Visibility = Visibility.Collapsed;
@@ -426,6 +427,47 @@ public sealed partial class AnalysisView : UserControl, ITabView
     private void OnWishConsultClick(object sender, RoutedEventArgs e)
     {
         if (_vm.Ui.WishConsultBusy) _vm.CancelWishConsult(); else _vm.StartWishConsult();
+    }
+
+    /// <summary>「指定シフト以外の日」が残る理由（Kotlin <c>FreeDayFloorCard</c>）。CP-SAT が使えない・不足が無いときは節ごと隠す。押せる行は、外すと減ると分かった条件だけ。</summary>
+    private void RenderFreeFloor(UiState ui)
+    {
+        var ready = _vm.FreeFloorReady();
+        FreeFloorSection.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
+        if (!ready) return;
+        var v = _vm.FreeFloorViewNow();
+        var left = ui.Breakdown.GetValueOrDefault("freeDay");
+        FreeFloorTitle.Text = FreeDayFloorText.Title;
+        FreeFloorFooter.Text = FreeDayFloorText.Footer;
+        FreeFloorButton.Content = ui.FreeFloorBusy ? RestCapText.Stop : v is null ? FreeDayFloorText.Start : FreeDayFloorText.Retry;
+        if (!PanelCache.Refill(FreeFloorList, v, left)) return;
+        var to = FreeFloorList.Children;
+        if (v is null) { to.Add(BodyText(FreeDayFloorText.Intro(left), dim: true)); return; }
+        if (v.Stale) { to.Add(BodyText(FreeDayFloorText.StaleText, dim: true)); return; }
+        if (v.Span is { } s)
+        {
+            to.Add(new TextBlock { Text = FreeDayFloorText.Head(v.Now, s), TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["MagiTitleLargeTextStyle"] });
+            to.Add(BodyText(FreeDayFloorText.Detail(v.Now, s), dim: true));
+            if (v.Rows.Count > 0) to.Add(BodyText(FreeDayFloorText.RowsHead, semiBold: true));
+            foreach (var r in v.Rows) to.Add(FreeFloorRow(s, r));
+        }
+        if (v.Running) to.Add(BodyText(FreeDayFloorText.Progress(v), dim: true));
+        if (v.Failed) to.Add(BodyText(FreeDayFloorText.FailedText));
+        if (v.Stopped) to.Add(BodyText(FreeDayFloorText.StoppedText, dim: true));
+    }
+
+    private FrameworkElement FreeFloorRow(FreeDayFloor.Span bas, FreeDayFloor.Row r)
+    {
+        var text = $"{FreeDayFloorText.KindName(r.Kind)}：{FreeDayFloorText.RowValue(bas, r)}";
+        if (!FreeDayFloorText.Helps(bas, r) || _goLanding is not { } go) return BodyText(text, dim: true);
+        var link = new HyperlinkButton { Content = new TextBlock { Text = $"{text} ›", TextWrapping = TextWrapping.Wrap }, MinHeight = 44, Padding = new Thickness(0, 4, 8, 4) };
+        link.Click += (_, _) => go(FreeDayFloorText.Landing(r.Kind), FreeDayFloorText.Title);
+        return link;
+    }
+
+    private void OnFreeFloorClick(object sender, RoutedEventArgs e)
+    {
+        if (_vm.Ui.FreeFloorBusy) _vm.CancelFreeFloor(); else _vm.StartFreeFloor();
     }
 
     private void OnNeedTrialClick(object sender, RoutedEventArgs e)

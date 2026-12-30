@@ -226,6 +226,9 @@ public sealed partial class UiState : ObservableObject
     /// <summary>相談する希望の試算が進むたびに進む（画面は WishConsultViewNow で読み直す）。</summary>
     [ObservableProperty] private int wishConsultRev;
     [ObservableProperty] private bool wishConsultBusy;
+    /// <summary>指定シフト以外の日の最少が進むたびに進む（画面は FreeFloorViewNow で読み直す）。</summary>
+    [ObservableProperty] private int freeFloorRev;
+    [ObservableProperty] private bool freeFloorBusy;
     /// <summary>[S6] 承認フロー R1〜R5（null＝閉じている）。</summary>
     [ObservableProperty] private RelaxApproval.Flow? relaxFlow;
     /// <summary>[S6] 試算が終わるたびに進む（画面は <c>RelaxTrialFor</c> で読み直す）。</summary>
