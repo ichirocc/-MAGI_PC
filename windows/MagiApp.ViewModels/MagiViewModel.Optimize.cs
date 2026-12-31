@@ -213,6 +213,7 @@ public sealed partial class MagiViewModel
     {
         // [3.372.0/実機ログ起因の由来をそのまま記録] 終端ログ（完了/停止/失敗）を必ず1行残す保証。
         var terminalLogged = false;
+        var madeResult = false;   // 最後まで終わった（採用でも維持でも）＝自動の試算へ進む
         var finished = false;
         string? failure = null;
         var s5Suffix = s5 is not null ? "（希望は外したままです。元に戻すで希望も戻ります）" : "";
@@ -419,6 +420,7 @@ public sealed partial class MagiViewModel
                 if (postLog is not null) LogOp("W", $"予算超過の内訳(後処理): {postLog.Message}");
             }
             terminalLogged = true;
+            madeResult = true;
             // HF63 検出: 50秒改善のない制約族＝データ上満たせない可能性が高い（業務担当者へ提示）。
             var staleKeys = hf63.InfeasibleBreakdownKeys().Where(k => res.Report.Breakdown.GetValueOrDefault(k, 0) > 0).ToList();
             // [Android 3.612.0 思考誘導S4] 画面の下限判定は採用した盤面で見る（入力維持の分岐では捨てた盤面の族を出さない）。
@@ -537,6 +539,7 @@ public sealed partial class MagiViewModel
             EndBoardJob(boardToken);
             if (Ui.Running) Ui.Running = false;
             if (finished) AnnounceRunDone(failure);
+            if (madeResult) StartAutoTrials();
         }
     }
 

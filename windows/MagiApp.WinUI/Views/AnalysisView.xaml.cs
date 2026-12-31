@@ -427,7 +427,7 @@ public sealed partial class AnalysisView : UserControl, ITabView
 
     private void OnRangeFixClick(object sender, RoutedEventArgs e)
     {
-        if (_vm.Ui.RangeFixBusy) { _vm.CancelRangeFixTrial(); return; }
+        if (_vm.Ui.RangeFixBusy) { _vm.CancelDayTrials(); return; }
         _rangeFixAll = false;
         _vm.StartRangeFixTrial();
     }
@@ -462,7 +462,7 @@ public sealed partial class AnalysisView : UserControl, ITabView
 
     private void OnAllHandsClick(object sender, RoutedEventArgs e)
     {
-        if (_vm.Ui.AllHandsBusy) _vm.CancelAllHandsTrial(); else _vm.StartAllHandsTrial();
+        if (_vm.Ui.AllHandsBusy) _vm.CancelDayTrials(); else _vm.StartAllHandsTrial();
     }
 
     private Border DayTrialRow(string head, string people, string editLabel, EditLanding to, string title) =>
@@ -507,7 +507,7 @@ public sealed partial class AnalysisView : UserControl, ITabView
 
     private void OnWishConsultClick(object sender, RoutedEventArgs e)
     {
-        if (_vm.Ui.WishConsultBusy) _vm.CancelWishConsult(); else _vm.StartWishConsult();
+        if (_vm.Ui.WishConsultBusy) _vm.CancelDayTrials(); else _vm.StartWishConsult();
     }
 
     /// <summary>「指定シフト以外の日」が残る理由（Kotlin <c>FreeDayFloorCard</c>）。CP-SAT が使えない・不足が無いときは節ごと隠す。押せる行は、外すと減ると分かった条件だけ。</summary>
@@ -548,17 +548,17 @@ public sealed partial class AnalysisView : UserControl, ITabView
 
     private void OnFreeFloorClick(object sender, RoutedEventArgs e)
     {
-        if (_vm.Ui.FreeFloorBusy) _vm.CancelFreeFloor(); else _vm.StartFreeFloor();
+        if (_vm.Ui.FreeFloorBusy) _vm.CancelDayTrials(); else _vm.StartFreeFloor();
     }
 
     private void OnNeedTrialClick(object sender, RoutedEventArgs e)
     {
-        if (_vm.Ui.NeedTrialBusy) _vm.CancelNeedTrial(); else _vm.StartNeedTrial();
+        if (_vm.Ui.NeedTrialBusy) _vm.CancelDayTrials(); else _vm.StartNeedTrial();
     }
 
     private void OnRestCapClick(object sender, RoutedEventArgs e)
     {
-        if (_vm.Ui.RestCapBusy) _vm.CancelRestCapTrial(); else _vm.StartRestCapTrial();
+        if (_vm.Ui.RestCapBusy) _vm.CancelDayTrials(); else _vm.StartRestCapTrial();
     }
 
     /// <summary>① サマリー。読込済みなら常に出す（0件でも「0件」に意味がある）。</summary>
