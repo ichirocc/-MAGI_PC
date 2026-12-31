@@ -232,6 +232,9 @@ public sealed partial class UiState : ObservableObject
     /// <summary>全員がそろう日の試算が進むたびに進む（画面は AllHandsViewNow で読み直す）。</summary>
     [ObservableProperty] private int allHandsRev;
     [ObservableProperty] private bool allHandsBusy;
+    /// <summary>上限超過・下限割れの試算が進むたびに進む（画面は RangeFixViewNow で読み直す）。</summary>
+    [ObservableProperty] private int rangeFixRev;
+    [ObservableProperty] private bool rangeFixBusy;
     /// <summary>[S6] 承認フロー R1〜R5（null＝閉じている）。</summary>
     [ObservableProperty] private RelaxApproval.Flow? relaxFlow;
     /// <summary>[S6] 試算が終わるたびに進む（画面は <c>RelaxTrialFor</c> で読み直す）。</summary>

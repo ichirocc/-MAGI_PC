@@ -115,10 +115,11 @@ public sealed partial class AnalysisView : UserControl, ITabView
             RenderRestCap(ui);
             RenderNeedTrial(ui);
             RenderWishConsult(ui);
+            RenderRangeFix(ui);
             RenderFreeFloor(ui);
             RenderAllHands(ui);
         }
-        else foreach (var sec in new UIElement[] { TriageSection, LocationsSection, FixSection, RestCapSection, NeedTrialSection, WishConsultSection, FreeFloorSection, AllHandsSection }) sec.Visibility = Visibility.Collapsed;
+        else foreach (var sec in new UIElement[] { TriageSection, LocationsSection, FixSection, RestCapSection, NeedTrialSection, WishConsultSection, RangeFixSection, FreeFloorSection, AllHandsSection }) sec.Visibility = Visibility.Collapsed;
 
         var idle = ui.Loaded && !ui.Running;
         if (idle) RenderIssues(ui); else IssuesSection.Visibility = Visibility.Collapsed;
@@ -388,6 +389,49 @@ public sealed partial class AnalysisView : UserControl, ITabView
         if (NeedTrialText.Summary(v, ui.StartDate, ui.ShiftSymbols) is { } line) NeedTrialList.Children.Add(BodyText(line, dim: true));
     }
 
+    private bool _rangeFixAll;
+
+    /// <summary>「上限超過・下限割れを減らすと」（Kotlin <c>RangeFixCard</c>）。CP-SAT が使えない・外れている所が無いときは節ごと隠す。</summary>
+    private void RenderRangeFix(UiState ui)
+    {
+        var spots = _vm.RangeFixSpots();
+        RangeFixSection.Visibility = spots.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (spots.Count == 0) return;
+        var v = _vm.RangeFixViewNow();
+        RangeFixTitle.Text = RangeFixText.Title;
+        RangeFixFooter.Text = RangeFixText.Footer;
+        RangeFixButton.Content = ui.RangeFixBusy ? RestCapText.Stop : v is null ? RestCapText.Start : RestCapText.Retry;
+        var intro = RangeFixText.Intro(spots.Count);
+        if (!PanelCache.Refill(RangeFixList, v, intro, _rangeFixAll, ui.StaffNames, ui.ShiftSymbols)) return;
+        if (v is null) { RangeFixList.Children.Add(BodyText(intro, dim: true)); return; }
+        if (v.Stale) { RangeFixList.Children.Add(BodyText(RestCapText.StaleText, dim: true)); return; }
+        if (v.Running) RangeFixList.Children.Add(BodyText(RangeFixText.Progress(v), dim: true));
+        if (v.Failed) RangeFixList.Children.Add(BodyText(RestCapText.FailedText));
+        IReadOnlyList<string> staff = ui.StaffNames, shifts = ui.ShiftSymbols;
+        // 試している間は順位が入れ替わる＝押し間違えるので、終わってから出す。
+        var found = v.Running ? Array.Empty<RangeFixTrial.Row>() : RangeFixText.Found(v);
+        foreach (var r in found.Take(_rangeFixAll ? found.Count : RangeFixText.Show))
+            RangeFixList.Children.Add(DayTrialRow(RangeFixText.RowHead(r, staff, shifts), RangeFixText.RowDetail(r.Fix!, LabelOf), RangeFixText.Apply, async () =>
+            {
+                if (await ConfirmAsync(RangeFixText.ConfirmTitle(r, staff, shifts), RangeFixText.ConfirmText(r.Fix!, LabelOf), RangeFixText.Apply, "やめる"))
+                    _vm.ApplyRangeFix(r);
+            }));
+        if (!_rangeFixAll && found.Count > RangeFixText.Show)
+        {
+            var more = new HyperlinkButton { Content = RangeFixText.More(found.Count - RangeFixText.Show), MinHeight = 48 };
+            more.Click += (_, _) => { _rangeFixAll = true; RenderRangeFix(_vm.Ui); };
+            RangeFixList.Children.Add(more);
+        }
+        if (RangeFixText.Summary(v, staff, shifts) is { } line) RangeFixList.Children.Add(BodyText(line, dim: true));
+    }
+
+    private void OnRangeFixClick(object sender, RoutedEventArgs e)
+    {
+        if (_vm.Ui.RangeFixBusy) { _vm.CancelRangeFixTrial(); return; }
+        _rangeFixAll = false;
+        _vm.StartRangeFixTrial();
+    }
+
     /// <summary>「全員がそろう日を増やすと」（Kotlin <c>AllHandsCard</c>）。CP-SAT が使えない・そろわない期間が無いときは節ごと隠す。</summary>
     private void RenderAllHands(UiState ui)
     {
@@ -424,7 +468,7 @@ public sealed partial class AnalysisView : UserControl, ITabView
     private Border DayTrialRow(string head, string people, string editLabel, EditLanding to, string title) =>
         DayTrialRow(head, people, editLabel, _goLanding is { } go ? () => go(to, title) : null);
 
-    /// <summary>日ごとの試算の 1 行（休の上限・必要人数・相談する希望・全員がそろう日で共通）。</summary>
+    /// <summary>日ごとの試算の 1 行（休の上限・必要人数・相談する希望・全員がそろう日・上限超過と下限割れで共通）。</summary>
     private Border DayTrialRow(string head, string people, string buttonLabel, Action? onClick)
     {
         var row = new StackPanel { Spacing = 4 };
