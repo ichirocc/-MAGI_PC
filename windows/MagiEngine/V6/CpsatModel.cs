@@ -39,6 +39,8 @@ internal sealed class CpsatModel
         /// <summary>グループ内の偏り（fair）1 件を、採点の重みの代わりにこの点と見る（0 は採点の重みのまま）。<see cref="EvenShifts"/>（K 個、null は全部）のシフトだけ。</summary>
         public int EvenPoints { get; init; }
         public bool[]? EvenShifts { get; init; }
+        /// <summary>目安の回数との差（apt）・個人の合計（c2）の 1 件を、採点の重みの代わりにこの点と見る（0 は採点の重みのまま）。</summary>
+        public int TargetPoints { get; init; }
         /// <summary>(職員, シフト) の回数の窓（S*K、-1 は縛らない）。</summary>
         public int[]? CountMin { get; init; }
         public int[]? CountMax { get; init; }
@@ -95,7 +97,7 @@ internal sealed class CpsatModel
         MakeVars(hint, opt);
         var f = opt.Families;
         if (f.HasFlag(Fam.C1)) AddC1();
-        if (f.HasFlag(Fam.C2)) AddC2();
+        if (f.HasFlag(Fam.C2)) AddC2(opt.TargetPoints > 0 ? opt.TargetPoints : _w.C2);
         if (f.HasFlag(Fam.C41)) { AddC41(_p.Cons41, _p.Sgrp, _w.C41); AddC41(_p.Cons41s, _p.Ssk, _w.C41s); }
         if (f.HasFlag(Fam.C42)) { AddC42(_p.Cons42, _p.Sgrp, _w.C42); AddC42(_p.Cons42s, _p.Ssk, _w.C42s); }
         if (f.HasFlag(Fam.C3))
@@ -106,7 +108,7 @@ internal sealed class CpsatModel
             AddC3(_p.Cons3mn, true, _w.C3mn, false);
         }
         if (f.HasFlag(Fam.Cells)) AddCells();
-        AddCounts(f.HasFlag(Fam.Counts));
+        AddCounts(f.HasFlag(Fam.Counts), opt.TargetPoints > 0 ? opt.TargetPoints : _w.Apt);
         AddCountLimits(opt);
         if (opt.RangeOutMax >= 0) Cp.Le(_rangeOut, opt.RangeOutMax);
         if (f.HasFlag(Fam.Weekly)) AddWeekly();
@@ -361,7 +363,7 @@ internal sealed class CpsatModel
         }
     }
 
-    private void AddC2()
+    private void AddC2(long weight)
     {
         foreach (var c in _p.Cons2)
             for (var i = 0; i < S; i++)
@@ -369,10 +371,10 @@ internal sealed class CpsatModel
                 if (!_p.CanDo(i, c.ShiftIdx)) continue;
                 var z = new Lin();
                 for (var j = 0; j < T; j++) AddX(z, i, j, c.ShiftIdx);
-                if (z.IsConst(out var cz)) { if (cz < c.Count) AddSoft(1, _w.C2); continue; }
+                if (z.IsConst(out var cz)) { if (cz < c.Count) AddSoft(1, weight); continue; }
                 var f = Cp.NewBool();
                 Cp.Ge(z.Add(f, c.Count), c.Count);
-                AddSoft(f, _w.C2);
+                AddSoft(f, weight);
             }
     }
 
@@ -564,7 +566,7 @@ internal sealed class CpsatModel
             }
     }
 
-    private void AddCounts(bool penalties)
+    private void AddCounts(bool penalties, long aptWeight)
     {
         for (var i = 0; i < S; i++)
             for (var k = 0; k < K; k++)
@@ -587,8 +589,8 @@ internal sealed class CpsatModel
                 }
                 if (t >= 0)
                 {
-                    if (cst) AddSoft(Math.Abs(cn - t), _w.Apt);
-                    else { var d = Cp.NewInt(0, Math.Max(T, t)); Cp.Ge(d - n, -(long)t); Cp.Ge(d + n, t); AddSoft(d, _w.Apt); }
+                    if (cst) AddSoft(Math.Abs(cn - t), aptWeight);
+                    else { var d = Cp.NewInt(0, Math.Max(T, t)); Cp.Ge(d - n, -(long)t); Cp.Ge(d + n, t); AddSoft(d, aptWeight); }
                 }
             }
     }

@@ -71,6 +71,12 @@ public class Review3707Test
         // 必須は前後のどちらかにあるときだけ言う。空きマスを埋めたら数も言う
         Assert.Equal("回数をそろえて組み直しました: グループ内の回数のばらつき 5→2・必須 1件・2人→0件・要調整 0件→0件（元に戻せます）。空きマス 5個も埋めました",
             CellSheetLogic.GroupEqualizeResolveText(5, 2, Rep(3, ("c3n", 1), ("covU", 2)), Rep(0), filled: 5));
+        static string Label(string f) => f switch { "apt" => "目安の回数との差", "c2" => "個人の合計", "c1" => "期間の制約", "high" => "上限超過", _ => f };
+        // 目安の回数に近づける: 目安の回数との差（回）と個人の合計（件）は足さず、代わりに増えた要調整を族ごとに言う
+        Assert.Equal("目安の回数に近づけて組み直しました: 目安の回数との差 9→2回・要調整 3件・9回・4pt→4件・3回・4pt（元に戻せます）。増えた要調整：期間の制約 +1件・上限超過 +1回",
+            CellSheetLogic.TargetCountText(Rep(0, ("c1", 3), ("apt", 9), ("fair", 4)), Rep(0, ("c1", 4), ("apt", 2), ("high", 1), ("fair", 4)), Label));
+        Assert.Equal("目安の回数に近づけて組み直しました: 目安の回数との差 3→1回・個人の合計 2→0件・要調整 2件・3回→1回（元に戻せます）。ほかに増えた要調整はありません。空きマス 2個も埋めました",
+            CellSheetLogic.TargetCountText(Rep(0, ("apt", 3), ("c2", 2)), Rep(0, ("apt", 1)), Label, filled: 2));
     }
 
     [Fact]

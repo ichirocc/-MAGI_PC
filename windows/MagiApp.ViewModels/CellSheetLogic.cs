@@ -937,16 +937,16 @@ public static class CellSheetLogic
         return total <= 0L ? 0f : Math.Clamp(elapsedMs / (float)total, 0f, 1f);
     }
 
-    /// <summary>今月タブの輪の進み具合。［グループ内の回数をそろえる］の実行中はその持ち時間（<see cref="GroupEqualizeResolveSec"/>）の枠。</summary>
+    /// <summary>今月タブの輪の進み具合。組み直し（<see cref="ResolveKind"/>）の実行中はその持ち時間の枠。</summary>
     public static float RunProgressFraction(UiState ui) =>
-        ui.Equalizing ? Math.Clamp(ui.ElapsedMs / (float)(GroupEqualizeResolveSec * 1000.0), 0f, 1f) : RunProgressFraction(ui.BudgetSec, ui.ElapsedMs);
+        ResolveKind.Of(ui) is { } k ? Math.Clamp(ui.ElapsedMs / (float)(k.Seconds * 1000.0), 0f, 1f) : RunProgressFraction(ui.BudgetSec, ui.ElapsedMs);
 
     /// <summary>今月タブの進捗の行の見出し（Kotlin <c>progressHead</c>）と全文（<c>progressLine</c>）。</summary>
     public const string ProgressHeadBuilding = "勤務表を組んでいます";
-    public static string ProgressHead(UiState ui) => ui.Equalizing ? GroupEqualizeResolving : ProgressHeadBuilding;
+    public static string ProgressHead(UiState ui) => ResolveKind.Of(ui)?.Resolving ?? ProgressHeadBuilding;
     public static string ProgressLine(UiState ui) => $"{ProgressHead(ui)} ・ {ProgressSummary(ui)}";
 
-    /// <summary>［グループ内の回数をそろえる］の実行中の進捗: 経過だけ。作成の時間枠は使わず、残りも言わない（目安は見出しの「約1分」）。違反の数も出さない（実行中は数え直していない）。</summary>
+    /// <summary>組み直し（<see cref="ResolveKind"/>）の実行中の進捗: 経過だけ。作成の時間枠は使わず、残りも言わない（目安は見出しの「約1分」「約40秒」）。違反の数も出さない（実行中は数え直していない）。</summary>
     public static string EqualizeProgressSummary(long elapsedMs)
     {
         var sec = Math.Max(0L, elapsedMs) / 1000L;
@@ -1815,10 +1815,10 @@ public static class CellSheetLogic
     /// 状態の 1 行（G2-1）。未作成・組んでいます・必須あり（巡回の先頭を添える）・必須は人員不足だけ・必須 0 の 5 通り。
     /// <paramref name="next"/> は巡回の先頭の「M/D 名」（無ければ人員不足だけ）。必須の数は単位ごと（INV-07）の <paramref name="hardText"/> をそのまま使う。
     /// </summary>
-    public static ScheduleStateLine ScheduleStateLineOf(bool hasResult, bool running, long bestHard, string hardText, string softText, string? next, bool equalizing = false, int max = ScheduleStateMax)
+    public static ScheduleStateLine ScheduleStateLineOf(bool hasResult, bool running, long bestHard, string hardText, string softText, string? next, ResolveKind? resolving = null, int max = ScheduleStateMax)
     {
         var (text, hard, tour) =
-            running && equalizing ? (EqualizeRunningWord, false, false)
+            running && resolving is not null ? (resolving.RunningWord, false, false)
             : running ? ("組んでいます", false, false)
             : !hasResult ? ("まだ作っていません", false, false)
             : bestHard > 0L && next != null ? ($"必須違反 {hardText}（次：{next}さん）", true, true)
@@ -2016,6 +2016,32 @@ public static class CellSheetLogic
     /// <summary>勤務表が変わったときの結果の文。<paramref name="spreadBefore"/>・<paramref name="spreadAfter"/> は選んだシフトの偏り、<paramref name="filled"/> は埋めた空きマスの数。</summary>
     public static string GroupEqualizeResolveText(long spreadBefore, long spreadAfter, ViolationReport before, ViolationReport after, int filled = 0) =>
         $"回数をそろえて組み直しました: グループ内の回数のばらつき {spreadBefore}→{spreadAfter}・{EqualizeChange(before, after)}（元に戻せます）" + (filled > 0 ? $"。空きマス {filled}個も埋めました" : "");
+    // [Android 3.727.203] 目安の回数に近づける
+    /// <summary>［目安の回数に近づける］CP-SAT で組み直す持ち時間（秒）。</summary>
+    public const double TargetCountSec = 40.0;
+    public const string TargetCountButton = "目安の回数に近づける";
+    public const string TargetCountNote = "各人の回数を、グループの目安の回数に近づけて組み直します。個人の合計の不足も減らします（約40秒・停止できます）。";
+    public const string TargetCountKeepNote = "必須違反は増やさず、個人の下限・上限からも今より外しません。個人の下限か上限を決めた回数には、目安の回数を使いません。空きマスは埋めます。";
+    public const string TargetCountCostNote = "目安を優先するので、期間の制約など、ほかの要調整は増えることがあります。終わると前後の数と増えた違反を出します。元に戻せます。";
+    public const string TargetCountConfirm = "近づけて組み直す";
+    public const string TargetCountRunningWord = "目安に近づけて組み直しています";
+    public const string TargetCountResolving = "目安の回数に近づけて組み直しています…（約40秒）";
+    public const string TargetCountNoTarget = "近づける差がありません（目安の回数・個人の合計のとおりか、どちらも未設定です）";
+    public const string TargetCountUnchanged = "勤務表は変わりませんでした（目安の回数に近づける組み方は、約40秒の計算では見つかりませんでした）";
+    public const string TargetCountStopped = "停止しました。組み直す前の勤務表に戻しています";
+    public const string TargetCountFailed = "目安の回数に近づけて組み直せませんでした。組み直す前の勤務表に戻しています（詳しくは設定＞詳細設定＞ログ）";
+
+    /// <summary>勤務表が変わったときの結果の文。目安の回数との差と個人の合計は単位が違うので分けて言い、代わりに増えた要調整を族ごとに添える。族名は <paramref name="labelOf"/>（WinUI の BreakdownLabels）。</summary>
+    public static string TargetCountText(ViolationReport before, ViolationReport after, Func<string, string> labelOf, int filled = 0)
+    {
+        static int N(ViolationReport r, string f) => r.Breakdown.GetValueOrDefault(f);
+        var gaps = string.Join("・", new[] { "apt", "c2" }.Where(f => f == "apt" || N(before, f) > 0 || N(after, f) > 0)
+            .Select(f => $"{labelOf(f)} {N(before, f)}→{N(after, f)}{AnalysisTriage.UnitOf(f)}"));
+        var grown = string.Join("・", MirrorKeys.Soft.Where(f => f is not ("apt" or "c2") && N(after, f) > N(before, f))
+            .Select(f => $"{labelOf(f)} +{N(after, f) - N(before, f)}{AnalysisTriage.UnitOf(f)}"));
+        return $"目安の回数に近づけて組み直しました: {gaps}・{EqualizeChange(before, after)}（元に戻せます）。" +
+            (grown.Length == 0 ? "ほかに増えた要調整はありません" : $"増えた要調整：{grown}") + (filled > 0 ? $"。空きマス {filled}個も埋めました" : "");
+    }
     public static string NeedApplyButton(int days) => $"{days}日に適用する";
 
     /// <summary>[3.707.0 3b-5] 担当外のシフトを選んだときの注記。</summary>

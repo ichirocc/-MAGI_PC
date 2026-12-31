@@ -169,10 +169,13 @@ internal static class CpsatSolver
         public bool Better(Score o) => Hard != o.Hard ? Hard < o.Hard : W < o.W;
     }
 
-    private static Score ScoreOf(Problem p, int[] b)
+    /// <summary>採点。<paramref name="targetPoints"/> が正なら、目安の回数との差・個人の合計の 1 件をその点と見る。</summary>
+    private static Score ScoreOf(Problem p, int[] b, int targetPoints = 0)
     {
         var r = UnifiedViolationChecker.Check(p.State, Unflatten(b, p.S, p.T));
-        return new Score(r.Hard, r.WeightedScore);
+        if (targetPoints <= 0) return new Score(r.Hard, r.WeightedScore);
+        var w = ObjectiveWeights.Soft();
+        return new Score(r.Hard, r.WeightedScore + r.Breakdown.GetValueOrDefault("apt") * (targetPoints - w.Apt) + r.Breakdown.GetValueOrDefault("c2") * (targetPoints - w.C2));
     }
 
     /// <summary><see cref="ImproveOptions.EvenPoints"/> で見たときに、採点より増える点（対象のシフトの偏り × 点の差）。</summary>
@@ -202,6 +205,8 @@ internal static class CpsatSolver
         /// <summary><see cref="Options.EvenPoints"/>・<see cref="Options.EvenShifts"/> と同じ。採否もこの点で決める（［グループ内の回数をそろえる］）。</summary>
         public int EvenPoints { get; init; }
         public bool[]? EvenShifts { get; init; }
+        /// <summary><see cref="Options.TargetPoints"/> と同じ。採否もこの点で決める（［目安の回数に近づける］）。</summary>
+        public int TargetPoints { get; init; }
         /// <summary>個人の下限・上限からの外れ量を、どの (職員, シフト) でも開始の盤面より増やさない。</summary>
         public bool KeepRangeOut { get; init; }
     }
@@ -445,7 +450,7 @@ internal static class CpsatSolver
     }
 
     /// <summary>
-    /// 盤面の一部だけを自由にした小さい問題を、io.Threads 本が別々に 1 スレッドで解き、最良を共有する（C++ <c>improve</c>。［グループ内の回数をそろえる］用）。
+    /// 盤面の一部だけを自由にした小さい問題を、io.Threads 本が別々に 1 スレッドで解き、最良を共有する（C++ <c>improve</c>。［グループ内の回数をそろえる］・［目安の回数に近づける］用）。
     /// 採否は採点（必須の件数 → 重み）で良くなったときだけ＝開始の盤面より悪い盤面は返さない。
     /// </summary>
     internal static ImproveResult Improve(Problem p, int[] start, ImproveOptions io)
@@ -454,7 +459,7 @@ internal static class CpsatSolver
         var sw = Stopwatch.StartNew();
         double Left() => io.MaxSeconds - sw.Elapsed.TotalSeconds;
         var mu = new object();
-        Score Sc(int[] b) { var s = ScoreOf(p, b); return io.EvenPoints > 0 ? s with { W = s.W + EvenExtra(p, b, io) } : s; }
+        Score Sc(int[] b) { var s = ScoreOf(p, b, io.TargetPoints); return io.EvenPoints > 0 ? s with { W = s.W + EvenExtra(p, b, io) } : s; }
         var best = start; var bestScore = Sc(start);
         var proven = new HashSet<ulong>();   // いまの最良の盤面で最適と証明した部分
         // 開始の盤面から決める（採った盤面はどれもこの窓の中＝途中の最良を出発点にしても解がある）。
@@ -469,7 +474,7 @@ internal static class CpsatSolver
                 lock (mu) { cur = best; curScore = bestScore; }
                 var o = new Options
                 {
-                    Workers = 1, RandomSeed = rng.Next(), Stop = io.Stop, FairFixedRef = true, EvenPoints = io.EvenPoints, EvenShifts = io.EvenShifts,
+                    Workers = 1, RandomSeed = rng.Next(), Stop = io.Stop, FairFixedRef = true, EvenPoints = io.EvenPoints, EvenShifts = io.EvenShifts, TargetPoints = io.TargetPoints,
                     CountMin = window.Min, CountMax = window.Max, Force = PickRegion(p, cur, kind, rng, io.WideCohort, io.EvenShifts),
                 };
                 kind = (kind + 1) % 5;
