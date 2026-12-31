@@ -12,7 +12,7 @@ public sealed record RangeFixView(IReadOnlyList<RangeFixTrial.Row> Rows, int Tot
 public static class RangeFixText
 {
     public const string Title = "上限超過・下限割れを減らすと";
-    public const string Footer = "勤務表は自動では変えません。必須違反の件数が増える減らし方は出しません。";
+    public const string Footer = "勤務表は自動では変えません。必須違反の件数が増える減らし方は出しません。出るのは時間内に見つけた中でいちばん軽い減らし方で、もっと軽いものが残っていることがあります。";
     public const string Apply = "この表にする";
     /// <summary>最初に出す行の数。残りは押すと出る。</summary>
     public const int Show = 3;
