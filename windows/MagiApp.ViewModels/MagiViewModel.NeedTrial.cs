@@ -102,8 +102,16 @@ public partial class MagiViewModel
         FinishNeedTrial();
     }
 
-    /// <summary>分析の画面の試算（休の上限・必要人数・相談する希望・指定シフト以外の日の最少・全員がそろう日・上限超過と下限割れ）をすべて止める。同時には走らせない＝CPU を取り合うと差が読めない。</summary>
-    internal void CancelDayTrials()
+    /// <summary>分析の画面の試算（休の上限・必要人数・相談する希望・指定シフト以外の日の最少・全員がそろう日）をすべて止める。同時には走らせない＝CPU を取り合うと差が読めない。</summary>
+    public void CancelDayTrials()
+    {
+        // 自動の試算が次の札を始めるときの後始末では、自動の試算そのものは止めない。
+        if (!_startingAutoTrial) _autoTrialCts?.Cancel();
+        StopDayTrials();
+    }
+
+    /// <summary>走っている試算の計算だけを止める（自動の試算の続きは止めない）。</summary>
+    private void StopDayTrials()
     {
         CancelRestCapTrial();
         CancelNeedTrial();

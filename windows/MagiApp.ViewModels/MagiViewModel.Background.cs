@@ -342,6 +342,7 @@ public sealed partial class MagiViewModel
                 _lastTopHardFamily = prevReport.Hard > 0 ? TopHardFamilyJp(prevReport.Breakdown) : null;
                 OptimizationRepository.Request = null;
                 OptimizationRepository.PublishResult(null);
+                StartAutoTrials();
                 return true;
             }
         }
@@ -374,6 +375,7 @@ public sealed partial class MagiViewModel
         // 消費したらクリア（再生成時の二重適用を防ぐ）。
         OptimizationRepository.Request = null;
         OptimizationRepository.PublishResult(null);
+        StartAutoTrials();
         return true;
     }
 }
