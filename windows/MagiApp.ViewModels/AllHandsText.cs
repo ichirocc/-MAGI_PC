@@ -35,23 +35,30 @@ public static class AllHandsText
     public static string RowHead(AllHandsTrial.Row r, string startDate, IReadOnlyList<string> groups, bool named) =>
         (named ? Name(groups, r.Gap.Group) + " " : "") + (r.Gap.From == r.Gap.To ? "" : Range(r.Gap, startDate) + "：") + $"{Days(r.Fix!, startDate)} にそろう";
 
-    public static string Cost(AllHandsTrial.Fix f)
+    /// <summary>要調整の重みの増減の 1 行（<see cref="RangeFixText"/> と共用）。</summary>
+    public static string CostLine(double before, double after)
     {
-        var d = f.After - f.Before;
+        var d = after - before;
         if (Round(d) == 0) return "要調整の重みは変わらない";
-        var pct = f.Before > 0.0 ? $"約{(Math.Abs(d) / f.Before * 100).ToString("0.0", CultureInfo.InvariantCulture)}%" : "";
+        var pct = before > 0.0 ? $"約{(Math.Abs(d) / before * 100).ToString("0.0", CultureInfo.InvariantCulture)}%" : "";
         return $"要調整の重みが{pct}{(d > 0 ? "増える" : "減る")}（{(d > 0 ? "+" : "−")}{Num(Math.Abs(d))}）";
+    }
+
+    /// <summary>増える違反を重みの大きい順に 2 つ。無ければ null（<see cref="RangeFixText"/> と共用）。</summary>
+    public static string? GrowLine(IReadOnlyDictionary<string, int> diff, Func<string, string> labelOf, string? except = null)
+    {
+        var up = diff.Where(x => x.Value > 0 && x.Key != except).OrderByDescending(x => x.Value * ObjectiveWeights.Of(x.Key)).ToList();
+        return up.Count == 0 ? null : "増える：" + string.Join("、", up.Take(2).Select(x => $"{labelOf(x.Key)} +{x.Value}")) + (up.Count > 2 ? " ほか" : "");
     }
 
     /// <summary>行の 2 行目以降: 点の増減・増える違反（重みの大きい順に 2 つ）・残る不足・変わるマス。</summary>
     public static string RowDetail(AllHandsTrial.Fix f, Func<string, string> labelOf)
     {
-        var up = f.Diff.Where(x => x.Value > 0 && x.Key != "allHands").OrderByDescending(x => x.Value * ObjectiveWeights.Of(x.Key)).ToList();
         var hardDown = -f.Diff.Where(x => MirrorKeys.Hard.Contains(x.Key)).Sum(x => x.Value);
         var lines = new List<string>();
         if (hardDown > 0) lines.Add($"必須違反が{hardDown}件減る");
-        lines.Add(Cost(f));
-        if (up.Count > 0) lines.Add("増える：" + string.Join("、", up.Take(2).Select(x => $"{labelOf(x.Key)} +{x.Value}")) + (up.Count > 2 ? " ほか" : ""));
+        lines.Add(CostLine(f.Before, f.After));
+        if (GrowLine(f.Diff, labelOf, except: "allHands") is { } grow) lines.Add(grow);
         if (f.Diff.TryGetValue("allHands", out var all) && all >= 0) lines.Add("ほかの期間で、そろう日が減ります");
         if (f.ShortAfter > 0) lines.Add($"この期間は、まだ {f.ShortAfter}日足りません");
         lines.Add($"変わるマス {f.Changed}");

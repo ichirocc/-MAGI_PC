@@ -330,6 +330,59 @@ internal static class CpsatSolver
         return null;
     }
 
+    /// <summary>
+    /// 職員 i のシフト k が個人の下限・上限から外れた回数を 1 回以上減らす盤面を探す（C++ <c>rangeFix</c>。［上限超過・下限割れを減らすと］用）。自由にするのは本人と 2 人の全日で、
+    /// 相手はそのシフトの回数に余裕がある人から順に、時間まで。必須・固定した回数の外れ・全職員の外れの合計は増やさない。いちばん重みの小さい盤面を返し、無ければ null。
+    /// </summary>
+    internal static int[]? RangeFix(Problem p, int[] start, int i, int k, Options bas)
+    {
+        int S = p.S, T = p.T, K = p.K;
+        int Count(int a, int s) { var n = 0; for (var j = 0; j < T; j++) if (start[a * T + j] == s) n++; return n; }
+        int Over(int a, int s) => p.RangeHi[a][s] == int.MaxValue ? 0 : Math.Max(0, Count(a, s) - p.RangeHi[a][s]);
+        int Under(int a, int s) => p.RangeLo[a][s] is int.MinValue or 0 || !p.CanDo(a, s) ? 0 : Math.Max(0, p.RangeLo[a][s] - Count(a, s));
+        int up = Over(i, k), now = Count(i, k);
+        if (up + Under(i, k) <= 0) return null;
+        long total = 0;
+        for (var a = 0; a < S; a++) for (var s = 0; s < K; s++) total += Over(a, s) + Under(a, s);
+        // 相手の順: そのシフトをあと何回受け取れるか・渡せるか（制限なしは 5 回とみなす）。担当できない人は最後。
+        int Room(int a)
+        {
+            int lo = p.RangeLo[a][k], hi = p.RangeHi[a][k];
+            if (!p.CanDo(a, k)) return -(T + 1);
+            return up > 0 ? (hi == int.MaxValue ? 5 : hi - Count(a, k)) : (lo == int.MinValue ? 5 : Count(a, k) - lo);
+        }
+        var mates = Enumerable.Range(0, S).Where(a => a != i).OrderByDescending(Room).ThenBy(a => a).ToArray();
+        var groups = new List<int[]>();
+        for (var sum = 1; sum < 2 * mates.Length; sum++)
+            for (var a = 0; a < mates.Length; a++) if (sum - a > a && sum - a < mates.Length) groups.Add(new[] { i, mates[a], mates[sum - a] });
+        if (groups.Count == 0) groups.Add(mates.Prepend(i).ToArray());
+        var (mn, mx) = PinWindow(p, start);
+        var c = i * K + k;
+        if (up > 0) mx[c] = mx[c] < 0 ? now - 1 : Math.Min(mx[c], now - 1); else mn[c] = Math.Max(mn[c], now + 1);
+        var sw = Stopwatch.StartNew();
+        double Left() => bas.MaxSeconds - sw.Elapsed.TotalSeconds;
+        var s0 = ScoreOf(p, start);
+        int[]? best = null;
+        var bestScore = default(Score);
+        foreach (var g in groups)
+        {
+            if (Left() <= 0.05 || bas.Stop?.Invoke() == true) break;
+            var force = (int[])start.Clone();
+            FreeCells(p, force, g, 0, T);
+            var o = bas with { RangeOutMax = total - 1, Force = force, CountMin = mn, CountMax = mx };
+            var m = new CpsatModel(p).Build(start, o);
+            m.Cp.Le(m.HardCount, s0.Hard);
+            m.Cp.Minimize(m.Objective);
+            var r = CpRun.Solve(m.Cp.Proto, Prm(o, Math.Min(3.0, Math.Max(0.05, Left()))), o.Stop);
+            if (!CpRun.HasSolution(r)) continue;
+            var nb = m.BoardFrom(ValueOf(r));
+            var ns = ScoreOf(p, nb);
+            if (ns.Hard > s0.Hard || !PinsKept(p, start, nb) || (best is not null && !ns.Better(bestScore))) continue;
+            best = nb; bestScore = ns;
+        }
+        return best;
+    }
+
     private static void FreeCells(Problem p, int[] force, IEnumerable<int> staff, int j0, int len)
     {
         foreach (var i in staff) Array.Fill(force, -1, i * p.T + j0, len);

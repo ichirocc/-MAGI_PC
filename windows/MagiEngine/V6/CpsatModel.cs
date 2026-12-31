@@ -50,6 +50,8 @@ internal sealed class CpsatModel
         public int AllHandsRow { get; init; } = -1;
         public int AllHandsWin { get; init; } = -1;
         public int AllHandsMax { get; init; }
+        /// <summary>個人の下限割れ・上限超過の合計をこの値以下に縛る（<see cref="CpsatSolver.RangeFix"/> 用。-1 は縛らない）。</summary>
+        public long RangeOutMax { get; init; } = -1;
     }
 
     private const int HGroupViol = 11000, HCovU = 10000, HC3n = 9000, HC3w = 9000, HPref = 8000, HExtWish = 8000;
@@ -62,6 +64,8 @@ internal sealed class CpsatModel
     private readonly int[] _fixed;
     private readonly Lin[] _cnt;
     private readonly Lin _fair = new();
+    /// <summary>個人の下限割れ＋上限超過の合計（重みなし）。</summary>
+    private readonly Lin _rangeOut = new();
 
     public CpBuilder Cp { get; } = new();
     public Lin HardCount { get; } = new();
@@ -104,6 +108,7 @@ internal sealed class CpsatModel
         if (f.HasFlag(Fam.Cells)) AddCells();
         AddCounts(f.HasFlag(Fam.Counts));
         AddCountLimits(opt);
+        if (opt.RangeOutMax >= 0) Cp.Le(_rangeOut, opt.RangeOutMax);
         if (f.HasFlag(Fam.Weekly)) AddWeekly();
         if (f.HasFlag(Fam.Coverage)) AddCoverage();
         if (f.HasFlag(Fam.Fair)) AddFair(hint, opt);
@@ -155,6 +160,7 @@ internal sealed class CpsatModel
     private void AddHard(Lin e, long w) { HardCount.Add(e); Weighted.Add(e, w); }
     private void AddSoft(Lin e, long w) => Weighted.Add(e, w);
     private void AddSoft(long v, long w) => Weighted.Const += v * w;
+    private void AddRange(Lin e, long w) { _rangeOut.Add(e); AddSoft(e, w); }
 
     private void MakeVars(int[]? hint, Options opt)
     {
@@ -571,13 +577,13 @@ internal sealed class CpsatModel
                 var cst = n.IsConst(out var cn);
                 if (lo != int.MinValue && lo != 0 && _p.CanDo(i, k))
                 {
-                    if (cst) AddSoft(Math.Max(0L, lo - cn), _w.Low);
-                    else { var d = Cp.NewInt(0, lo); Cp.Ge(d + n, lo); AddSoft(d, _w.Low); }
+                    if (cst) AddRange(new Lin(Math.Max(0L, lo - cn)), _w.Low);
+                    else { var d = Cp.NewInt(0, lo); Cp.Ge(d + n, lo); AddRange(d, _w.Low); }
                 }
                 if (hi != int.MaxValue)
                 {
-                    if (cst) AddSoft(Math.Max(0L, cn - hi), _w.High);
-                    else if (hi < T) { var d = Cp.NewInt(0, T); Cp.Ge(d - n, -(long)hi); AddSoft(d, _w.High); }
+                    if (cst) AddRange(new Lin(Math.Max(0L, cn - hi)), _w.High);
+                    else if (hi < T) { var d = Cp.NewInt(0, T); Cp.Ge(d - n, -(long)hi); AddRange(d, _w.High); }
                 }
                 if (t >= 0)
                 {

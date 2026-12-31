@@ -90,6 +90,14 @@
                 <TextBlock x:Name="WishConsultFooter" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
             </StackPanel>
 
+            <!-- 個人の上限超過・下限割れを 1 か所ずつ減らして試す（Kotlin原本 RangeFixCard）。勤務表は、行の釦を押して確かめたときだけ替わる。 -->
+            <StackPanel x:Name="RangeFixSection" Style="{StaticResource MagiCardStackStyle}">
+                <TextBlock x:Name="RangeFixTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" TextWrapping="Wrap" />
+                <StackPanel x:Name="RangeFixList" Spacing="8" />
+                <Button x:Name="RangeFixButton" Click="OnRangeFixClick" HorizontalAlignment="Stretch" MinHeight="48" Style="{StaticResource MagiOutlinedButtonStyle}" />
+                <TextBlock x:Name="RangeFixFooter" TextWrapping="Wrap" Style="{StaticResource MagiBodySmallTextStyle}" Opacity="0.8" />
+            </StackPanel>
+
             <!-- 不足が最少で何日残るかと、その理由（Kotlin原本 FreeDayFloorCard）。設定も勤務表も変えない。 -->
             <StackPanel x:Name="FreeFloorSection" Style="{StaticResource MagiCardStackStyle}">
                 <TextBlock x:Name="FreeFloorTitle" Style="{StaticResource MagiTitleMediumTextStyle}" AutomationProperties.HeadingLevel="Level3" TextWrapping="Wrap" />

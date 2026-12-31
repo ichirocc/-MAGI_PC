@@ -102,7 +102,7 @@ public partial class MagiViewModel
         FinishNeedTrial();
     }
 
-    /// <summary>分析の画面の試算（休の上限・必要人数・相談する希望・指定シフト以外の日の最少・全員がそろう日）をすべて止める。同時には走らせない＝CPU を取り合うと差が読めない。</summary>
+    /// <summary>分析の画面の試算（休の上限・必要人数・相談する希望・指定シフト以外の日の最少・全員がそろう日・上限超過と下限割れ）をすべて止める。同時には走らせない＝CPU を取り合うと差が読めない。</summary>
     internal void CancelDayTrials()
     {
         CancelRestCapTrial();
@@ -110,6 +110,7 @@ public partial class MagiViewModel
         CancelWishConsult();
         CancelFreeFloor();
         CancelAllHandsTrial();
+        CancelRangeFixTrial();
     }
 
     public NeedTrialView? NeedTrialViewNow() => _needTrialResult is { } v ? (CtxMatches(_needTrialCtx) ? v : v with { Stale = true }) : null;
