@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 
 namespace MagiApp.WinUI.Controls;
 
@@ -26,9 +27,28 @@ internal static class PickPad
         {
             if (open is not null || box.IsReadOnly || choices() is not { Items.Count: > 0 } now) return;
             open = Show(box, now, commit);
-            open.Closed += (_, _) => open = null;
+            var stopWatching = HideOnScroll(box, open);
+            open.Closed += (_, _) => { open = null; stopWatching(); };
         }), handledEventsToo: true);
         box.KeyDown += (_, _) => open?.Hide();
+    }
+
+    /// <summary>下の画面を送ると、候補だけが元の場所に残って別の欄を隠す＝送り始めたら閉じる（注目は欄に残り、もう一度押すと開く）。</summary>
+    private static Action HideOnScroll(TextBox box, Flyout flyout)
+    {
+        // 端に隠れた欄を押すと、欄を見せるための自動の送りが開いた直後まで続く＝その間は閉じない。
+        const int bringIntoViewMs = 400;
+        var openedAt = Environment.TickCount64;
+        void Moved(object? sender, ScrollViewerViewChangedEventArgs e)
+        {
+            if (Environment.TickCount64 - openedAt < bringIntoViewMs) return;
+            flyout.AreOpenCloseAnimationsEnabled = false;   // 消える動きの間も、その場に残って見えるため
+            flyout.Hide();
+        }
+        var scrollers = new List<ScrollViewer>();
+        for (var at = VisualTreeHelper.GetParent(box); at is not null; at = VisualTreeHelper.GetParent(at))
+            if (at is ScrollViewer s) { s.ViewChanged += Moved; scrollers.Add(s); }
+        return () => { foreach (var s in scrollers) s.ViewChanged -= Moved; };
     }
 
     private static Flyout Show(TextBox box, Choices choices, Action? commit)
