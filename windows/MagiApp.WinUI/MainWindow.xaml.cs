@@ -344,7 +344,7 @@ public sealed partial class MainWindow : Window
         if (ui.Loaded)
         {
             string label, bg, fg;
-            if (ui.Running) (label, bg, fg) = (AnalysisTriage.RunningBadgeLabel(ui.Breakdown, ui.BestHard, ui.Equalizing), "MagiPrimaryContainerBrush", "MagiOnPrimaryContainerBrush");
+            if (ui.Running) (label, bg, fg) = (AnalysisTriage.RunningBadgeLabel(ui.Breakdown, ui.BestHard, ResolveKind.Of(ui)), "MagiPrimaryContainerBrush", "MagiOnPrimaryContainerBrush");
             else if (ui.HasResult && ui.BestHard == 0) (label, bg, fg) = (CellSheetLogic.ReadyBadge, "MagiTertiaryContainerBrush", "MagiOnTertiaryContainerBrush");
             else if (ui.HasResult) (label, bg, fg) = ($"必須違反 {DisplaySnapshots.DisplayHardText(ui)}", "MagiErrorContainerBrush", "MagiOnErrorContainerBrush");
             else (label, bg, fg) = (MonthFlow.BoardBadgeLabel(ui.CheckRev > 0, ui.BestHard, ui.Breakdown), "MagiSurfaceVariantBrush", "MagiOnSurfaceVariantBrush");

@@ -163,4 +163,34 @@ public class CpsatSolveTest : IDisposable
         Assert.Equal(0, GroupCountEqualizer.RangeOutGrown(p, b, r.Board));
         Assert.True(r.SpreadAfter < r.SpreadBefore);
     }
+
+    /// <summary>［目安の回数に近づける］: 目安の回数との差を減らし、必須・個人の範囲の外れを増やさない。</summary>
+    [Fact]
+    public void ApproachesTheTargetsWithoutNewBreaches()
+    {
+        var (st, p, b) = Load("oct2026_grid_state");
+        var r = TargetCountSolver.Solve(st, b, 6, 2)!;
+        _out.WriteLine($"差 {r.SpreadBefore}→{r.SpreadAfter}・必須 {r.Before.Hard}→{r.After.Hard}・重み {r.Before.WeightedScore}→{r.After.WeightedScore}・採った {r.Accepted}");
+        Assert.True(r.After.Hard <= r.Before.Hard);
+        Assert.Equal(0, GroupCountEqualizer.RangeOutGrown(p, b, r.Board));
+        Assert.True(r.SpreadAfter < r.SpreadBefore);
+    }
+
+    /// <summary>差が無ければ CP-SAT を走らせず開始の盤面を返す。差は、目安の回数との差の回数と、足りない個人の合計の件数。</summary>
+    [Fact]
+    public void TargetGapCountsTargetsAndMissingTotals()
+    {
+        var sched = new[] { 9, 5 }.Select(n => (IReadOnlyList<int>)Enumerable.Range(0, 14).Select(j => j < n ? 1 : 0).ToArray()).ToList();
+        MagiState State(string apt, string? total) => MinimalState.Build(startDate: "2026-12-01", endDate: "2026-12-14",
+            shifts: new List<Shift> { new("休", "休", "", "", ShiftRole.Rest), new("D", "D", "", "") }, groups: new List<Group> { new("G0", "G0") },
+            staffList: new List<Staff> { new("s0", 0), new("s1", 0) }, groupShift: new List<IReadOnlyList<int>> { new List<int> { 1, 1 } },
+            groupShiftApt: new List<IReadOnlyList<string>> { new List<string> { "", apt } }, cons2: total is null ? null : new List<C2Row> { new("D", total) }, schedule: sched);
+        long Gap(MagiState st) => TargetCountSolver.GapOf(UnifiedViolationChecker.Check(st, sched.Select(r => r.ToArray()).ToArray()));
+        Assert.Equal(0, Gap(State("", null)));
+        Assert.Equal(4, Gap(State("7", null)));
+        Assert.Equal(5, Gap(State("7", "8")));
+        var none = TargetCountSolver.Solve(State("", null), sched.Select(r => r.ToArray()).ToArray(), 1, 1)!;
+        Assert.True(none.NoTarget);
+        Assert.Equal(sched, none.Board.Select(r => (IReadOnlyList<int>)r).ToList());
+    }
 }

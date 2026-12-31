@@ -137,6 +137,8 @@ public sealed partial class UiState : ObservableObject
     partial void OnStopSummaryChanged(V6FinalPort.StopSummary? value) { BoundSummary = null; HardCauses = Array.Empty<HardCauseText.Block>(); WishAdvice = null; }
     /// <summary>［グループ内の回数をそろえる］の実行中（<see cref="MagiViewModel.EqualizeAndResolve"/>）。進捗の行・札を組み直しの語と枠で出す印。</summary>
     [ObservableProperty] private bool equalizing;
+    /// <summary><see cref="Equalizing"/> が真の間だけ意味を持つ: 実行中の組み直しが［目安の回数に近づける］か。</summary>
+    [ObservableProperty] private bool aimingTarget;
 
     /// <summary>絞り込み対象スタッフ名（空=全体）。</summary>
     [ObservableProperty] private string fixFocusName = "";

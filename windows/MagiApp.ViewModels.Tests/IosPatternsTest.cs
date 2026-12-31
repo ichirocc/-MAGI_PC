@@ -25,18 +25,25 @@ public class IosPatternsTest
         Assert.Equal($"勤務表を組んでいます ・ {CellSheetLogic.ProgressSummary(build)}", CellSheetLogic.ProgressLine(build));
         Assert.Equal("必須違反 残り2人（開始5人）  ・  残り 5:08", CellSheetLogic.ProgressSummary(build));
         Assert.Equal(CellSheetLogic.RunProgressFraction(300, 12_000L), CellSheetLogic.RunProgressFraction(build));
-        Assert.Equal("組んでいます 必須2人", AnalysisTriage.RunningBadgeLabel(build.Breakdown, build.BestHard, build.Equalizing));
-        Assert.Equal("組んでいます", CellSheetLogic.ScheduleStateLineOf(true, true, 2, "2人", "なし", null, build.Equalizing).Text);
+        Assert.Equal("組んでいます 必須2人", AnalysisTriage.RunningBadgeLabel(build.Breakdown, build.BestHard, ResolveKind.Of(build)));
+        Assert.Equal("組んでいます", CellSheetLogic.ScheduleStateLineOf(true, true, 2, "2人", "なし", null, ResolveKind.Of(build)).Text);
         // ［グループ内の回数をそろえる］の実行中: 数字は経過だけ（作成の枠の「残り」も前の作成の「開始」も出さない）。
         var eq = Ui(true);
         Assert.Equal($"{CellSheetLogic.GroupEqualizeResolving} ・ 経過 0:12", CellSheetLogic.ProgressLine(eq));
         Assert.Equal("経過 1:05", CellSheetLogic.ProgressSummary(Ui(true, 65_999L)));
         Assert.Equal(0.2f, CellSheetLogic.RunProgressFraction(eq), 6);   // 12 秒／組み直しの 60 秒
         Assert.Equal(1f, CellSheetLogic.RunProgressFraction(Ui(true, 90_000L)));
-        Assert.Equal(CellSheetLogic.EqualizeRunningWord, AnalysisTriage.RunningBadgeLabel(eq.Breakdown, eq.BestHard, eq.Equalizing));
-        Assert.Equal(CellSheetLogic.EqualizeRunningWord, CellSheetLogic.ScheduleStateLineOf(true, true, 2, "2人", "なし", null, eq.Equalizing).Text);   // 状態の 1 行の字数に収まる
+        Assert.Equal(CellSheetLogic.EqualizeRunningWord, AnalysisTriage.RunningBadgeLabel(eq.Breakdown, eq.BestHard, ResolveKind.Of(eq)));
+        Assert.Equal(CellSheetLogic.EqualizeRunningWord, CellSheetLogic.ScheduleStateLineOf(true, true, 2, "2人", "なし", null, ResolveKind.Of(eq)).Text);   // 状態の 1 行の字数に収まる
         // 走っていないときは印が残っていても状態の 1 行は変わらない。
-        Assert.Equal(CellSheetLogic.ScheduleStateLineOf(true, false, 0, "0件", "なし", null).Text, CellSheetLogic.ScheduleStateLineOf(true, false, 0, "0件", "なし", null, equalizing: true).Text);
+        Assert.Equal(CellSheetLogic.ScheduleStateLineOf(true, false, 0, "0件", "なし", null).Text, CellSheetLogic.ScheduleStateLineOf(true, false, 0, "0件", "なし", null, resolving: ResolveKind.Even).Text);
+        // ［目安の回数に近づける］は自分の語と 40 秒の枠。
+        var aim = Ui(true); aim.AimingTarget = true;
+        Assert.Equal($"{CellSheetLogic.TargetCountResolving} ・ 経過 0:12", CellSheetLogic.ProgressLine(aim));
+        Assert.Equal(0.3f, CellSheetLogic.RunProgressFraction(aim), 6);
+        Assert.Equal(CellSheetLogic.TargetCountRunningWord, AnalysisTriage.RunningBadgeLabel(aim.Breakdown, aim.BestHard, ResolveKind.Of(aim)));
+        Assert.Equal(CellSheetLogic.TargetCountRunningWord, CellSheetLogic.ScheduleStateLineOf(true, true, 2, "2人", "なし", null, ResolveKind.Of(aim)).Text);
+        Assert.Equal("目安に近づけて組み直しています。表示は押す前の値です。", AnalysisTriage.AnalysisSummaryOf(aim, null).Sentence);
     }
 
     [Fact]

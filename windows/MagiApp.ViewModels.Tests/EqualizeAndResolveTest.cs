@@ -88,6 +88,32 @@ public class EqualizeAndResolveTest : IDisposable
         Assert.False(vm.Ui.Running || vm.Ui.Equalizing);
     }
 
+    /// <summary>［目安の回数に近づける］: 目安 7 回へ 2 人とも寄せ、元に戻すの段は 1 つ。目安が無ければ盤面も段も変えない。</summary>
+    [Theory]
+    [InlineData("7")]
+    [InlineData("")]
+    public async Task ApproachesTheTargetsAndLeavesOneUndoStep(string target)
+    {
+        var sched = new[] { Enumerable.Range(0, 14).Select(j => j < 9 ? 1 : 0).ToArray(), Enumerable.Range(0, 14).Select(j => j < 5 ? 1 : 0).ToArray() };
+        var st = MinimalState.Build(startDate: "2026-12-01", endDate: "2026-12-14", groups: new List<Group> { new("G0", "G0") },
+            staffList: new List<Staff> { new("職員A", 0), new("職員B", 0) }, groupShiftApt: new[] { new[] { "", target } }, schedule: sched.Select(r => (IReadOnlyList<int>)r).ToList());
+        var vm = new MagiViewModel { _state = st, _currentSchedule = sched, TargetCountSec = 3.0 };
+        vm.Ui.HasResult = true;
+
+        vm.ApproachTargetCounts(f => f);
+        Assert.True(vm.Ui.Running && vm.Ui.Equalizing && vm.Ui.AimingTarget && vm.BuildingNow());
+        Assert.Equal(CellSheetLogic.TargetCountResolving, vm.Ui.Message);
+        await vm.LastEqualizeResolveTask!;
+
+        Assert.False(vm.Ui.Running || vm.Ui.Equalizing || vm.Ui.AimingTarget);
+        if (target.Length == 0) { Assert.Equal(CellSheetLogic.TargetCountNoTarget, vm.Ui.Message); Assert.Equal(0, vm.UndoStackCount); return; }
+        Assert.StartsWith("目安の回数に近づけて組み直しました: apt 4→0回", vm.Ui.Message);
+        Assert.Equal(new[] { 7, 7 }, vm._currentSchedule!.Select(r => r.Count(k => k == 1)));
+        Assert.Equal(1, vm.UndoStackCount);
+        vm.Undo();
+        Assert.Equal(new[] { 9, 5 }, vm._currentSchedule!.Select(r => r.Count(k => k == 1)));
+    }
+
     /// <summary>原因の札は、求めた盤面と条件のまま（終わり方の説明がある）間だけ出す。条件を変えると消える。</summary>
     [Fact]
     public async Task HardCausesAreShownOnlyForTheBoardTheyExplain()

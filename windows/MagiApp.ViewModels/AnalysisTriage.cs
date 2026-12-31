@@ -63,8 +63,8 @@ public sealed record AnalysisTriage(
         (breakdown is null ? null : UnitTotals(breakdown, MirrorKeys.Hard)) ?? $"{n}件";
 
     /// <summary>実行中の上部の札。必須違反は単位ごとに（件と人を足さない＝INV-07、3.693.0）。必須 0 のときは数を出さない。</summary>
-    public static string RunningBadgeLabel(IReadOnlyDictionary<string, int>? breakdown, long bestHard, bool equalizing = false) =>
-        equalizing ? CellSheetLogic.EqualizeRunningWord : bestHard > 0L ? $"組んでいます 必須{HardText(breakdown, bestHard)}" : "組んでいます";
+    public static string RunningBadgeLabel(IReadOnlyDictionary<string, int>? breakdown, long bestHard, ResolveKind? resolving = null) =>
+        resolving is not null ? resolving.RunningWord : bestHard > 0L ? $"組んでいます 必須{HardText(breakdown, bestHard)}" : "組んでいます";
 
     /// <summary>族ごとの増減を単位ごとに足した言い方（例「1件減る・2人増える」）。同じ単位の中だけで足す。全部 0 なら null。</summary>
     public static string? UnitDeltaText(IEnumerable<(string Family, int Delta)> diff, IEnumerable<string> families)
@@ -340,7 +340,7 @@ public sealed record AnalysisTriage(
         var hard = ui.BestHard;
         var evaluated = ui.CheckRev > 0 && !ui.Running;
         var sentence =
-            ui.Running && ui.Equalizing ? "回数をそろえて組み直しています。表示は押す前の値です。"
+            ui.Running && ResolveKind.Of(ui) is { } k ? $"{k.RunningWord}。表示は押す前の値です。"
             : ui.Running ? "勤務表をつくっています。表示は途中の値です。"
             : !ui.HasResult ? "まだ作っていません。"
             : !ui.EngineRan && !ui.RanBeforeEdit ? "手で編集した勤務表です（自動作成はまだ）。"

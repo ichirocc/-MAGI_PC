@@ -172,39 +172,57 @@ public sealed partial class MagiViewModel
 
     /// <summary>[テストのための差し替え口] 組み直しの持ち時間（秒）。</summary>
     internal double EqualizeResolveSec { get; init; } = CellSheetLogic.GroupEqualizeResolveSec;
+    internal double TargetCountSec { get; init; } = CellSheetLogic.TargetCountSec;
     private const string EqualizeResolveJob = "回数をそろえて組み直し";
     /// <summary>[テスト可視性のための追加] 直近の <see cref="EqualizeAndResolve"/> が背後で走らせる Task。</summary>
     internal Task? LastEqualizeResolveTask { get; private set; }
 
     /// <summary>
     /// ［グループ内の回数をそろえる］を CP-SAT で行う（<see cref="GroupCountEqualizer.EvenWithCpsat"/>、Kotlin <c>equalizeAndResolve</c>）。
-    /// 停止は <see cref="Stop"/> で、止めたらそろえる前の盤面へ戻す。対象なし・変化なし・停止・失敗は元に戻すの段を残さない。
     /// </summary>
     public void EqualizeAndResolve(IReadOnlySet<int>? shifts = null)
     {
+        var which = shifts is null ? "全シフト" : string.Join("・", shifts.OrderBy(k => k).Select(k => _state is { } st && k < st.Shifts.Count ? st.Shifts[k].Kigou : k.ToString()));
+        RunTableResolve(ResolveKind.Even, which,
+            (st, board, threads, stop) => GroupCountEqualizer.EvenWithCpsat(st, board, shifts, EqualizeResolveSec, threads, shouldStop: stop),
+            (res, filled) => CellSheetLogic.GroupEqualizeResolveText(res.SpreadBefore, res.SpreadAfter, res.Before, res.After, filled));
+    }
+
+    /// <summary>［目安の回数に近づける］（<see cref="TargetCountSolver"/>、Kotlin <c>approachTargetCounts</c>）。<paramref name="labelOf"/>＝結果の文で使う族の名前。</summary>
+    public void ApproachTargetCounts(Func<string, string> labelOf) => RunTableResolve(ResolveKind.Target, "目安の回数・個人の合計",
+        (st, board, threads, stop) => TargetCountSolver.Solve(st, board, TargetCountSec, threads, shouldStop: stop),
+        (res, filled) => CellSheetLogic.TargetCountText(res.Before, res.After, labelOf, filled));
+
+    /// <summary>
+    /// 勤務表の全体を CP-SAT で組み直す前景のジョブ（Kotlin <c>runTableResolve</c>）。<paramref name="solve"/> が解き、変わったら <paramref name="text"/>（結果と埋めた空きマスの数）を知らせる。
+    /// 停止は <see cref="Stop"/> で、止めたら押す前の盤面へ戻す。対象なし・変化なし・停止・失敗は元に戻すの段を残さない。
+    /// </summary>
+    private void RunTableResolve(ResolveKind kind, string which, Func<MagiState, int[][], int, Func<bool>, GroupCountEqualizer.Evened?> solve, Func<GroupCountEqualizer.Evened, int, string> text)
+    {
         if (_state is not { } st0 || _currentSchedule is not { } sched0) return;
         if (_equalizeRunning) { PostOpNotice(CellSheetLogic.GroupEqualizeBusy, undoable: false); return; }
-        if (RunBlockedByInFlight("回数をそろえて組み直す")) return;
-        if (!EnsureValidForRun(st0, sched0, "回数をそろえて組み直す")) return;
-        var which = shifts is null ? "全シフト" : string.Join("・", shifts.OrderBy(k => k).Select(k => k < st0.Shifts.Count ? st0.Shifts[k].Kigou : k.ToString()));
+        if (RunBlockedByInFlight(kind.Op)) return;
+        if (!EnsureValidForRun(st0, sched0, kind.Op)) return;
         var ui0 = KeepUi();
         var result0 = _resultSchedule;
         PushUndo();
         Ui.MessageIsError = false;
+        Ui.AimingTarget = kind == ResolveKind.Target;
         Ui.Equalizing = true;
         Ui.Running = true;
         Ui.ElapsedMs = 0;   // 前の作成の経過を 1 拍見せない
-        Ui.Message = CellSheetLogic.GroupEqualizeResolving;
+        Ui.Message = kind.Resolving;
         var startMs = NowMs();
         var boardToken = BeginBoardJob(EqualizeResolveJob, engineRun: true);
-        LogOp("I", $"回数をそろえて組み直す 開始（{which}・最大{(int)CellSheetLogic.GroupEqualizeResolveSec}秒）");
+        LogOp("I", $"{kind.Op} 開始（{which}・最大{(int)kind.Seconds}秒）");
         var cts = new CancellationTokenSource();
         _job = cts;
-        LastEqualizeResolveTask = EqualizeAndResolveCoreAsync(st0, sched0, result0, ui0, shifts, which, boardToken, cts.Token);
+        LastEqualizeResolveTask = RunTableResolveCoreAsync(kind, solve, text, st0, sched0, result0, ui0, which, boardToken, cts.Token);
         StartRunClock(LastEqualizeResolveTask, startMs);
     }
 
-    private async Task EqualizeAndResolveCoreAsync(MagiState st0, int[][] sched0, int[][]? result0, UiBefore ui0, IReadOnlySet<int>? shifts, string which, int boardToken, CancellationToken ct)
+    private async Task RunTableResolveCoreAsync(ResolveKind kind, Func<MagiState, int[][], int, Func<bool>, GroupCountEqualizer.Evened?> solve, Func<GroupCountEqualizer.Evened, int, string> resultText,
+        MagiState st0, int[][] sched0, int[][]? result0, UiBefore ui0, string which, int boardToken, CancellationToken ct)
     {
         // 当てなかった・止めた・失敗したときは押す前へ戻す（下書きづくりの停止・失敗と同じ RollbackBoardCommit）。返事は、戻した盤面を数え直してから出す（押したときに走っていた検査は BeginBoardJob が取り消している）。
         async Task GiveBack(string text, bool isError = false)
@@ -226,12 +244,12 @@ public sealed partial class MagiViewModel
         try
         {
             var threads = Math.Clamp(Environment.ProcessorCount - 1, 1, 7);
-            var res = await Task.Run(() => GroupCountEqualizer.EvenWithCpsat(st0, sched0.Copy2D(), shifts, EqualizeResolveSec, threads, shouldStop: () => ct.IsCancellationRequested), ct);
+            var res = await Task.Run(() => solve(st0, sched0.Copy2D(), threads, () => ct.IsCancellationRequested), ct);
             ct.ThrowIfCancellationRequested();
             if (res is null)
             {
-                await GiveBack(CellSheetLogic.GroupEqualizeResolveFailed, isError: true);
-                LogOp("W", "回数をそろえて組み直す 失敗: CP-SAT が使えない");
+                await GiveBack(kind.Failed, isError: true);
+                LogOp("W", $"{kind.Op} 失敗: CP-SAT が使えない");
                 terminalLogged = true;
                 return;
             }
@@ -239,8 +257,8 @@ public sealed partial class MagiViewModel
             // 対象なし・変化なしは当てない＝空の元に戻す段を残さない。
             if (res.NoTarget || Enumerable.Range(0, before0.Length).All(i => res.Board[i].AsSpan().SequenceEqual(before0[i])))
             {
-                await GiveBack(res.NoTarget ? CellSheetLogic.GroupEqualizeNoTarget : CellSheetLogic.GroupEqualizeResolveUnchanged);
-                LogOp("I", $"回数をそろえて組み直す 完了（{which}）: " + (res.NoTarget ? "そろえる対象なし" : $"変化なし（採った部分 {res.Accepted}・{res.WallMs / 1000}秒）"));
+                await GiveBack(res.NoTarget ? kind.NoTarget : kind.Unchanged);
+                LogOp("I", $"{kind.Op} 完了（{which}）: " + (res.NoTarget ? "対象なし" : $"変化なし（採った部分 {res.Accepted}・{res.WallMs / 1000}秒）"));
                 terminalLogged = true;
                 return;
             }
@@ -250,7 +268,7 @@ public sealed partial class MagiViewModel
             _resultSchedule = finalSched;
             _state = st0.WithSchedule(finalSched);
             AutoSave();
-            await PushReportAsync(_state ?? st0, finalSched, res.After, runLabel: "回数をそろえて組み直す", transform: ui =>
+            await PushReportAsync(_state ?? st0, finalSched, res.After, runLabel: kind.Op, transform: ui =>
             {
                 ui.MessageIsError = false;
                 ui.HasResult = true;
@@ -258,28 +276,29 @@ public sealed partial class MagiViewModel
                 ui.RanBeforeEdit = false;
                 ui.EngineRan = true;
                 ui.KeptPrevious = false;
-                ui.Message = CellSheetLogic.GroupEqualizeResolveText(res.SpreadBefore, res.SpreadAfter, res.Before, res.After, EmptyCells(before0) - EmptyCells(finalSched));
+                ui.Message = resultText(res, EmptyCells(before0) - EmptyCells(finalSched));
             }, ct: ct);
-            LogOp("I", $"回数をそろえて組み直す 完了（{which}）: グループ内の回数のばらつき {res.SpreadBefore}→{res.SpreadAfter}・合計 {res.Before.Total}→{res.After.Total}・" +
+            LogOp("I", $"{kind.Op} 完了（{which}）: {kind.Measure} {res.SpreadBefore}→{res.SpreadAfter}・合計 {res.Before.Total}→{res.After.Total}・" +
                 $"重み {(int)res.Before.WeightedScore}→{(int)res.After.WeightedScore}（採った部分 {res.Accepted}・{res.WallMs / 1000}秒） 必須={res.After.Hard}");
             terminalLogged = true;
         }
         catch (OperationCanceledException)
         {
-            await GiveBack(CellSheetLogic.GroupEqualizeResolveStopped);
-            LogOp("I", "回数をそろえて組み直す 停止: そろえる前の勤務表へ戻した");
+            await GiveBack(kind.Stopped);
+            LogOp("I", $"{kind.Op} 停止: 押す前の勤務表へ戻した");
             terminalLogged = true;
             throw;
         }
         catch (Exception e)
         {
-            LogOp("W", $"回数をそろえて組み直す 失敗: {e.GetType().Name}: {e.Message}");
+            LogOp("W", $"{kind.Op} 失敗: {e.GetType().Name}: {e.Message}");
             terminalLogged = true;
-            await GiveBack(CellSheetLogic.GroupEqualizeResolveFailed, isError: true);
+            await GiveBack(kind.Failed, isError: true);
         }
         finally
         {
-            if (!terminalLogged) LogOp("W", "回数をそろえて組み直す 終了: 完了・停止・失敗のいずれも記録されませんでした");
+            if (!terminalLogged) LogOp("W", $"{kind.Op} 終了: 完了・停止・失敗のいずれも記録されませんでした");
+            Ui.AimingTarget = false;
             Ui.Equalizing = false;   // 段階を閉じる前に下ろす＝次の作成が組み直しの語・枠で始まらない
             EndBoardJob(boardToken);
             if (Ui.Running) Ui.Running = false;

@@ -637,6 +637,9 @@ public sealed partial class EditView : UserControl, ITabView
         GroupEqualizeNoteText.Text = CellSheetLogic.GroupEqualizeNote;
         GroupEqualizeButton.Content = CellSheetLogic.GroupEqualizeButton;
         GroupEqualizeButton.IsEnabled = editable;
+        TargetCountButton.Content = CellSheetLogic.TargetCountButton;
+        TargetCountButton.IsEnabled = editable;
+        TargetCountButton.Visibility = MagiEngine.V6.CpsatBridge.Available ? Visibility.Visible : Visibility.Collapsed;
         ClearAllWishesButton.IsEnabled = editable && rows.Count > 0;
         // [2026-09-10, 可読性] このファイルのFontSizeはMagiThemeタイポスケールの本文最小(14)まで
         //   引き上げ済み（一覧行/密グリッド用に10〜13へ据え置いていたのを解消。Button.FontSizeは
@@ -1111,6 +1114,20 @@ public sealed partial class EditView : UserControl, ITabView
         IReadOnlySet<int>? picked = sel.Count < syms.Count ? sel : null;
         if (resolves) _vm.EqualizeAndResolve(picked);
         else await _vm.EqualizeGroupCounts(picked);
+    }
+
+    // [Android 3.727.203] 目安の回数に近づける（何を優先し、何を守り、何が増えうるかを確認してから押す）。
+    private async void OnTargetCountClick(object sender, RoutedEventArgs e)
+    {
+        var panel = new StackPanel { Spacing = 8 };
+        foreach (var line in new[] { CellSheetLogic.TargetCountNote, CellSheetLogic.TargetCountKeepNote, CellSheetLogic.TargetCountCostNote })
+            panel.Children.Add(new TextBlock { Text = line, TextWrapping = TextWrapping.Wrap });
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot, Title = CellSheetLogic.TargetCountButton, Content = panel,
+            PrimaryButtonText = CellSheetLogic.TargetCountConfirm, CloseButtonText = "やめる", DefaultButton = ContentDialogButton.Primary,
+        };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary) _vm.ApproachTargetCounts(f => AnalysisView.BreakdownLabels.GetValueOrDefault(f, f));
     }
 
     private async void OnApplyWishesClick(object sender, RoutedEventArgs e)
